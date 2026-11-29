@@ -15,7 +15,8 @@
 #
 # 守护一侧的判据在 crates/boot-ime/tests/daemon/main.rs：在真实 Unix 套接字
 # 上验证未知帧与超长帧只关该连接、断连重连按 seq 重放未提交按键；执行面
-# （airy-tui-exec）与语音网关（asr-gateway）各有一组同形线上用例。
+# （airy-tui-exec）与语音网关（asr-gateway）各有一组同形线上用例，boot-tui
+# 对 exec.sock 的消费侧另有一组（crates/boot-tui/tests/exec）。
 #
 # 必须跑真实二进制：切换的次序（写 desired → 停旧确认 → 起新 → 等就绪 →
 # 写 mode → 落 journal → 失败回滚）就是被测对象本身；在测试里另写一遍编排
@@ -81,3 +82,14 @@ if ! cargo_run test -p asr-gateway --test daemon -- --test-threads=1; then
 fi
 endgroup
 say "语音网关守护通过：busy 与 unavailable 显式应答，残留套接字回收，坏首帧不带走守护"
+
+# 执行面客户端：boot-tui 对 exec.sock 的消费侧。用例起真守护验证请求往返
+# 与追踪号回带；动作级失败不算链路故障（连接保留），链路故障（静默对端、
+# 伪 JSON、追踪号对不上）先丢连接再降级，且下一次 ask 惰性重连恢复。
+group "tui: exec client"
+if ! cargo_run test -p boot-tui --test exec -- --test-threads=1; then
+    endgroup
+    die "执行面客户端线上用例未通过"
+fi
+endgroup
+say "执行面客户端通过：动作级失败与链路故障分账，断线后惰性重连恢复"
