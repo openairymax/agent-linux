@@ -146,6 +146,22 @@ printf 'pub fn later() -> u8 {\n    todo!()\n}\n' >"${tmp}/src/target/a.rs"
 out="$(run "${tmp}/src")"
 check "vendor 与 target 不参与扫描" 0 "$?" "${out}" "0 issue(s)"
 
+# 守护入口按 crate 嵌套路径放置：扫描必须走到 crates/<名>/src/ 与
+# crates/<名>/tests/，不能只扫工作区根下的一层。
+fresh
+mkdir -p "${tmp}/src/crates/airy-tui-exec/src"
+printf 'fn main() -> Result<(), ()> {\n    todo!()\n}\n' \
+    >"${tmp}/src/crates/airy-tui-exec/src/daemon.rs"
+out="$(run "${tmp}/src")"
+check "守护入口漏实现判拒绝" 1 "$?" "${out}" "S001"
+
+fresh
+mkdir -p "${tmp}/src/crates/boot-ime/tests/daemon"
+printf 'fn main() {\n    todo!()\n}\n' \
+    >"${tmp}/src/crates/boot-ime/tests/daemon/main.rs"
+out="$(run "${tmp}/src")"
+check "集成测试桩用例判拒绝" 1 "$?" "${out}" "S001"
+
 mkdir -p "${FX}/src"
 printf 'pub fn add(a: u8, b: u8) -> u8 {\n    a + b\n}\n' >"${FX}/src/lib.rs"
 out="$(cd "${FX}" && bash ci/gates/no-stub.sh src 2>&1)"
