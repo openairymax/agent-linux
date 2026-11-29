@@ -118,7 +118,7 @@ import sys
 from pathlib import Path
 
 data, empty, sysdir, conf = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
-sys.path[:0] = [sysdir + "/ops", sysdir + "/services"]
+sys.path[:0] = [sysdir + "/ops", sysdir + "/services", sysdir + "/services/daemons"]
 from devstation import panel, render
 from devstation.config import load as conf_load
 from devstation.model import PANELS
