@@ -58,3 +58,14 @@ if ! cargo_run test -p boot-ime --test daemon -- --test-threads=1; then
 fi
 endgroup
 say "输入法守护通过：未知帧与超长帧只关该连接，断连重连按 seq 恢复"
+
+# 执行面守护：客户端只发动作名与追踪号，实参由守护侧注册表查出来。用例在
+# 真实套接字上验证未知动作、注入形状的动作名、坏 JSON、坏追踪号与超长帧
+# 都被显式拒绝——它们退化成未知名字，不需要转义规则来挡。
+group "tui: exec daemon"
+if ! cargo_run test -p airy-tui-exec --test daemon -- --test-threads=1; then
+    endgroup
+    die "执行面守护线上用例未通过"
+fi
+endgroup
+say "执行面守护通过：未知与注入形状动作名被拒，坏帧不进入执行"
