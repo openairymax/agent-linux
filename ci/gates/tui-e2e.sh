@@ -14,7 +14,8 @@
 # 命令行旁路、无键盘旁路、TUI↔GUI 双向切换、注销回落、忙碌拒绝、失败回滚与幂等。
 #
 # 守护一侧的判据在 crates/boot-ime/tests/daemon/main.rs：在真实 Unix 套接字
-# 上验证未知帧与超长帧只关该连接、断连重连按 seq 重放未提交按键。
+# 上验证未知帧与超长帧只关该连接、断连重连按 seq 重放未提交按键；执行面
+# （airy-tui-exec）与语音网关（asr-gateway）各有一组同形线上用例。
 #
 # 必须跑真实二进制：切换的次序（写 desired → 停旧确认 → 起新 → 等就绪 →
 # 写 mode → 落 journal → 失败回滚）就是被测对象本身；在测试里另写一遍编排
@@ -69,3 +70,14 @@ if ! cargo_run test -p airy-tui-exec --test daemon -- --test-threads=1; then
 fi
 endgroup
 say "执行面守护通过：未知与注入形状动作名被拒，坏帧不进入执行"
+
+# 语音网关守护：语音采集不可重放，失败必须显式。用例在真实套接字上验证
+# 活实例占用拒绝二次绑定、停止后残留套接字被回收、设备租约被占与模型缺失
+# 都回显式 fail 而不是连接被拒，首帧不是 open 的连接被直接关掉。
+group "tui: asr daemon"
+if ! cargo_run test -p asr-gateway --test daemon -- --test-threads=1; then
+    endgroup
+    die "语音网关守护线上用例未通过"
+fi
+endgroup
+say "语音网关守护通过：busy 与 unavailable 显式应答，残留套接字回收，坏首帧不带走守护"
