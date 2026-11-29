@@ -24,7 +24,7 @@ FX="${tmp}/fx"
 ok() { printf 'ok   %s\n' "$*"; }
 bad() { printf 'FAIL %s\n' "$*"; fails=$((fails + 1)); }
 
-# mkfix —— 按政策造一棵最小合规树：4 个 present 组件共用 system/tui 工作区，
+# mkfix —— 按政策造一棵最小合规树：5 个 present 组件共用 system/tui 工作区，
 # 另有 kernel/distro-presets 上游路径与 legacy C 文件。
 mkfix()
 {
@@ -37,7 +37,7 @@ mkfix()
     cp "${ROOT}/distro/lockfile/lang_check.py" \
         "${ROOT}/distro/lockfile/lang-policy.yaml" "${FX}/distro/lockfile/"
     printf 'rust\ncargo\n' >"${FX}/ci/container/build-packages.txt"
-    for c in boot-tui boot-ime asr-gateway intent; do
+    for c in boot-tui boot-ime asr-gateway intent airy-tui-exec; do
         mkdir -p "${FX}/system/tui/crates/${c}"
         printf '[package]\nname = "%s"\n' "${c}" \
             >"${FX}/system/tui/crates/${c}/Cargo.toml"
