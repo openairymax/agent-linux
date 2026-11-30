@@ -22,3 +22,4 @@ alk-size	manual	ALK-01（0.0.4 体积守恒）：需对同一 defconfig 的两�
 system-inventory	manual	R-02（0.0.4 装机后完整性）：需装机完成的真机读数（failed 单元、本次开机 err 日志、实际包集合），托管 runner 没有安装面与 systemd 现场
 session-switch	manual	U-10（0.0.5 中文会话切换）：需真实 GPU 与 D-Bus 才能切 VT，计划由 tui-e2e 接线；功能尚未落地，当前只能真机执行
 closure-pool	manual	播种机入口（0.0.4 闭包交付）：需宿主机自带 dnf/createrepo_c 与国内镜像出口（托管 runner 到国内镜像仅 16–22 KiB/s）；调用形态记录在 ci/gates/pool-seed.sh 头注释
+gate-evidence	manual	EV-02（0.0.5 发行证据）：需取回指定提交一次成功门禁轮次的制品，并要求仓库读令牌；发行轮在发行机执行，不随每次推送运行
