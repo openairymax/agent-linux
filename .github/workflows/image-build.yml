@@ -228,11 +228,13 @@ jobs:
       # 介质由 sha256 固定、跨轮不变：整目录以摘要为键缓存。命中时 3.2 GiB
       # 下载（run 40485745100 的 ISO 单件就占 43 分钟）退化为本地解包，
       # 重复轮次不再受跨洋链路速率左右。键含架构：两套介质互不覆盖。
+      # 键还含剖面：产品包轮只取容器镜像，若与完整轮共用键，先跑的那一轮
+      # 会把不完整的目录钉在键上，后跑的一轮命中后仍缺另一件介质。
       - name: Restore openEuler media
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/media
-          key: oe-media-${{ matrix.arch }}-${{ matrix.iso_sha256 }}-${{ matrix.img_sha256 }}
+          key: oe-media-${{ matrix.arch }}-${{ matrix.iso_sha256 }}-${{ matrix.img_sha256 }}-${{ inputs.rpms_only && 'rpms' || 'full' }}
 
       # --rpms-only 只需要容器镜像：压缩包里的工具链就是全部输入，ISO 母本
       # 不参与。仍走同一个下载器与摘要判据，只是把 ISO 一项从清单里去掉，
