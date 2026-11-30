@@ -136,34 +136,57 @@ with zipfile.ZipFile(sys.argv[1]) as zf:
 PY
 }
 
-# check DIR —— 逐条核验，返回 0 齐备 / 1 不齐备。
-check()
+# logs_ok DIR —— 九门各有一份非空 gate.log；空日志与没跑等价。
+logs_ok()
 {
-    local dir="$1" id rc verdict bad=0 rows
+    local dir="$1" id bad=0
 
     for id in $(ids); do
-        if [ ! -s "${dir}/${id}/gate.log" ]; then
-            err "${id}: 缺 gate.log"
-            bad=1
-        fi
-    done
-    [ -f "${dir}/summary.tsv" ] || { err "缺 summary.tsv"; return 1; }
-    rows="$(awk -F '\t' 'NR > 1 && NF >= 4 { n++ } END { print n + 0 }' "${dir}/summary.tsv")"
-    if [ "${rows}" -ne "$(ids | wc -w)" ]; then
-        err "summary.tsv 应为 $(ids | wc -w) 行，实得 ${rows}"
+        [ -s "${dir}/${id}/gate.log" ] && continue
+        err "${id}: 缺 gate.log"
         bad=1
-    fi
+    done
+    return "${bad}"
+}
+
+# rows_ok DIR —— 摘要行数必须等于门数，缺行即缺证据。
+rows_ok()
+{
+    local dir="$1" want got
+
+    want="$(ids | wc -w)"
+    got="$(awk -F '\t' 'NR > 1 && NF >= 4 { n++ } END { print n + 0 }' \
+        "${dir}/summary.tsv")"
+    [ "${got}" -eq "${want}" ] && return 0
+    err "summary.tsv 应为 ${want} 行，实得 ${got}"
+    return 1
+}
+
+# verdicts_ok DIR —— 判定只允许通过与不适用：判负或环境失败都要让复核者
+# 看见，不能被一份「齐备」的目录掩盖。
+verdicts_ok()
+{
+    local dir="$1" id rc verdict bad=0
+
     while IFS=$'\t' read -r id _ rc verdict; do
         case "${id}" in '#'*|'') continue ;; esac
         case "${rc}:${verdict}" in
             0:通过|3:不适用) ;;
             *) err "${id}: rc=${rc} verdict=${verdict}"; bad=1 ;;
         esac
-        if [ "${rc}" = "3" ] && [ ! -s "${dir}/${id}/gate.log" ]; then
-            bad=1
-        fi
     done <"${dir}/summary.tsv"
     return "${bad}"
+}
+
+# check DIR —— 逐条核验，返回 0 齐备 / 1 不齐备。
+check()
+{
+    local dir="$1"
+
+    [ -f "${dir}/summary.tsv" ] || { err "缺 summary.tsv"; return 1; }
+    rows_ok "${dir}" || return 1
+    logs_ok "${dir}" || return 1
+    verdicts_ok "${dir}"
 }
 
 # prov DIR —— 出处落盘：复核者据此回到原始轮次，而不是相信一份转述。
