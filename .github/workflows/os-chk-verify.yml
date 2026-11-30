@@ -164,3 +164,22 @@ jobs:
       # 改动后只能在云端验证。现在 runner 与开发者跑的是同一条命令。
       - name: Install dependencies, run OS-CHK unit tests and unified gates
         run: ci/ci.sh python-verify --kind oschk
+
+      # QG-07 与 QG-10 已分别在 lint 内单独执行过，这里再以门禁全集编排器
+      # 跑一遍，目的是留下可归档的逐门日志（<out>/<QG>/gate.log 与
+      # summary.tsv）：单跑的结论只存在于这一步的 stdout，发行证据需要的
+      # 是能按卡号取回的那份。--allow-na 只在归档场景把「不适用」从退出码
+      # 摘除，摘要仍逐门如实记录，不把跳过读成通过。
+      - name: Gate set evidence
+        run: ci/ci.sh gate-set --out "$RUNNER_TEMP/gates" --only QG-07,QG-10 --allow-na
+
+      - name: Upload gate evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: os-chk-gate-evidence
+          path: |
+            ${{ runner.temp }}/gates/**/gate.log
+            ${{ runner.temp }}/gates/summary.tsv
+          retention-days: 14
+          if-no-files-found: warn

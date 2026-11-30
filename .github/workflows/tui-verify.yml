@@ -121,6 +121,12 @@ jobs:
       - name: Unit tests
         run: ci/ci.sh tui-check --kind test
 
+      # QG-01 要求工作区在当前工具链下可构建：`cargo test` 只为测试目标
+      # 编出依赖图，产物的链接面从未被触碰；主二进制在链接期才暴露的
+      # 符号缺失或特性组合冲突，单元测试全绿也照样装不起来。
+      - name: Workspace build
+        run: ci/ci.sh tui-check --kind build
+
       # QG-08 帧预算：85×24 整屏重绘 p99 ≤ 33 ms、常驻堆 ≤ 64 KiB。判据在
       # ci/gates/tui-frame.sh（tests/frame_budget.rs + benches/frame.rs），此前
       # 没有任何执行者。与单元测试共用一次检出与目标目录，故并入本作业；

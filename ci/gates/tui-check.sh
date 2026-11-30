@@ -28,7 +28,7 @@
 set -uo pipefail
 
 readonly EINVAL=5
-readonly KINDS="fmt clippy test cross"
+readonly KINDS="fmt clippy test cross build"
 # shellcheck source=../lib/log.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/log.sh"
 # shellcheck source=../lib/tui_gate.sh
@@ -40,7 +40,7 @@ TARGET=""
 usage()
 {
     cat <<'EOF'
-用法: ci/gates/tui-check.sh --kind fmt|clippy|test|cross [--target TRIPLE]
+用法: ci/gates/tui-check.sh --kind fmt|clippy|test|cross|build [--target TRIPLE]
 EOF
 }
 
@@ -59,6 +59,11 @@ stage_test()
     cargo_run test --offline --locked --workspace --all-targets
 }
 
+stage_build()
+{
+    cargo_run build --offline --locked --workspace
+}
+
 stage_cross()
 {
     need_cmd rustup
@@ -74,6 +79,7 @@ run_kind()
         clippy) stage_clippy ;;
         test) stage_test ;;
         cross) stage_cross ;;
+        build) stage_build ;;
     esac
 }
 

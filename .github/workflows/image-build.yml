@@ -183,6 +183,15 @@ jobs:
       - name: Static gates
         run: ci/ci.sh distro-lint --no-tests
 
+      # 门禁全集的静态子集：QG-02 零桩、QG-05 语言政策与度量棘轮、QG-06
+      # 双通路隔离、QG-07 文档契约、QG-10 退出码协议。这些判据只读本仓
+      # 文本，与组装读的是同一棵树；放在组装之前，是为了让「静态不合格
+      # 却先烧两小时 ISO」不再发生。逐门日志随产物归档，发行证据可回取。
+      # QG-04 单卡预算不在此列：它判的是提交范围，组装派发没有卡片边界，
+      # 硬塞一个范围只会把历史提交冒充成一张卡。
+      - name: Gate set evidence
+        run: ci/ci.sh gate-set --out "$RUNNER_TEMP/out/gates" --only QG-02,QG-05,QG-06,QG-07,QG-10 --allow-na
+
       - name: Free runner disk
         run: ci/ci.sh free-disk
 
@@ -461,6 +470,8 @@ jobs:
             ${{ runner.temp }}/out/*/iso/work/logs/*.log
             ${{ runner.temp }}/out/*/work/logs/*.rpmspec.log
             ${{ runner.temp }}/out/*/work/logs/*.build.log
+            ${{ runner.temp }}/out/gates/**/gate.log
+            ${{ runner.temp }}/out/gates/summary.tsv
           retention-days: 7
           if-no-files-found: warn
           compression-level: 0

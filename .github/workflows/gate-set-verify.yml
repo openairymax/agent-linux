@@ -1,0 +1,87 @@
+# ===========================================================================
+# AirymaxOS 九门全集复跑（EV-02）：同一棵树、同一轮、九份 gate.log
+# ===========================================================================
+# Authority: docs/docs-closed/agent-linux-dev/0.0.5-极境OS任务方案.md §9 §17.1
+# Gate:      ci/ci.sh gate-set（编排实现在 ci/gates/gate-set.sh）
+#
+# 为什么需要独立一条流水线：九条质量门此前各自挂在别的流水线里，各自在不同的
+# 树、不同的参数下被调用。发行证据要的是「同一轮、同一棵树、九份日志」；把
+# 九条流水线各自的绿点拼起来，既证明不了同一轮，也读不出某一门失败时其余
+# 八门的结论。本流水线只跑编排器，不重复任何判据实现。
+#
+# 约束：
+#   * 单作业：编排器本身就是串行表，拆成矩阵会让「同一棵树」退化成九次独立
+#     检出，也就回到了拼绿点的老路。作业数上限登记为 1。
+#   * paths 含 system 与 distro 两个 gitlink：QG-01/08/09 判 TUI 工作区，
+#     QG-05 的语言政策读 distro/lockfile，指针一动重跑才成立。不写子模块
+#     内部 glob：父仓 diff 只呈现目录名一项。
+#   * QG-04（单卡行数）的判定对象是「一张卡的提交」，提交信息里不带卡号。
+#     缺省不给范围，该门如实退 3「不适用」并留日志；需要按卡核对时由派发
+#     输入 card_range 给出（如 base..tip），此时越界照常判红。
+#   * --allow-na 只作用于「不适用」：它把 3 从整轮退出码里摘除，摘要仍逐门
+#     记为不适用。判负（1）与环境失败（5）不受影响，不把跳过读成通过。
+#   * 60 分钟上限内自持：一次检出、一个目标目录，QG-01/08/09 共用同一份
+#     编译缓存；超过上限说明某一步真的卡住了，而不是判据变慢。
+# ===========================================================================
+
+name: gate-set-verify
+
+on:
+  pull_request:
+    paths:
+      - 'ci/**'
+      - '.github/workflows/**'
+      - 'system'
+      - 'distro'
+  push:
+    branches: [main]
+    paths:
+      - 'ci/**'
+      - '.github/workflows/**'
+      - 'system'
+      - 'distro'
+  workflow_dispatch:
+    inputs:
+      card_range:
+        description: 'QG-04 单卡核对范围（如 base..tip；留空则该门记不适用）'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-set-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate-set:
+    name: Nine Quality Gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { submodules: recursive }
+
+      # 半数门禁的判定本体是 Python，版本漂移会让同一份脚本落到不同的
+      # 标准库语义上；与 os-chk-verify 取同一版本，结论才可比。
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Run the nine quality gates
+        run: ci/ci.sh gate-set --out "$RUNNER_TEMP/gates" --allow-na ${{ inputs.card_range != '' && format('--card-range {0}', inputs.card_range) || '' }}
+
+      # 逐门日志是发行证据本体：缺一份就说明该门这一轮没有留下痕迹。
+      # 失败时同样上传，排障读的是失败那一门的输出。
+      - name: Upload gate evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gate-set-evidence
+          path: |
+            ${{ runner.temp }}/gates/**/gate.log
+            ${{ runner.temp }}/gates/summary.tsv
+          retention-days: 14
+          if-no-files-found: warn
