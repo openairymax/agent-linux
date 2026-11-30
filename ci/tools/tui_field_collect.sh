@@ -46,6 +46,12 @@ ARCH=""
 COLS=""
 ROWS=""
 FIXTURE=0
+# 记录字段先给默认值，两个分支只覆盖自己不用的那部分：分支内临时赋值在
+# set -u 下漏写一个就是运行到一半才报错，默认值让遗漏立刻现形。
+EVIDENCE="field"
+LABEL=""
+WHEN=""
+HOST=""
 
 usage()
 {
@@ -122,6 +128,7 @@ if [ "${FIXTURE}" -eq 1 ]; then
     HOST=""
 else
     need_cmd sed head tr cut uname stty date hostname sha256sum mkdir mv
+    LABEL="${CASE}"
     [ -r "${RELEASE}" ] || die "缺少 ${RELEASE}：不是 AirymaxOS 目标机"
     [ "$(word_of ID "${RELEASE}")" = "airymaxos" ] ||
         die "${RELEASE} 的 ID 不是 airymaxos：不是 AirymaxOS 目标机"
