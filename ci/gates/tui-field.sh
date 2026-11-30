@@ -8,9 +8,9 @@
 #   ci/gates/tui-field.sh [--root DIR] [--input DIR]
 #
 # 不带 --input 时只跑格式自检与仓库夹具：模拟记录能证明「格式不会被误读」，
-# 不能证明「目标机上真的这样」。带 --input 时按发版口径判：x86_64 与
-# aarch64 各 8 格（降级矩阵七格 + 中文显示）必须有 evidence=field 且
-# result=pass 的记录，夹具不计入。
+# 不能证明「目标机上真的这样」。带 --input 时按发版口径判：发行架构上
+# `RELEASE_CASES` 的每一格都必须有 evidence=field 且 result=pass 的记录，
+# 夹具不计入。覆盖集只在 tests/field 声明一份，本脚本不复制名额。
 #
 # 两种模式共用 crates/boot-tui/tests/field/main.rs 的同一个判定实现，
 # 避免「自检通过、发版另一套校验」这种两套判据的裂缝。
@@ -52,7 +52,7 @@ if [ -n "${INPUT}" ]; then
         die "实机取证不完整或含失败读数（${INPUT}）"
     fi
     endgroup
-    say "实机取证通过：两条发行架构 × 8 格覆盖齐全"
+    say "实机取证通过：发行覆盖集在两条发行架构上齐全"
     exit 0
 fi
 
