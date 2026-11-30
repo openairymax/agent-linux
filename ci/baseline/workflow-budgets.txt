@@ -45,11 +45,11 @@ obs-verify.yml                    0     4
 # ops-verify 三条作业各承一个运维面（告警、事件台账、备份仓库），
 # 门禁互不共享状态，单条都在数秒内完成；拆开是为了失败能直接归因到面。
 ops-verify.yml                    0     3
-# os-chk-verify 的第二个作业是 Python 测试面：它与静态门禁不读对方产物，
-# 单作业串行时两者墙钟相加（实测 300 + 126 秒），并行后由长的一侧决定。
-# 这是同一个受检对象的两个作业，不是把薄壳 workflow 重新拆开——依赖安装
-# 与 pytest 仍只跑一遍。
-os-chk-verify.yml                 0     2
+# os-chk-verify 的三个作业各判一个受检对象：静态门禁、Python 测试面、
+# distro 规则用例。三者互不读对方产物，单作业串行时墙钟相加（实测
+# 300 + 126 + 167 秒），并行后由长的一侧决定。这不是把薄壳 workflow 重新
+# 拆开：依赖安装与 pytest 仍只跑一遍，distro 的规则面也仍在静态门禁里判。
+os-chk-verify.yml                 0     3
 payload-seed.yml                  0     2
 release.yml                       0     2
 sdk-verify.yml                    0     4

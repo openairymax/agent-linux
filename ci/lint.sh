@@ -4,7 +4,7 @@
 # ===========================================================================
 # ci/lint.sh — 仓库级 CI 层自检
 #
-# 用法: ci/lint.sh [--no-distro]
+# 用法: ci/lint.sh [--no-distro | --no-distro-tests]
 #
 # 检查二十件事：
 #   1. workflow 薄化与命名约束（ci/checks/check_workflows.py）；
@@ -17,7 +17,8 @@
 #   7. ci/tests 下的门禁分支回归；
 #   8. 门禁自身的退出码协议（ci/gates/tri-state.sh，0/1/3/5 四态与头部声明）；
 #   9. 有 shellcheck 就用上，没有只告警——本地开发者不该被工具缺失拦住；
-#  10. distro 子仓静态门禁（ci/gates/distro-lint.sh，含其工具单测）；
+#  10. distro 子仓静态门禁（ci/gates/distro-lint.sh，缺省含其工具单测；
+#      `--no-distro-tests` 只留规则面，单测由 os-chk-verify 的并行作业跑）；
 #  11. 基底耦合点两向对账（ci/gates/coupling-scan.sh，成册件 §10 主表）；
 #  12. 模型资产通道门禁（ci/gates/model-manifest.sh，声明面与离线实物面）；
 #  13. 功能归属册三态对账（ci/gates/completeness.sh，docs-linux 功能面逐条归账）；
@@ -50,8 +51,9 @@
 #
 # 第 10 项此前只在流水线里跑，本地「两个入口都绿」靠人记：run 40938020614
 # 的 os-chk-verify 就红在 distro 的一条旧语义断言上，而提交前只跑过本文件。
-# 现在一条命令覆盖两侧口径。CI 里 os-chk-verify 不再单列 distro-lint 步骤
-# ——同一份工作跑两遍只会加长每轮耗时。`--no-distro` 留给快速迭代。
+# 现在一条命令覆盖两侧口径。CI 里 distro 的规则面仍在同一次 lint 内判，
+# 只有工具单测拆到并行作业：那段是一千多条用例、四个 worker 已把核占满，
+# 与原作业串行只是把两段墙钟相加。`--no-distro` 留给快速迭代。
 #
 # 第 6 项是第 9 项的兜底：本地没有 shellcheck 时 SC2034 不会报，CI 的
 # 24.04 自带 shellcheck 会报，于是出现「本地全绿、CI 红」（0.0.3
@@ -78,11 +80,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 . "${ROOT}/ci/lib/log.sh"
 
 no_distro=0
+no_distro_tests=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
     --no-distro) no_distro=1 ;;
+    --no-distro-tests) no_distro_tests=1 ;;
     *)
-        err "未知参数: $1（可用: --no-distro）"
+        err "未知参数: $1（可用: --no-distro、--no-distro-tests）"
         exit 2
         ;;
     esac
@@ -333,7 +337,13 @@ if [ "${no_distro}" -eq 0 ]; then
     group "distro 子仓静态门禁"
     # 转调门禁入口而不是直连 distro/ci/run-lint.sh：参数语义、group 头与
     # 退出码都由 ci/gates/distro-lint.sh 一处决定，本文件不再解释它。
-    if bash "${ROOT}/ci/ci.sh" distro-lint; then
+    # `--no-distro-tests` 只去掉工具单测这一段：规则面仍在本进程内判，
+    # 判据与覆盖面不缩水，单测改由流水线的并行作业执行。
+    distro_args=()
+    if [ "${no_distro_tests}" -eq 1 ]; then
+        distro_args+=(--no-tests)
+    fi
+    if bash "${ROOT}/ci/ci.sh" distro-lint "${distro_args[@]}"; then
         say "通过"
     else
         err "distro 静态门禁未通过（ci/ci.sh distro-lint）"

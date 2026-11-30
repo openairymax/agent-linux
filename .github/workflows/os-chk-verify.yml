@@ -87,8 +87,11 @@ jobs:
       # K-21 的模型资产通道门禁（入口、单元启动面与离线资产通道的 0/10/1
       # 契约）已在 lint 第 12 项内执行，此处不再单列一步：同一份工作跑两遍
       # 只加长每轮耗时，还会让同一结论出现两条日志。
+      # distro 的规则面仍在这里判，只把它的工具单测留给 distro-rules 作业：
+      # 一千多条用例在四个 worker 上已占满核，串行放在本作业只会把两段
+      # 墙钟相加（实测 167 秒）。
       - name: Lint gate scripts and workflows
-        run: ci/ci.sh lint
+        run: ci/ci.sh lint --no-distro-tests
 
       # K-22：探测输出的字段集合、后端顺序与证据前缀是对外契约，行式与
       # JSON 一旦漂移，监控与门禁的解析会静默失效——字符串还在，含义已变。
@@ -206,3 +209,18 @@ jobs:
 
       - name: Install dependencies, run OS-CHK unit tests and unified gates
         run: ci/ci.sh python-verify --kind oschk
+
+  # distro 规则用例与静态门禁的其余项同样互不读对方产物，但单测本身是
+  # 一千多条、四个 worker 已占满 runner 的核，放进原作业只会把两段墙钟
+  # 相加（实测 167 秒）。单列作业后，规则面在原作业、用例在本作业，
+  # 覆盖面不缩水；判据入口仍是 ci/gates/distro-lint.sh 一处。
+  distro-rules:
+    name: Distro Rule Suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { submodules: recursive }
+
+      - name: Distro lint rules and tool unit tests
+        run: ci/ci.sh distro-lint
