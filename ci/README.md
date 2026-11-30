@@ -49,10 +49,25 @@ ci/
 ├── checks/              # Python 检查器
 ├── lib/                 # 共享实现（shell + python）
 ├── baseline/            # 棘轮基线与门禁归属登记
-├── tests/               # 回归夹具：门禁同名夹具在根级，非门禁判据在 unit/
-├── tools/               # 门禁私有取证工具（回归器、字段采集器）
+├── tests/               # 回归夹具：门禁同名夹具在根级，非门禁判据在 unit/，共享桩在 lib/
+├── tools/               # 门禁私有取证工具（见 §2.1，三件，各有唯一消费方）
 └── container/           # 基础镜像定义与包清单
 ```
+
+### 2.1 `ci/tools/` 取证工具清单
+
+`ci/tools/` 只放「被某条门禁调用、且产物是证据而不是判据本身」的取证工具。
+三件各有唯一消费方，新增一件必须同时登记消费方，否则读者无从判断它为什么
+在这里：
+
+| 工具 | 消费方 | 作用 |
+|------|--------|------|
+| `execstack_regress.py` | `gates/wx-policy.sh`、`tests/test_wx_policy.sh` | 复现 W^X 例外清单的栈执行取证 |
+| `tui_field_collect.sh` | `gates/tui-field.sh`、`tests/test_tui_field.sh`、`tui-verify.yml` | 目标机取证记录采集 |
+| `wx-table-gen.py` | `gates/wx-policy.sh`、`tools/os-chk/gates.yaml` | 例外清单到内核只读表的生成器（路径已冻结，见 §4） |
+
+共享桩（假 oras 等）落 `tests/lib/`，它服务的是夹具而不是门禁，因此不进
+`ci/tools/`。
 
 门禁与流水线的对应关系以
 [`.github/workflows/README.md`](../.github/workflows/README.md) 第 3 节为准；

@@ -22,6 +22,7 @@ tools/
 ├── README.md                    # This file
 ├── lib/                         # Cross-tool shared layer (not a CLI tool)
 │   ├── check_report.py          # Contract-check result type + report contract
+│   ├── manifest_io.py           # Shared CLI preamble: repo-root probe, manifest load, exit policy
 │   └── README.md                # Tool-group documentation
 ├── governance/                  # Repository-governance CLIs (no build inputs, only worktree state)
 │   ├── validate-ssot.py         # SSoT rule-ID consistency validator
@@ -249,7 +250,7 @@ gate 按绝对路径调用，`tools/airy` 的引入不改变任何既有调用�
 `os-chk/tests/test_tools_index.py` 会双向校验二者与磁盘的一致性。
 `osaccrt/` 是验收执行器的模块集合，没有单一命令行入口，故不在表中。
 
-目录保持一层（`governance/`、`tap/` 是已有的分组例外）：分组若靠目录层级表达，
+目录保持一层（`governance/`、`tap/`、`release-engineering/` 是已有的分组例外）：分组若靠目录层级表达，
 `import` 路径、gate 里的绝对路径、工作流里的脚本路径要同时改，一次搬迁
 牵动四条链路，而收益只是少看几行 `ls`。归类由下表、工具表与命令表承担——
 这三种视图可以在不移动任何文件的前提下重排。
