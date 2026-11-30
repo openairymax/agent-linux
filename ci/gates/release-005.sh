@@ -8,6 +8,7 @@
 #   ci/gates/release-005.sh [--root DIR] [--tag TAG] [--rpm DIR]
 #                            [--sbom FILE] [--evidence DIR] [--out DIR]
 #   ci/gates/release-005.sh --static [...]
+#   ci/gates/release-005.sh --ledger
 #
 # 发版自证回答的不是「功能写完了吗」，而是「这一版能不能挂发行 tag」。
 # 它只消费已经存在的门禁与产物，不新增任何检查：0.0.4 的一处真实事故正是
@@ -21,6 +22,10 @@
 #   供应链四件套：工具链钉版与 rust-toolchain.toml 一致、工作区唯一
 #     Cargo.lock、vendor/ 与 .cargo/config.toml 齐备、给 --sbom 时组件数与
 #     Cargo.lock 条目相等。
+#   资产台账：非 Cargo 运行时资产的字节与摘要必须与 system/tui/assets.ledger
+#     逐字相等（当前为词典源 words.tsv，构建期由它确定性生成 base.dict）。
+#     模型资产按 F-07 移出本版发行范围，其摘要契约由资产包 manifest 在运行期
+#     强制，此处不为不随包的资产伪造摘要。
 #   打包清单：本脚本要断言的路径表先与 distro/specs 的安装规则对齐——两处
 #     手抄的路径一旦漂移，静态口径会照常全绿，直到装机才暴露。给 --rpm 时再
 #     用 rpm -qlpv 逐条断言 §14.16 的目标路径。入口二进制不在脚本里另抄一份
@@ -42,6 +47,8 @@ set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/log.sh"
 
 readonly BASE=0.0.5
+readonly ASSETS=assets.ledger
+readonly DICT_SRC=crates/boot-ime/data/words.tsv
 readonly GATES=(no-stub dead-code lang-lock coupling-scan tui-frame
                 ime-corpus input-matrix tui-e2e)
 readonly UNITS=(/usr/lib/systemd/system/boot-tui.service
@@ -62,6 +69,7 @@ SBOM=""
 FIELD=""
 OUT="${TMPDIR:-/tmp}/airy-release-005"
 STATIC=0
+LEDGER=0
 BAD=0
 
 usage()
@@ -70,6 +78,7 @@ usage()
 用法: ci/gates/release-005.sh [--root DIR] [--tag TAG] [--rpm DIR]
                               [--sbom FILE] [--evidence DIR] [--out DIR]
       ci/gates/release-005.sh --static [...]
+      ci/gates/release-005.sh --ledger
 EOF
 }
 
@@ -89,6 +98,7 @@ while [ "$#" -gt 0 ]; do
         --evidence) need_dir "$1" "${2:-}"; FIELD="$2"; shift 2 ;;
         --out) OUT="${2:-}"; [ -n "${OUT}" ] || { err "--out 需要取值"; exit 5; }; shift 2 ;;
         --static) STATIC=1; shift ;;
+        --ledger) LEDGER=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) err "未知参数: $1"; exit 5 ;;
     esac
@@ -98,7 +108,7 @@ done
 TUIDIR="${ROOT}/system/tui"
 mkdir -p "${OUT}" || { err "无法建立输出目录: ${OUT}"; exit 5; }
 
-if [ "${STATIC}" -eq 0 ]; then
+if [ "${STATIC}" -eq 0 ] && [ "${LEDGER}" -eq 0 ]; then
     for pair in "tag:${TAG}" "rpm:${RPMDIR}" "evidence:${FIELD}"; do
         [ -n "${pair#*:}" ] || { err "发版口径缺 --${pair%%:*}"
                                  exit 5; }
@@ -208,6 +218,45 @@ supply_check()
     lock_check
     vend_check
     sbom_check
+    endgroup
+}
+
+# asset_emit —— 台账钉住「在场非 Cargo 资产」的字节与摘要，source 列相对
+# system/tui。模型资产不在此列：它不随本版发行（F-07），摘要由资产包 manifest
+# 在运行期校验，这里不写一个无法验证的占位值。
+asset_emit()
+{
+    local f="${TUIDIR}/${DICT_SRC}"
+
+    printf '# system/tui/%s 由 ci/gates/release-005.sh --ledger 生成，不手改。\n' \
+        "${ASSETS}"
+    printf '# name\tversion\tsource\tbytes\tsha256\n'
+    printf 'ime-dict-source\t1\t%s\t%s\t%s\n' "${DICT_SRC}" \
+        "$(stat -c %s "${f}")" "$(sha256sum "${f}" | cut -d' ' -f1)"
+}
+
+# asset_check —— 台账与实物逐字相等；词典源到 base.dict 的生成关系另断一次，
+# 台账里写「来自 words.tsv」才有意义。缺文件与失配分开报，避免把「没生成
+# 台账」误诊成「词典被改了」。
+asset_check()
+{
+    local f="${TUIDIR}/${DICT_SRC}" tmp spec
+
+    group "资产台账"
+    if [ ! -f "${f}" ]; then
+        fail "缺少 system/tui/${DICT_SRC}"
+    elif [ ! -f "${TUIDIR}/${ASSETS}" ]; then
+        fail "缺少 system/tui/${ASSETS}；执行 --ledger 生成"
+    else
+        tmp="$(mktemp)"
+        asset_emit >"${tmp}"
+        diff -q "${TUIDIR}/${ASSETS}" "${tmp}" >/dev/null ||
+            fail "资产台账与 ${DICT_SRC} 实际内容不一致"
+        rm -f "${tmp}"
+    fi
+    spec="${ROOT}/distro/specs/airymaxos-system.spec"
+    grep -q "dict-build ${DICT_SRC} target/base.dict" "${spec}" 2>/dev/null ||
+        fail "打包规则未从 ${DICT_SRC} 生成 base.dict"
     endgroup
 }
 
@@ -340,8 +389,15 @@ gate_run()
     done
 }
 
+if [ "${LEDGER}" -eq 1 ]; then
+    asset_emit >"${TUIDIR}/${ASSETS}"
+    say "资产台账已重写: system/tui/${ASSETS}"
+    exit 0
+fi
+
 ver_check
 supply_check
+asset_check
 gate_need
 src_check
 rpm_check

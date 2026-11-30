@@ -181,7 +181,12 @@ printf 'oci-layer\n' >"${rel}/oci-image-v0.0.4.tar"
 printf 'signed\n' >"${rel}/agent-linux-0.0.4.sha256sum.asc"
 printf '# notes\n' >"${rel}/agent-linux-0.0.4-release-notes.md"
 printf 'signed\n' >"${rel}/agent-linux-0.0.4-release-notes.md.asc"
+printf '{"spdxVersion":"SPDX-2.3"}\n' >"${rel}/sbom-agent-linux-0.0.4.spdx.json"
+printf '{"bomFormat":"CycloneDX"}\n' \
+    >"${rel}/sbom-agent-linux-0.0.4-rust.cdx.json"
 ( cd "${rel}" && sha256sum "${rpm1}" "${rpm2}" oci-image-v0.0.4.tar \
+    sbom-agent-linux-0.0.4.spdx.json \
+    sbom-agent-linux-0.0.4-rust.cdx.json \
     >agent-linux-0.0.4.sha256sum )
 
 rfile="${rel}/attest-v0.0.4.json"
@@ -197,9 +202,9 @@ grep -q 'release-assets/v1' "${rfile}" &&
     ok "rel 证明的 buildType 指向发布资产" ||
     bad "rel buildType 不符"
 
-# 4 份清单周边（清单、清单署名、notes、notes 署名）+ 2 个 RPM。
-grep -q '"subjectCount": 6' "${rfile}" &&
-    ok "rel 集合为 6 项" ||
+# 4 份清单周边（清单、清单署名、notes、notes 署名）+ 2 个 RPM + 2 份 SBOM。
+grep -q '"subjectCount": 8' "${rfile}" &&
+    ok "rel 集合为 8 项" ||
     bad "rel 集合计数不符"
 
 grep -q 'oci-image' "${rfile}" &&
@@ -213,7 +218,7 @@ case "${out}" in
 esac
 
 out="$(run publish --kind rel --out "${rel}" --tag v0.0.4 --ref ghcr.io/x/rel)"
-if grep -q '"org.openairymax.attest.subjects":"6"' \
+if grep -q '"org.openairymax.attest.subjects":"8"' \
     "${tmp}/store/.meta/ghcr.io_x_rel_attest-v0.0.4.json" 2>/dev/null; then
     ok "rel publish 注解记录 subject 条数"
 else
@@ -243,7 +248,9 @@ nest="${tmp}/nest"
 mkdir -p "${nest}/dist/rpm/x86_64"
 cp "${rel}/agent-linux-0.0.4.sha256sum" "${rel}/agent-linux-0.0.4.sha256sum.asc" \
     "${rel}/agent-linux-0.0.4-release-notes.md" \
-    "${rel}/agent-linux-0.0.4-release-notes.md.asc" "${nest}/"
+    "${rel}/agent-linux-0.0.4-release-notes.md.asc" \
+    "${rel}/sbom-agent-linux-0.0.4.spdx.json" \
+    "${rel}/sbom-agent-linux-0.0.4-rust.cdx.json" "${nest}/"
 cp "${rel}/${rpm1}" "${rel}/${rpm2}" "${nest}/dist/rpm/x86_64/"
 out="$(run verify --file "${rfile}" --dir "${nest}")"
 case "${out}" in
@@ -275,6 +282,25 @@ out="$(run verify --file "${tmp}/short.json" --dir "${rel}")"
 case "${out}" in
 *"资产 集合与证明不符"*) ok "verify 在证明少一项时失败" ;;
 *) bad "rel verify 未拦住集合缩水"; printf '%s\n' "${out}" >&2 ;;
+esac
+
+# 证明里少了 SBOM：收藏集合与实物对不上只是其一，更要紧的是「资产与 SBOM
+# 同处一份清单」这条绑定的证明侧不存在了。判据必须点名缺的是哪一份。
+python3 - "${rfile}" "${tmp}/nosbom.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as fh:
+    st = json.load(fh)
+st["subject"] = [s for s in st["subject"]
+                 if "sbom-agent-linux-" not in s["name"]]
+with open(sys.argv[2], "w", encoding="utf-8") as fh:
+    json.dump(st, fh, sort_keys=True, indent=2)
+PY
+out="$(run verify --file "${tmp}/nosbom.json" --dir "${rel}")"
+case "${out}" in
+*"资产集合缺少 SPDX SBOM"*) ok "verify 在证明缺 SBOM 时失败" ;;
+*) bad "rel verify 未拦住 SBOM 缺失"; printf '%s\n' "${out}" >&2 ;;
 esac
 
 # 发布作业不检出 distro 子模块，配方摘要会退化成一个与产物无关的空摘要。

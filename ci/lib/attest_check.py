@@ -13,7 +13,9 @@
      SLSA provenance v1——换了文档类型，后面的字段名都不再具有意义。
   2. subject 集合：逐项文件名非空、sha256 合法、不重名；给出对照清单时
      还要求名字集合相等且逐项摘要相等。跳过某一项与改掉某一项同属一类
-     错误，不能只查「清单里的都对得上」。
+     错误，不能只查「清单里的都对得上」。发行资产类证明另要求集合含 SPDX
+     与 Rust 两份 SBOM：SBOM 不含资产摘要，「同 digest」只能由同一份清单、
+     同一份证明绑定成立。
   3. 构建信息：buildId 形状合法且不是占位值 unset，与本轮期望一致，
      并且证明里有源码提交——没有提交的证明回答不了「从哪来」。
 
@@ -28,6 +30,11 @@ STMT_TYPE = "https://in-toto.io/Statement/v1"
 PRED_TYPE = "https://slsa.dev/provenance/v1"
 DIGEST = re.compile(r"[0-9a-f]{64}")
 BUILD_ID = re.compile(r"[A-Za-z0-9._+-]{1,64}")
+# 发行资产里的两类 SBOM：合并后的 SPDX 与 Rust 依赖的 CycloneDX。
+SBOM_PATS = (
+    (re.compile(r"sbom-agent-linux-.+\.spdx\.json"), "SPDX SBOM"),
+    (re.compile(r"sbom-agent-linux-.+-rust\.cdx\.json"), "Rust SBOM"),
+)
 MISS = "-"
 LIMIT = 3
 
@@ -103,6 +110,18 @@ def check_build(pred, bid, errs):
     return got
 
 
+def check_sbom(have, errs):
+    """发行资产集合必须含两类 SBOM。
+
+    SBOM 由源码扫描生成，文档内部没有资产摘要，「同 digest」只能落在「与
+    资产同处一份摘要清单、同被一份证明绑定」这一事实上。清单少一项，证明
+    就少一项；把这条判据写在这里，绑定才不再只是文档里的说法。
+    """
+    for pat, label in SBOM_PATS:
+        if not any(pat.fullmatch(name) for name in have):
+            errs.append("资产集合缺少 %s" % label)
+
+
 def report(have, got):
     subject = (",".join(have.values())[:64] if len(have) == 1
                else "%d 项" % len(have))
@@ -119,12 +138,15 @@ def scan(st, kind, subj_file, errs):
     """按证明声明的产物类型统计 subject 集合，并核对期望清单。"""
     params = ((predicate(st).get("buildDefinition") or {})
               .get("externalParameters") or {})
-    label = "ISO" if (params.get("kind") or kind) == "iso" else "资产"
+    kind = params.get("kind") or kind
+    label = "ISO" if kind == "iso" else "资产"
     have = scan_subject(st, label, errs)
     if subj_file:
         cmp_sets(have, scan_want(subj_file), label, errs)
     if not have:
         errs.append("%s 集合为空" % label)
+    if kind == "rel":
+        check_sbom(have, errs)
     return have
 
 

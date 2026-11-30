@@ -10,8 +10,9 @@
 #
 # 三个动作各有归属：
 #   generate  发版时在宿主跑，产物落进 sha256sum 清单，随摘要清单一起被
-#             GPG 签名，并进入 attest 的来源证明，因此「与 SBOM 同 digest」
-#             由既有机制判定，不另建一套。
+#             GPG 签名，并进入 attest 的来源证明。「与 SBOM 同 digest」不再
+#             只是一句说明：release-verify 断言清单必含两类 SBOM，
+#             attest_check 断言发行资产集合必含它们，缺一即判负。
 #   verify    流水线里跑：数量、许可证、摘要、字节确定性、无本地路径。
 #   policy    只看准入声明本身，不需要 Rust 工具链，放在最便宜的作业。
 #

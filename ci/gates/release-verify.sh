@@ -16,6 +16,9 @@
 #   另一台 runner、另一份文件系统；此处重算摘要，失败即说明落盘字节已被
 #   artifact 打包/解包改写，继续发布等于把未经核对的东西挂上发行 tag。
 #     * 摘要清单里每一行的文件都能找到，且重算摘要与清单一致
+#     * 清单同时纳入 SPDX 与 Rust CycloneDX 两份 SBOM：SBOM 内部不含资产
+#       摘要，「与本版资产同 digest」只能由「同处一份已重算、已签名的清单」
+#       成立，缺任一份即失去这条绑定
 #     * 清单内每份署名非空，且其被签文件在物料里存在
 #     * 清单内的发行公钥非空（公钥块不带被签文件，不能按署名要求）
 #     * release notes 恰好三个 ## 小节，正文不超过 12 行
@@ -231,6 +234,25 @@ PY
     return 0
 }
 
+# SBOM 是源码扫描的产物，文档内部不含任何发行资产摘要，因此「SBOM 与本版
+# 资产同 digest」无法在 SBOM 内部自证。它成立于另一件事：两份 SBOM 与其余
+# 资产同处这份摘要清单，清单逐行重算、又被 GPG 签名，任何一件被替换都会在
+# scan_sums 里暴露。清单由构建期生成，物料改名或漏挂都不该让绑定悄悄消失。
+sbom_pin()
+{
+    local sum="$1" name main=0 rust=0
+
+    while read -r _ name; do
+        case "${name}" in
+            *.spdx.json) main=1 ;;
+            *-rust.cdx.json) rust=1 ;;
+        esac
+    done <"${sum}"
+    [ "${main}" -eq 1 ] || die "摘要清单未纳入 SPDX SBOM"
+    [ "${rust}" -eq 1 ] || die "摘要清单未纳入 Rust SBOM"
+    say "SBOM 与资产同处摘要清单"
+}
+
 material()
 {
     local sum notes
@@ -243,6 +265,7 @@ material()
     scan_sums "${sum}"
     [ "${SUM_COUNT}" -gt 0 ] || die "摘要清单为空: ${sum}"
     [ "${SUM_SIGNS}" -gt 0 ] || die "清单内没有任何署名"
+    sbom_pin "${sum}"
     need_sig "${sum}.asc" "${notes}.asc"
     note_stat "${notes}"
     chan_pin || exit 1

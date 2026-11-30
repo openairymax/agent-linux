@@ -63,6 +63,7 @@ tree()
     rm -rf "${FX}" "${tmp}/rpm"
     mkdir -p "${FX}/ci/gates" "${FX}/ci/lib" "${FX}/distro/release" \
         "${FX}/distro/specs" "${FX}/system/tui/.cargo" "${FX}/system/tui/vendor" \
+        "${FX}/system/tui/crates/boot-ime/data" \
         "${FX}/system/units" "${tmp}/bin" "${tmp}/rpm"
     cp "${ROOT}/ci/gates/release-005.sh" "${FX}/ci/gates/release-005.sh"
     cp "${ROOT}/ci/lib/log.sh" "${FX}/ci/lib/log.sh"
@@ -87,6 +88,10 @@ EOF
     printf '[source.vendored-sources]\ndirectory = "vendor"\n' \
         >"${FX}/system/tui/.cargo/config.toml"
     : >"${FX}/system/tui/vendor.ledger"
+    printf '词条\t1\n' >"${FX}/system/tui/crates/boot-ime/data/words.tsv"
+    printf 'dict-build crates/boot-ime/data/words.tsv target/base.dict\n' \
+        >"${FX}/distro/specs/airymaxos-system.spec"
+    ( cd "${FX}" && bash ci/gates/release-005.sh --ledger >/dev/null )
     printf '[Service]\nExecStart=/usr/bin/boot-tui\n' \
         >"${FX}/system/units/boot-tui.service"
     printf '[Service]\nExecStart=/usr/bin/airy-session-pick --timeout 120\n' \
@@ -162,6 +167,29 @@ tree
 rm -rf "${FX}/system/tui/vendor"
 out="$(run --static)"
 check "缺 vendor 判拒绝" 1 "$?" "${out}" "缺少 system/tui/vendor"
+
+# 词典源是非 Cargo 资产，台账漏更新时构建照常成功，只是装进镜像的词典与
+# 仓库里的源对不上。失配、缺台账、生成关系缺失三种都要点名。
+tree
+printf '词条\t2\n' >>"${FX}/system/tui/crates/boot-ime/data/words.tsv"
+out="$(run --static)"
+check "资产台账与词典源失配判拒绝" 1 "$?" "${out}" "资产台账与"
+
+tree
+rm -f "${FX}/system/tui/assets.ledger"
+out="$(run --static)"
+check "缺资产台账判拒绝" 1 "$?" "${out}" "缺少 system/tui/assets.ledger"
+
+tree
+rm -f "${FX}/distro/specs/airymaxos-system.spec"
+out="$(run --static)"
+check "打包规则缺词典生成判拒绝" 1 "$?" "${out}" "未从 crates/boot-ime/data/words.tsv 生成 base.dict"
+
+tree
+rm -f "${FX}/system/tui/assets.ledger"
+( cd "${FX}" && bash ci/gates/release-005.sh --ledger >/dev/null 2>&1 )
+out="$(run --static)"
+check "--ledger 重算后台账判通过" 0 "$?" "${out}" "static 模式"
 
 tree
 printf '[toolchain]\nchannel = "1.89.0"\n' >"${FX}/system/tui/rust-toolchain.toml"

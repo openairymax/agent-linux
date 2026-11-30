@@ -133,7 +133,9 @@ mat()
 
     rm -rf "${MAT}"
     mkdir -p "${MAT}"
-    for name in airymaxos-kernel.x86_64.rpm airymaxos-kernel.x86_64.rpm.asc sbom.json airymaxos-sdk.tar.gz; do
+    for name in airymaxos-kernel.x86_64.rpm airymaxos-kernel.x86_64.rpm.asc \
+        sbom.json sbom-agent-linux-1.2.0.spdx.json \
+        sbom-agent-linux-1.2.0-rust.cdx.json airymaxos-sdk.tar.gz; do
         printf 'material %s\n' "${name}" >"${MAT}/${name}"
     done
     # 公钥与分离署名同为 .asc，门禁只能按首行内容区分，夹具必须两种都有。
@@ -143,7 +145,9 @@ mat()
         printf -- '-----END PGP PUBLIC KEY BLOCK-----\n'
     } >"${MAT}/agent-linux-1.2.0-gpg-key.asc"
     ( cd "${MAT}" && sha256sum airymaxos-kernel.x86_64.rpm \
-        airymaxos-kernel.x86_64.rpm.asc sbom.json airymaxos-sdk.tar.gz \
+        airymaxos-kernel.x86_64.rpm.asc sbom.json \
+        sbom-agent-linux-1.2.0.spdx.json \
+        sbom-agent-linux-1.2.0-rust.cdx.json airymaxos-sdk.tar.gz \
         agent-linux-1.2.0-gpg-key.asc \
         >agent-linux-1.2.0.sha256sum )
     printf 'signature of checksums\n' >"${MAT}/agent-linux-1.2.0.sha256sum.asc"
@@ -307,6 +311,22 @@ case "${out}" in
 *) bad "公钥计入物料自证"; printf '%s\n' "${out}" >&2 ;;
 esac
 
+# SBOM 是源码扫描产物，内部不含资产摘要，「与本版资产同 digest」只能由「同
+# 处一份已重算、已签名的清单」成立。清单漏挂任一份，绑定就退回成并列附件。
+mat 3
+grep -v 'sbom-agent-linux-1.2.0.spdx.json' \
+    "${MAT}/agent-linux-1.2.0.sha256sum" >"${tmp}/sum.keep"
+mv "${tmp}/sum.keep" "${MAT}/agent-linux-1.2.0.sha256sum"
+out="$(run --dir "${MAT}")"
+check "清单缺 SPDX SBOM 判失败" 1 "$?" "${out}" "未纳入 SPDX SBOM"
+
+mat 3
+grep -v 'sbom-agent-linux-1.2.0-rust.cdx.json' \
+    "${MAT}/agent-linux-1.2.0.sha256sum" >"${tmp}/sum.keep"
+mv "${tmp}/sum.keep" "${MAT}/agent-linux-1.2.0.sha256sum"
+out="$(run --dir "${MAT}")"
+check "清单缺 Rust SBOM 判失败" 1 "$?" "${out}" "未纳入 Rust SBOM"
+
 # 通道清单的 kernel.sha256 与内核主包必须同字节：0.0.4 收尾时 ISO 内是
 # 1c337fbc、发布页是 86fe39，两条构建路径各建一份同 NEVRA 的包，任何一处
 # 断言都没有，装机载荷与清单就此对不上。
@@ -375,7 +395,9 @@ n="$(printf '%s\n' "${out}" | grep -c '内核包与通道清单同字节')"
 mat 3
 : >"${MAT}/agent-linux-1.2.0-gpg-key.asc"
 ( cd "${MAT}" && sha256sum airymaxos-kernel.x86_64.rpm \
-    airymaxos-kernel.x86_64.rpm.asc sbom.json airymaxos-sdk.tar.gz \
+    airymaxos-kernel.x86_64.rpm.asc sbom.json \
+    sbom-agent-linux-1.2.0.spdx.json \
+    sbom-agent-linux-1.2.0-rust.cdx.json airymaxos-sdk.tar.gz \
     agent-linux-1.2.0-gpg-key.asc >agent-linux-1.2.0.sha256sum )
 out="$(run --dir "${MAT}")"
 check "空公钥判失败" 1 "$?" "${out}" "空署名或空公钥"
@@ -384,7 +406,9 @@ check "空公钥判失败" 1 "$?" "${out}" "空署名或空公钥"
 mat 3
 printf 'signature without payload\n' >"${MAT}/lonely.rpm.asc"
 ( cd "${MAT}" && sha256sum airymaxos-kernel.x86_64.rpm \
-    airymaxos-kernel.x86_64.rpm.asc sbom.json airymaxos-sdk.tar.gz \
+    airymaxos-kernel.x86_64.rpm.asc sbom.json \
+    sbom-agent-linux-1.2.0.spdx.json \
+    sbom-agent-linux-1.2.0-rust.cdx.json airymaxos-sdk.tar.gz \
     agent-linux-1.2.0-gpg-key.asc lonely.rpm.asc >agent-linux-1.2.0.sha256sum )
 out="$(run --dir "${MAT}")"
 check "署名缺被签文件仍判失败" 1 "$?" "${out}" "署名缺少被签文件"
