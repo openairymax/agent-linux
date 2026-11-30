@@ -104,11 +104,6 @@ on:
         description: '只产出系统与发行 RPM 制品（跳过内核、ISO 与装机验收，供实机升级验证）'
         type: boolean
         default: false
-      arch:
-        description: '只跑一个架构（both = x86_64 与 aarch64 两腿）'
-        type: choice
-        options: ['both', 'x86_64', 'aarch64']
-        default: 'both'
 
 concurrency:
   group: image-build
@@ -153,9 +148,6 @@ jobs:
             img_sha256: 'a050f3dd9015badab7bc6802076b6331fd606cc0c7459363f01a7a389d744dae'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
-    # 实机升级验证只需要目标架构的制品；矩阵本身不能按输入裁剪，门放在这里。
-    # both 是默认值，等价于历史上的「两腿全跑」。
-    if: ${{ !cancelled() && (inputs.arch == 'both' || inputs.arch == matrix.arch) }}
     steps:
       # 子模块按需取：递归 checkout 要把九棵树全拉下来，其中 kernel 1.5G，
       # 而组装只有「不复用 Release 内核包」时才读它，其余六棵在组装链里
@@ -242,8 +234,11 @@ jobs:
           path: ${{ runner.temp }}/media
           key: oe-media-${{ matrix.arch }}-${{ matrix.iso_sha256 }}-${{ matrix.img_sha256 }}
 
+      # --rpms-only 只需要容器镜像：压缩包里的工具链就是全部输入，ISO 母本
+      # 不参与。仍走同一个下载器与摘要判据，只是把 ISO 一项从清单里去掉，
+      # 省下的那一段下载与完整性判断无关。
       - name: Fetch fixed openEuler media
-        run: ci/ci.sh media-fetch --dir "$RUNNER_TEMP/media" --budget 5400 --floor 900 "${{ matrix.iso_name }}" ISO/${{ matrix.arch }} "${{ matrix.iso_sha256 }}" "${{ matrix.img_name }}" docker_img/${{ matrix.arch }} "${{ matrix.img_sha256 }}"
+        run: ci/ci.sh media-fetch --dir "$RUNNER_TEMP/media" --budget 5400 --floor 900 ${{ inputs.rpms_only && '' || format('{0} ISO/{1} {2}', matrix.iso_name, matrix.arch, matrix.iso_sha256) }} "${{ matrix.img_name }}" docker_img/${{ matrix.arch }} "${{ matrix.img_sha256 }}"
 
       # 工具链 34 个直接依赖会解析出 1273 个包，全部跨公网取。这一步的耗时
       # 由镜像站状态决定而非代码决定：同一棵树在 run 40818193756 是 14 分钟，
@@ -557,8 +552,8 @@ jobs:
     # 矩阵下一次失败就丢掉了另一架构的全部装机证据，只能再付一整轮重跑。
     # !cancelled() 只排除用户中断/超时；缺少本 leg 镜像时仍在下载制品处
     # 判负，失败点是真实的、不是被跳过。
-    # rpms_only 轮没有 ISO，装机腿无从开跑；架构过滤与 assemble 同一判据。
-    if: ${{ !cancelled() && !inputs.rpms_only && (inputs.arch == 'both' || inputs.arch == matrix.arch) }}
+    # rpms_only 轮没有 ISO，装机腿无从开跑。
+    if: ${{ !cancelled() && !inputs.rpms_only }}
     timeout-minutes: 360
     # 写权限按 job 收口：只有本 job 需要写发布页（通道清单回写）与写 ghcr
     # （ISO 载荷），assemble 保持顶层的只读，不必因为装配而放宽。

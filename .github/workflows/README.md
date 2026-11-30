@@ -97,9 +97,8 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
   该 tag 已有的 OCI 产物。
 - `rpms_only: true` — 只编产品配方并交付「发行包 + 系统包」两件 RPM，
   跳过内核、ISO 与装机腿，用于把用户态改动装到已装机机器上做升级验证；
+  该轮只取容器镜像这一件介质，两条架构腿并行，产物名带架构；
   该轮不进入发行位，`release-005 --static` 的路径断言照样在交付前跑一遍。
-- `arch` — `both`（缺省，两腿全跑）或 `x86_64`／`aarch64`；实机验证只取
-  一支架构时用它把另一条腿挡在 job 之外，矩阵本身不随输入裁剪。
 
 `release.yml` 的参数含义：
 
