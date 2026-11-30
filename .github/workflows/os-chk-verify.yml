@@ -162,8 +162,8 @@ jobs:
       # 依赖、pytest 与 os_chk.py --check 三步收进 ci/gates/python-verify.sh
       # 的 oschk 分支：此前 10 份依赖清单在本文件里各写一遍，本地无法复现，
       # 改动后只能在云端验证。现在 runner 与开发者跑的是同一条命令。
-      - name: Install dependencies, run OS-CHK unit tests and unified gates
-        run: ci/ci.sh python-verify --kind oschk
+      # 该分支与静态门禁互不读取对方的产物，改在 oschk-python 作业里跑：
+      # 两者并行后整轮墙钟由较长的一侧决定，而不是相加。
 
       # QG-07 与 QG-10 已分别在 lint 内单独执行过，这里再以门禁全集编排器
       # 跑一遍，目的是留下可归档的逐门日志（<out>/<QG>/gate.log 与
@@ -183,3 +183,26 @@ jobs:
             ${{ runner.temp }}/gates/summary.tsv
           retention-days: 14
           if-no-files-found: warn
+
+  # Python 测试面与静态门禁是两个受检对象：前者跑 os_chk.py 登记的执行器与
+  # pytest 用例，后者判仓库文本与脚本结构。实测两者在单作业里串行时，
+  # 静态门禁 300 秒、Python 面 126 秒，而彼此不读对方的产物、不共用环境变量，
+  # 因此拆成两个作业并行：墙钟由长的一侧决定，覆盖面与判据完全不变。
+  # 作业内只有 checkout 与 setup-python 两段准备，判据仍由 ci/gates/
+  # python-verify.sh 一处实现，YAML 不复制其逻辑。
+  oschk-python:
+    name: OS-CHK Python Suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # 提交信息门禁只在静态门禁作业里判定，本作业不读历史，按默认深度检出。
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { submodules: recursive }
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies, run OS-CHK unit tests and unified gates
+        run: ci/ci.sh python-verify --kind oschk
