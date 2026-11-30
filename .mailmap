@@ -1,0 +1,8 @@
+# 身份归并 SSoT：同一自然人只保留一个规范身份。
+# 语法：仅写「规范姓名 <邮箱>」时，该邮箱下的全部姓名变体在 log/blame/shortlog
+# 中统一显示为规范姓名；不改变任何历史提交对象及其 SHA。
+Liren Wang <wangliren@spharx.cn>
+Decheng Li <lidecheng@spharx.cn>
+Zhixian Zhou <zhouzhixian@spharx.cn>
+# 自动化同步身份：把曾用于同步提交的占位地址并到唯一的自动化身份上。
+SPHARX <dev@spharx.com> <fix@airymax.local>
