@@ -62,45 +62,29 @@ has_word()
     esac
 }
 
-# restore LOG NO ENC —— 解码一条线上记录并落盘；违约项记一次失败。
-restore()
+# split_path PATH —— 拆出 KIND/ARCH/PCASE；路径越界返回 1。
+split_path()
 {
-    local log="$1" no="$2" enc="$3" dec path body kind arch pcase
-    local first last got dest
-
-    if ! dec="$(printf '%s' "${enc}" | base64 -d 2>/dev/null)"; then
-        bad "${log}:${no}: base64 解码失败"
-        return 0
-    fi
-    case "${dec}" in
-        *$'\n'*) path="${dec%%$'\n'*}"; body="${dec#*$'\n'}" ;;
-        *) bad "${log}:${no}: 记录缺少路径行"; return 0 ;;
-    esac
-    case "${path}" in
+    case "$1" in
         raw/x86_64-*.frame|raw/aarch64-*.frame)
-            arch="${path#raw/}"; arch="${arch%%-*}"
-            pcase="${path#raw/"${arch}"-}"; pcase="${pcase%.frame}"
-            kind="frame" ;;
+            KIND="frame"
+            ARCH="${1#raw/}"; ARCH="${ARCH%%-*}"
+            PCASE="${1#raw/"${ARCH}"-}"; PCASE="${PCASE%.frame}" ;;
         x86_64-*.field|aarch64-*.field)
-            arch="${path%%-*}"
-            pcase="${path#*-}"; pcase="${pcase%.field}"
-            kind="field" ;;
-        *) bad "${log}:${no}: 路径越界: ${path}"; return 0 ;;
+            KIND="field"
+            ARCH="${1%%-*}"
+            PCASE="${1#*-}"; PCASE="${PCASE%.field}" ;;
+        *) return 1 ;;
     esac
-    has_word "${pcase}" "${CASES}" ||
-        { bad "${log}:${no}: 用例越界: ${path}"; return 0; }
-    dest="${OUT}/${path}"
-    mkdir -p "$(dirname "${dest}")" ||
-        { bad "${log}:${no}: 无法创建目录: ${path}"; return 0; }
-    printf '%s\n' "${body}" >"${dest}" ||
-        { bad "${log}:${no}: 无法写入: ${path}"; return 0; }
-    if [ "${kind}" = "frame" ]; then
-        FRAMES=$((FRAMES + 1))
-        return 0
-    fi
-    FIELDS=$((FIELDS + 1))
-    first="${body%%$'\n'*}"
-    last="${body##*$'\n'}"
+    return 0
+}
+
+# check_body LOG NO PATH BODY ARCH PCASE —— 记录内部一致性；违约项记失败。
+check_body()
+{
+    local log="$1" no="$2" path="$3" body="$4" arch="$5" pcase="$6"
+    local first="${body%%$'\n'*}" last="${body##*$'\n'}" got
+
     [ "${first}" = "${MARK}" ] ||
         bad "${log}:${no}: 记录缺少起始标记: ${path}"
     [ "${last}" = "${END}" ] ||
@@ -111,9 +95,39 @@ restore()
     got="$(printf '%s\n' "${body}" | sed -n 's/^arch=//p' | head -n 1)"
     [ "${got}" = "${arch}" ] ||
         bad "${log}:${no}: arch=${got} 与文件名 ${arch} 不符"
+}
+
+# restore LOG NO ENC —— 解码一条线上记录并落盘；违约项记一次失败。
+restore()
+{
+    local log="$1" no="$2" enc="$3" dec path body dest
+
+    if ! dec="$(printf '%s' "${enc}" | base64 -d 2>/dev/null)"; then
+        bad "${log}:${no}: base64 解码失败"
+        return 0
+    fi
+    case "${dec}" in
+        *$'\n'*) path="${dec%%$'\n'*}"; body="${dec#*$'\n'}" ;;
+        *) bad "${log}:${no}: 记录缺少路径行"; return 0 ;;
+    esac
+    split_path "${path}" ||
+        { bad "${log}:${no}: 路径越界: ${path}"; return 0; }
+    has_word "${PCASE}" "${CASES}" ||
+        { bad "${log}:${no}: 用例越界: ${path}"; return 0; }
+    dest="${OUT}/${path}"
+    mkdir -p "$(dirname "${dest}")" ||
+        { bad "${log}:${no}: 无法创建目录: ${path}"; return 0; }
+    printf '%s\n' "${body}" >"${dest}" ||
+        { bad "${log}:${no}: 无法写入: ${path}"; return 0; }
+    if [ "${KIND}" = "frame" ]; then
+        FRAMES=$((FRAMES + 1))
+        return 0
+    fi
+    FIELDS=$((FIELDS + 1))
+    check_body "${log}" "${no}" "${path}" "${body}" "${ARCH}" "${PCASE}"
     case " ${ARCHS} " in
-        *" ${arch} "*) ;;
-        *) ARCHS="${ARCHS} ${arch}" ;;
+        *" ${ARCH} "*) ;;
+        *) ARCHS="${ARCHS} ${ARCH}" ;;
     esac
 }
 
