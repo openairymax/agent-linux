@@ -194,13 +194,40 @@ endgroup
 group "门禁分支回归"
 # 回归脚本存在但不被执行，就会随门禁一起腐坏：pool-seed 的完整性判据从
 # 「目录非空」改成「完成标记」之后，ci/tests 里那条断言仍然按旧语义写，
-# 一直是红的却没人看见。放进 lint 的代价是几秒，收益是判据变更必须同时
-# 更新断言。
+# 一直是红的却没人看见。放进 lint 的收益是判据变更必须同时更新断言。
+# 夹具串行跑在托管 runner 上占掉 lint 步一半以上（454.8s 中约 260s）；每个
+# 夹具都以 mktemp -d 隔离临时树、不写仓库、不占固定端口，因此按托管 runner
+# 的 4 核有界并行。输出逐份落盘，只在失败时整份回显：日志内容与并行度无关，
+# 结论仍由每个夹具自己的退出码决定。
+out="$(mktemp -d)"
+trap 'rm -rf "${out}"' EXIT
+mkdir "${out}/logs"
+: > "${out}/results"
+find "${ROOT}/ci/tests" -type f -name 'test_*.sh' | sort > "${out}/list"
+export out
+if [ -s "${out}/list" ]; then
+    # shellcheck disable=SC2016  # $1 与 $out 都在子进程内取值，由 export 传入。
+    xargs -r -P 4 -n 1 bash -c '
+        name="$(basename "$1" .sh)"
+        if bash "$1" >"${out}/logs/${name}.log" 2>&1; then
+            printf "ok %s\n" "${name}"
+        else
+            printf "FAIL %s\n" "${name}"
+        fi
+    ' _ < "${out}/list" | sort > "${out}/results"
+fi
 n=0
-while IFS= read -r f; do
+while IFS= read -r line; do
     n=$(( n + 1 ))
-    bash "${f}" || { err "回归失败: ${f#"${ROOT}/"}"; rc=1; }
-done < <(find "${ROOT}/ci/tests" -type f -name 'test_*.sh' | sort)
+    case "${line}" in
+    "FAIL "*) ;;
+    *) continue ;;
+    esac
+    name="${line#FAIL }"
+    err "回归失败: ci/tests/${name}.sh"
+    sed 's/^/    /' "${out}/logs/${name}.log"
+    rc=1
+done < "${out}/results"
 say "已运行 ${n} 个回归脚本"
 endgroup
 
