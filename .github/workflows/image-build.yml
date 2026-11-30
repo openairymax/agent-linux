@@ -100,6 +100,15 @@ on:
         description: '覆盖 ghcr 同 tag 的既有产物（仅重建同版本发行物时开启）'
         type: boolean
         default: false
+      rpms_only:
+        description: '只产出系统与发行 RPM 制品（跳过内核、ISO 与装机验收，供实机升级验证）'
+        type: boolean
+        default: false
+      arch:
+        description: '只跑一个架构（both = x86_64 与 aarch64 两腿）'
+        type: choice
+        options: ['both', 'x86_64', 'aarch64']
+        default: 'both'
 
 concurrency:
   group: image-build
@@ -144,6 +153,9 @@ jobs:
             img_sha256: 'a050f3dd9015badab7bc6802076b6331fd606cc0c7459363f01a7a389d744dae'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
+    # 实机升级验证只需要目标架构的制品；矩阵本身不能按输入裁剪，门放在这里。
+    # both 是默认值，等价于历史上的「两腿全跑」。
+    if: ${{ !cancelled() && (inputs.arch == 'both' || inputs.arch == matrix.arch) }}
     steps:
       # 子模块按需取：递归 checkout 要把九棵树全拉下来，其中 kernel 1.5G，
       # 而组装只有「不复用 Release 内核包」时才读它，其余六棵在组装链里
@@ -347,7 +359,7 @@ jobs:
           # 不同镜像，没有这组锚点时装机现场只能回看流水线日志猜是哪一轮。
           AIRYMAX_RUN_ID: ${{ github.run_id }}
           AIRYMAX_COMMIT: ${{ github.sha }}
-        run: ci/ci.sh assemble --image "$AIRYMAX_BUILD_IMAGE" --src "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/out" --media "$RUNNER_TEMP/media" --iso-base "${{ matrix.iso_name }}" --arch "${{ matrix.arch }}" --dnf-cache "$RUNNER_TEMP/dnf-cache" --closure-cache "$RUNNER_TEMP/closure-cache"
+        run: ci/ci.sh assemble --image "$AIRYMAX_BUILD_IMAGE" --src "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/out" --media "$RUNNER_TEMP/media" --iso-base "${{ matrix.iso_name }}" --arch "${{ matrix.arch }}" --dnf-cache "$RUNNER_TEMP/dnf-cache" --closure-cache "$RUNNER_TEMP/closure-cache" ${{ inputs.rpms_only && '--rpms-only' || '' }}
 
       # 段耗时入账：同一棵树曾一次 16.5 分钟、一次 45 分钟还没跑完，而
       # 页面上只有一个 step 总耗时，看不出慢在取包、编内核还是组 ISO。
@@ -381,6 +393,7 @@ jobs:
         run: ci/ci.sh log-dump --dir "$RUNNER_TEMP/out"
 
       - name: Verify assembly manifest
+        if: success() && !inputs.rpms_only
         run: ci/ci.sh image-verify --out "$RUNNER_TEMP/out"
 
       # 发行自证：ISO 摘要 ↔ 内核 RPM NEVRA 两侧同时给出并逐字相等（0.0.4
@@ -441,7 +454,7 @@ jobs:
       # 上都会判「内无发行包（airymaxos-release/system）」，路径断言因而从
       # 无可复跑的输入。
       - name: Upload release rpms
-        if: success() && inputs.release_tag != '' && !inputs.acceptance
+        if: success() && !inputs.acceptance && (inputs.release_tag != '' || inputs.rpms_only)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: airymaxos-release-rpms-${{ matrix.arch }}
@@ -451,6 +464,12 @@ jobs:
             ${{ runner.temp }}/rel-rpms/**/airymaxos-kernel*.${{ matrix.arch }}.rpm
           retention-days: 7
           if-no-files-found: error
+
+      # --rpms-only 的产物就是实机升级的输入，路径断言要在交出去之前跑一遍：
+      # 这里的两个包与发版页同源同判据，差异只在没有内核包那一行。
+      - name: Verify release rpm paths
+        if: success() && inputs.rpms_only && inputs.release_tag == '' && !inputs.acceptance
+        run: ci/ci.sh release-005 --static --rpm "$RUNNER_TEMP/out/rpms"
 
       - name: Upload image artifacts
         if: always()
@@ -481,7 +500,7 @@ jobs:
       # 慢 1.4 倍时它一声不响，合计却已经把余量吃光（CI-03）。放在所有上传
       # 之后：判负的语义是「台账该重新推导了」，不该同时把这一轮的产物丢掉。
       - name: Check build budget
-        if: always()
+        if: always() && !inputs.rpms_only
         run: ci/ci.sh build-budget --manifest "$RUNNER_TEMP/out/image-ci-manifest.txt" --summary "$GITHUB_STEP_SUMMARY"
 
   # ─── Job 2: 装机 + BIOS/UEFI 冷启动 + 桌面就绪断言 ─────────────────────
@@ -538,7 +557,8 @@ jobs:
     # 矩阵下一次失败就丢掉了另一架构的全部装机证据，只能再付一整轮重跑。
     # !cancelled() 只排除用户中断/超时；缺少本 leg 镜像时仍在下载制品处
     # 判负，失败点是真实的、不是被跳过。
-    if: ${{ !cancelled() }}
+    # rpms_only 轮没有 ISO，装机腿无从开跑；架构过滤与 assemble 同一判据。
+    if: ${{ !cancelled() && !inputs.rpms_only && (inputs.arch == 'both' || inputs.arch == matrix.arch) }}
     timeout-minutes: 360
     # 写权限按 job 收口：只有本 job 需要写发布页（通道清单回写）与写 ghcr
     # （ISO 载荷），assemble 保持顶层的只读，不必因为装配而放宽。

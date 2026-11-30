@@ -7,7 +7,12 @@
 # 用法: ci/gates/assemble.sh --image IMG --src DIR --out DIR --media DIR
 #                            --iso-base NAME --dnf-cache DIR
 #                            [--closure-cache DIR] [--arch ARCH]
-#                            [--release-rpms DIR] [--acceptance]
+#                            [--release-rpms DIR] [--acceptance] [--rpms-only]
+#
+# --rpms-only 只编产品配方（distro/specs 下三个包），不建内核、不建 ISO、
+# 不装机，--media/--iso-base 随之免填。它存在的唯一理由是实机升级验证：
+# 把系统包装到已装机的机器上验用户态改动，不必为每次验证等一轮完整 ISO。
+# 该模式下仍走同一条容器与同一份工具链缓存，产出的 RPM 与完整组装逐位同源。
 #
 # 约束（来自 docs 70-build-system/03-ci-cd-pipeline.md 与验收发行方案 §3）:
 #   * 源码以只读挂载进容器，产物只落 --out，不违反「严禁在源码区内构建」。
@@ -53,6 +58,7 @@ ARCH="x86_64"
 REL_RPMS="${AIRYMAX_REL_RPMS:-}"
 DNF_CACHE=""
 CLOSURE_CACHE=""
+RPMS_ONLY=0
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -66,20 +72,33 @@ while [ "$#" -gt 0 ]; do
         --dnf-cache)    DNF_CACHE="${2:-}"; shift 2 ;;
         --closure-cache) CLOSURE_CACHE="${2:-}"; shift 2 ;;
         --acceptance)   export ACCEPTANCE=1; shift ;;
+        --rpms-only)    RPMS_ONLY=1; shift ;;
         -h|--help)
-            echo "用法: ci/gates/assemble.sh --image IMG --src DIR --out DIR --media DIR --iso-base NAME --dnf-cache DIR [--closure-cache DIR]"
+            echo "用法: ci/gates/assemble.sh --image IMG --src DIR --out DIR --media DIR --iso-base NAME --dnf-cache DIR [--closure-cache DIR] [--rpms-only]"
             exit 0 ;;
         *) die "未知参数: $1" ;;
     esac
 done
 
 [ -n "${IMAGE}" ] && [ -n "${SRC}" ] && [ -n "${OUT}" ] && \
-    [ -n "${MEDIA}" ] && [ -n "${ISO_BASE}" ] && [ -n "${DNF_CACHE}" ] || {
-    err "--image/--src/--out/--media/--iso-base/--dnf-cache 均为必填"; exit "${EINVAL}"; }
+    [ -n "${DNF_CACHE}" ] || {
+    err "--image/--src/--out/--dnf-cache 均为必填"; exit "${EINVAL}"; }
+if [ "${RPMS_ONLY}" -eq 0 ]; then
+    [ -n "${MEDIA}" ] && [ -n "${ISO_BASE}" ] || {
+        err "完整组装的 --media/--iso-base 为必填（--rpms-only 时可省）"
+        exit "${EINVAL}"
+    }
+fi
+if [ "${RPMS_ONLY}" -eq 1 ] && [ "$(airy_profile)" -eq 1 ]; then
+    err "--rpms-only 与 --acceptance 互斥：验收 ISO 必须来自完整组装"
+    exit "${EINVAL}"
+fi
 
 [ -d "${SRC}" ] || die "源码目录不存在: ${SRC}"
-[ -d "${MEDIA}" ] || die "介质目录不存在: ${MEDIA}"
-[ -f "${MEDIA}/${ISO_BASE}" ] || die "基础 ISO 不存在: ${MEDIA}/${ISO_BASE}"
+if [ "${RPMS_ONLY}" -eq 0 ]; then
+    [ -d "${MEDIA}" ] || die "介质目录不存在: ${MEDIA}"
+    [ -f "${MEDIA}/${ISO_BASE}" ] || die "基础 ISO 不存在: ${MEDIA}/${ISO_BASE}"
+fi
 [ -f "${PKGS}" ] || die "缺少工具链清单: ${PKGS}"
 [ -d "${DNF_CACHE}" ] || die "工具链缓存不存在，先跑 ci/ci.sh toolchain: ${DNF_CACHE}"
 need_cmd docker
@@ -92,8 +111,12 @@ mkdir -p "${OUT}"
 # 后续 actions/cache/save 以 runner 身份读它时行为不可依赖。
 [ -n "${CLOSURE_CACHE}" ] && mkdir -p "${CLOSURE_CACHE}"
 
-mounts=(-v "${SRC}:/src:ro" -v "${OUT}:/out" -v "${MEDIA}:/media:ro"
+mounts=(-v "${SRC}:/src:ro" -v "${OUT}:/out"
         -v "${DNF_CACHE}:/var/cache/dnf:rw")
+# 介质只在完整组装时挂载：--rpms-only 既不读基础 ISO，也不改媒体本身。
+if [ -n "${MEDIA}" ]; then
+    mounts+=(-v "${MEDIA}:/media:ro")
+fi
 # 上游仓库定义以只读方式挂进容器：ukui-control-center 是 EPOL 源码重建配方，
 # 它的一组 BuildRequires（qt5/kf5/mate）只在 EPOL 里有，而容器镜像自带的
 # repo 文件不含 EPOL。挂进去的就是目标机 /etc/yum.repos.d/airymaxos.repo 的
@@ -132,8 +155,14 @@ if [ -n "${CLOSURE_CACHE}" ]; then
         envs+=(-e CLOSURE_LOCK_WRITE=1)
     fi
 fi
-args=(--out /out --iso-base "/media/${ISO_BASE}"
-      --profile desktop --arch "${ARCH}" --skip-install)
+args=(--out /out --profile desktop --arch "${ARCH}" --skip-install)
+if [ "${RPMS_ONLY}" -eq 1 ]; then
+    # 显式给 --spec-dir 即由调用方定包集合：只编 distro/specs 的产品配方，
+    # 不追加 ukui 重建目录（run-image-ci 的 default_specs 正是这个语义）。
+    args+=(--skip-iso --skip-kernel --spec-dir /src/distro/specs)
+else
+    args+=(--iso-base "/media/${ISO_BASE}")
+fi
 if [ -n "${REL_RPMS}" ]; then
     mounts+=(-v "${REL_RPMS}:/rel-rpms:ro")
     args+=(--kernel-rpms /rel-rpms)
