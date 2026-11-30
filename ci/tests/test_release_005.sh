@@ -217,6 +217,15 @@ tree
 out="$(run --static --rpm "${tmp}/rpm")"
 check "打包清单齐备判通过" 0 "$?" "${out}" "static 模式"
 
+# 发布机下载的制品保留上传时的相对路径，包不在 --rpm 根下；取件必须递归，
+# 否则装机清单断言永远是「内无发行包」。
+tree
+mkdir -p "${tmp}/relch/out/rpms/RPMS/x86_64"
+mv "${tmp}/rpm/airymaxos-release-0.0.5.rpm" \
+    "${tmp}/relch/out/rpms/RPMS/x86_64/"
+out="$(run --static --rpm "${tmp}/relch")"
+check "制品布局递归取件判通过" 0 "$?" "${out}" "static 模式"
+
 tree
 sed -i 's|^-rwxr-xr-x    1 root    root    100 Jan  1 2026 /usr/bin/boot-tui|lrwxrwxrwx    1 root    root     20 Jan  1 2026 /usr/bin/boot-tui|' \
     "${tmp}/rpm.list"

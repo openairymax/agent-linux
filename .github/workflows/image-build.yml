@@ -704,6 +704,15 @@ jobs:
           path: ${{ runner.temp }}/relch
           merge-multiple: true
 
+      # 装机清单不能在树内自证：specs 里是手抄路径，%files 展开（宏、ghost
+      # 目录、noarch 归属）之后才见差集，静态核对照常全绿直到装机才暴露。
+      # 输入与发版页同源——刚下载的两包，判据仍只由 release-005 持有。
+      - name: Verify release rpm paths
+        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: ci/ci.sh release-005 --static --rpm "$RUNNER_TEMP/relch" --tag "$TAG"
+
       - name: Generate release channel manifest
         if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
         env:

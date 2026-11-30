@@ -278,14 +278,19 @@ unit_bins()
         awk '$0 ~ /^\/usr\/bin\// && $0 != "/usr/bin/systemctl"' | sort -u
 }
 
-# rpm_list —— 合并发行包与系统包的文件清单，供逐条断言。
+# rpm_list —— 合并发行包与系统包的文件清单，供逐条断言。取件走递归查找：
+# 发布机下载的制品按上传时的相对路径落盘（out/rpms/RPMS/<arch>/），与
+# release-channel 的取件方式保持一致；只认这两个包，内核包不在断言范围。
 rpm_list()
 {
     local f
-    for f in "${RPMDIR}"/airymaxos-release-*.rpm "${RPMDIR}"/airymaxos-system-*.rpm; do
-        [ -f "${f}" ] || continue
+
+    [ -d "${RPMDIR}" ] || return 0
+    while IFS= read -r -d '' f; do
         rpm -qlpv "${f}" 2>/dev/null
-    done
+    done < <(find "${RPMDIR}" -type f \
+        \( -name 'airymaxos-release-*.rpm' -o -name 'airymaxos-system-*.rpm' \) \
+        -print0 2>/dev/null | sort -z)
 }
 
 # rpm_find LIST PATH —— 输出该路径的权限串；不存在时输出空。
