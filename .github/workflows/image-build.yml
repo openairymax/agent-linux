@@ -665,6 +665,36 @@ jobs:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh tap-extract --dir "$RUNNER_TEMP/install-uefi"
 
+      # 字段记录与 TAP 同层提取：同一份 boot.log、同一条腿、同一个验收剖面。
+      # --require 由 ACCEPTANCE 归一，缺格只让本步红，不改动冒烟判定。
+      - name: Extract TUI field evidence (USB)
+        if: always() && (matrix.legs == 'all' || matrix.legs == 'usb')
+        env:
+          ACCEPTANCE: ${{ inputs.acceptance }}
+        run: ci/ci.sh field-extract --dir "$RUNNER_TEMP/install-usb" --out "$RUNNER_TEMP/field-usb"
+
+      - name: Extract TUI field evidence (BIOS)
+        if: always() && matrix.legs == 'all'
+        env:
+          ACCEPTANCE: ${{ inputs.acceptance }}
+        run: ci/ci.sh field-extract --dir "$RUNNER_TEMP/install-bios" --out "$RUNNER_TEMP/field-bios"
+
+      - name: Extract TUI field evidence (UEFI)
+        if: always() && (matrix.legs == 'all' || matrix.legs == 'cdrom')
+        env:
+          ACCEPTANCE: ${{ inputs.acceptance }}
+        run: ci/ci.sh field-extract --dir "$RUNNER_TEMP/install-uefi" --out "$RUNNER_TEMP/field-uefi"
+
+      # 按矩阵项分名，避免单腿实例在合并阶段与三腿实例同名冲突。
+      - name: Upload TUI field evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: airymaxos-tui-field-${{ matrix.arch }}${{ matrix.legs != 'all' && format('-{0}', matrix.legs) || '' }}
+          path: ${{ runner.temp }}/field-*
+          retention-days: 7
+          if-no-files-found: warn
+
       # ISO 经 OCI 制品通道交付，与 release.yml 的基础镜像分属两个包
       # （airymaxos-iso / airymaxos），互不覆盖 tag。放在这里而不是 assemble：
       # 组装成功不等于能引导，先发布等于把未经冷启动验证的字节挂成发行物。
