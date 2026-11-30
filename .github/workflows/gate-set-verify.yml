@@ -75,6 +75,10 @@ jobs:
 
       # 逐门日志是发行证据本体：缺一份就说明该门这一轮没有留下痕迹。
       # 失败时同样上传，排障读的是失败那一门的输出。
+      #
+      # 保留期按「证据生命周期」定，不按排障便利定：发版轮要取回的是发行提交
+      # 那一轮的制品，若保留期短于「提交到发版」的间隔，证据就在发布前先消失。
+      # 九份文本日志的体积可以忽略，故按发行归档口径留 90 天。
       - name: Upload gate evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -83,5 +87,5 @@ jobs:
           path: |
             ${{ runner.temp }}/gates/**/gate.log
             ${{ runner.temp }}/gates/summary.tsv
-          retention-days: 14
+          retention-days: 90
           if-no-files-found: warn
