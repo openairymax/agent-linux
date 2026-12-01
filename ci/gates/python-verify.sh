@@ -95,7 +95,7 @@ case "${KIND}" in
         # OS-CHK 的检查器逐个复用下列工具的入口；缺任一依赖，对应门禁在
         # CI 恒为 ERROR 而本地不可见，故依赖必须在此装齐。集合以目录为单位
         # 声明，新增工具只加一行，不再维护两份平行清单。
-        for tool in os-chk codegen abi-check dsl sc-tri-compile qemu-farm \
+        for tool in os-chk governance codegen abi-check dsl sc-tri-compile qemu-farm \
                     checkpatch defconfig-matrix ci-matrix btf-integration \
                     kbuild-version release-engineering nightly repo-scaffold \
                     rollback flash osaccrt; do

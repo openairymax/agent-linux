@@ -29,6 +29,7 @@ tools/
 │   ├── aggregate-subrepo-ci.py  # Leaf-repo CI status aggregator
 │   ├── check-copyright.py       # Copyright/SPDX header gate
 │   ├── codeowners.py            # MAINTAINERS → CODEOWNERS projection (`--check` drift gate)
+│   ├── tests/                   # pytest suite (CODEOWNERS 投影契约)
 │   └── README.md                # Tool-group documentation
 ├── tap/                         # TAP toolchain (kselftest + KUnit evidence)
 │   ├── parse-tap.py             # kselftest TAP parser
@@ -264,7 +265,8 @@ gate 按绝对路径调用，`tools/airy` 的引入不改变任何既有调用�
 |------|----------|------|------|
 | 共享层 | 被其他工具 `import`，自身不是命令 | `lib/` | 固定名 |
 | 分组 | 三条以上单一职责 CLI 共享同一主题，各自有 README 与独立触发面 | `governance/`、`tap/`、`release-engineering/` | 主题名 |
-| 单工具 | 一个入口脚本 + 私有模块 + `tests/` + `README.md` | `os-chk/`、`codegen/`、`dsl/`、`abi-check/`、`sc-tri-compile/`、`checkpatch/`、`defconfig-matrix/`、`ci-matrix/`、`btf-integration/`、`kbuild-version/`、`nightly/`、`repo-scaffold/`、`rollback/`、`flash/`、`qemu-farm/` | 主题的 kebab-case |
+| 单工具 | 一个入口脚本 + 私有模块 + `tests/` + `README.md` | `os-chk/`、`codegen/`、`dsl/`、`abi-check/`、`sc-tri-compile/`、`defconfig-matrix/`、`ci-matrix/`、`btf-integration/`、`kbuild-version/`、`nightly/`、`repo-scaffold/`、`rollback/`、`flash/`、`qemu-farm/` | 主题的 kebab-case |
+| 夹具 | 只承载驱动上游判据的用例与文档，判据本体在上游仓 | `checkpatch/` | 主题的 kebab-case |
 | 套件 | 多个协作模块，无单一 CLI 入口 | `osaccrt/` | 主题名 |
 | 根级文件 | 命令面与引导，仅此四项 | `airy`、`commands.tsv`、`venv-bootstrap.sh`、`README.md` | 固定名 |
 
