@@ -807,6 +807,26 @@ def doc_rows(name: str = "README.md") -> list[tuple[str, list[str]]] | None:
     return rows
 
 
+def doc_dups(rows: list[tuple[str, list[str]]], files: list[str],
+             name: str) -> list[str]:
+    """同一文件重复登记、登记了不存在的文件，这两类都判红。"""
+    count: dict[str, int] = {}
+    for fname, _ in rows:
+        count[fname] = count.get(fname, 0) + 1
+    errors = [f"{name}: 第 3 节重复登记 {f}" for f, n in count.items() if n > 1]
+    errors += [f"{name}: 第 3 节登记了不存在的 {f} 的作业归属"
+               for f in count if f not in files]
+    return errors
+
+
+def doc_drift(fname: str, want: list[str], name: str) -> list[str]:
+    """单个文件的登记作业名与 YAML ``jobs:`` 键不一致时判红。"""
+    actual = [job for job, _, _ in job_blocks((WORKFLOWS / fname).read_text())]
+    if want == actual:
+        return []
+    return [f"{name}: {fname} 作业登记 {want} 与 YAML 的 {actual} 不一致"]
+
+
 def check_job_doc(files: list[str], name: str = "README.md") -> list[str]:
     """第 3 节的作业名必须与 workflow 的 ``jobs:`` 键逐项一致。
 
@@ -817,22 +837,12 @@ def check_job_doc(files: list[str], name: str = "README.md") -> list[str]:
     rows = doc_rows(name)
     if rows is None:
         return [f"{name}: 缺少第 3 节流水线清单（作业归属无处登记）"]
-    errors: list[str] = []
-    seen: dict[str, list[str]] = {}
-    for fname, jobs in rows:
-        if fname in seen:
-            errors.append(f"{name}: 第 3 节重复登记 {fname}")
-        seen[fname] = jobs
-    errors += [f"{name}: 第 3 节登记了不存在的 {f} 的作业归属"
-               for f in seen if f not in files]
-    for fname in files:
-        if fname not in seen:
-            errors.append(f"{name}: 第 3 节未登记 {fname} 的作业归属")
-            continue
-        actual = [job for job, _, _ in job_blocks((WORKFLOWS / fname).read_text())]
-        if seen[fname] != actual:
-            errors.append(
-                f"{name}: {fname} 作业登记 {seen[fname]} 与 YAML 的 {actual} 不一致")
+    seen = dict(rows)
+    errors = doc_dups(rows, files, name)
+    errors += [f"{name}: 第 3 节未登记 {f} 的作业归属"
+               for f in files if f not in seen]
+    errors += [e for f in files if f in seen
+               for e in doc_drift(f, seen[f], name)]
     return errors
 
 
