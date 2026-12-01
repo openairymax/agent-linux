@@ -11,7 +11,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 
 This directory is the home for cross-submodule tools used by the management
 repository's GitHub Actions workflows and by contributors locally. The management
-CI pipelines (each ≤ 2 jobs) invoke these scripts to validate the SSoT registry,
+CI pipelines (each with a small, bounded job count) invoke these scripts to validate the SSoT registry,
 aggregate leaf CI status, check governance files, parse TAP output, run nightly
 verification, build SBOMs, and orchestrate the `[SC]` dual-CI mirror flow.
 
