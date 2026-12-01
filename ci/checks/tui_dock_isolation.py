@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/checks/tui_isolation.py — 双通路依赖隔离的判定实现（§2.2 铁律①）
+# ci/checks/tui_dock_isolation.py — 双通路依赖隔离的判定实现（§2.2 铁律①）
 #
 # 两条 TUI 通路共享契约、不共享代码：引导期 TUI 本地执行、不链 agentrt；
 # GUI dock 经 AirymaxRT gateway。这条边界只能靠依赖图守，靠人看代码迟早
@@ -22,7 +22,7 @@
 # 只扫工作区自有清单：vendor/ 是第三方快照，target/ 是构建产物，两者都不
 # 适用本判据。
 #
-# 用法: python3 ci/checks/tui_isolation.py [--agentrt DIR] [根...]
+# 用法: python3 ci/checks/tui_dock_isolation.py [--agentrt DIR] [根...]
 #       根缺省 system/tui；--agentrt 缺省取同级的 agent-workload/agentrt，
 #       也可由环境变量 AGENTRT_DIR 指定。
 # 退出码: 0 无交叉边；1 有交叉或清单不可解析；5 参数不满足。
@@ -171,8 +171,8 @@ def roots_of(opt) -> list[Path]:
 def parse(argv: list[str]):
     """参数面：对侧目录与若干扫描根。"""
     ap = cli.parser(
-        "ci/checks/tui_isolation.py",
-        "用法: ci/checks/tui_isolation.py [--agentrt DIR] [根...]",
+        "ci/checks/tui_dock_isolation.py",
+        "用法: ci/checks/tui_dock_isolation.py [--agentrt DIR] [根...]",
         "双通路依赖隔离：TUI 不链 agentrt，agentrt 不依赖 TUI。")
     ap.add_argument("--agentrt", metavar="DIR")
     ap.add_argument("roots", nargs="*")

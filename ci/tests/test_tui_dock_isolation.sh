@@ -14,7 +14,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-PY="${ROOT}/ci/checks/tui_isolation.py"
+PY="${ROOT}/ci/checks/tui_dock_isolation.py"
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 fails=0

@@ -11,7 +11,7 @@
 # 正向永远可判；反向（agentrt 依赖 TUI crate）要看对侧树在不在。多仓开发
 # 机自动判，单仓检出打印一句「反向未判」——不假装通过，也不因此判负。
 #
-# 判定本体在 ci/checks/tui_isolation.py，负例由 test_tui_dock_isolation.sh
+# 判定本体在 ci/checks/tui_dock_isolation.py，负例由 test_tui_dock_isolation.sh
 # 用夹具覆盖并随 lint 的回归组一起跑。
 #
 # 用法: ci/gates/tui-dock-isolation.sh [--agentrt DIR] [根...]
@@ -26,9 +26,9 @@ LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 
-need_file "${ROOT}/ci/checks/tui_isolation.py" 检查器
+need_file "${ROOT}/ci/checks/tui_dock_isolation.py" 检查器
 need_cmd python3
-python3 "${ROOT}/ci/checks/tui_isolation.py" "$@"
+python3 "${ROOT}/ci/checks/tui_dock_isolation.py" "$@"
 rc=$?
 [ "${rc}" -eq 0 ] || exit "${rc}"
 say "双通路隔离成立"
