@@ -72,18 +72,22 @@ reset()
         >"${FX}/tools/nightly/manifest.yaml"
 }
 
-# doc [规则号列表] [第 3 节清单行] — 写第 3 节流水线清单与第 4 节规则表。
+# doc [规则号列表] [第 3 节清单行] [追加清单行] — 写第 3 节流水线清单与第 4 节规则表。
 # 默认登记规则 1..22，与脚本自述一致；清单默认登记 demo-verify.yml 的 gate。
 ROW_OK='| `demo-verify.yml` | `gate` | `ci/ci.sh` |'
 doc()
 {
     local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22}"
     local row="${2:-${ROW_OK}}"
+    local row2="${3:-}"
 
     {
         printf '## 3. 流水线清单\n\n| 文件 | 作业 | 触发 |\n|------|------|------|\n'
-        printf '%s\n\n' "${row}"
-        printf '## 4. 命名与结构约定\n\n| # | 规则 | 为什么 |\n|---|------|--------|\n'
+        printf '%s\n' "${row}"
+        if [ -n "${row2}" ]; then
+            printf '%s\n' "${row2}"
+        fi
+        printf '\n## 4. 命名与结构约定\n\n| # | 规则 | 为什么 |\n|---|------|--------|\n'
         printf '| %s | 全部规则 | 占位 |\n\n## 5. 其余\n' "${nums}"
     } >"${FX}/.github/workflows/README.md"
 }
@@ -352,6 +356,14 @@ doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 "${ROW_GHOST}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：清单漏登记流水线" 1 "$?" "${out}" "第 3 节未登记 demo-verify.yml"
+
+# 同一文件登记两行时，后一行会静默覆盖前一行的作业表，读者读到哪一行取决于
+# 扫读顺序；这类重复不报，作业名漂移就可能被一行旧记录掩盖。
+reset
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 "${ROW_OK}" "${ROW_OK}"
+flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
+out=$(run)
+check "规则 22：清单重复登记流水线" 1 "$?" "${out}" "第 3 节重复登记 demo-verify.yml"
 
 if [ "${fails}" -ne 0 ]; then
     printf 'test_check_workflows: %d 项失败\n' "${fails}" >&2
