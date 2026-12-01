@@ -63,7 +63,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 |------|------|------|--------|
 | `kernel-verify.yml` | `kernel-build`、`kernel-verify` | `kernel` gitlink、`ci/gates/kernel-*.sh`、`ci/checks/abi_snapshot.py`、`ci/lib/**` 的 PR 与 push | 构建矩阵为 4 配置 × 4 架构 × 2 编译器减 4 个排除格，共 28 格，`max-parallel: 8`；`W=2` 零告警。第二作业跑 checkpatch `--strict`、sparse `C=2`、Coccinelle、UAPI 头文件字节面冻结（K-03，集合与 sha256 两向）、UML 上的 KUnit 与 QEMU 上的 kselftest |
 | `airy-verify.yml` | `airy-build`、`airy-static` | `kernel` gitlink、`ci/gates/kernel-*.sh`、`ci/lib/**` 的 PR 与 push | `airy_defconfig` 在 x86_64/aarch64/riscv64/loongarch64 上构建；断言 Airymax CONFIG、BTF 内嵌、六个 `built-in.a` 产物、`security/airy/` 与 `kernel/superv/` 的符号不冲突。`airy-static` 只审 SPDX 标识 |
-| `os-chk-verify.yml` | `os-chk-verify` | `tools/**`、`sdk/**`、`ci/**` 与四个受审 gitlink 的 PR 与 push | 解析 `gates.yaml`，分派已登记的 OS-CHK 执行器，汇总报告并阻断 P0/P1 级结论。同时承载整套 Python 工具链（abi-check、codegen、dsl、farm、flash、rollback 等）：一次依赖安装、一次 pytest，工具改动不再排队四轮 |
+| `os-chk-verify.yml` | `os-chk-verify`、`oschk-python`、`distro-rules` | `tools/**`、`sdk/**`、`ci/**` 与四个受审 gitlink 的 PR 与 push | `os-chk-verify` 解析 `gates.yaml`，分派已登记的 OS-CHK 执行器，汇总报告并阻断 P0/P1 级结论；`oschk-python` 承载整套 Python 工具链（abi-check、codegen、dsl、farm、flash、rollback 等），一次依赖安装、一次 pytest；`distro-rules` 单跑 distro 静态规则用例。三者互不读对方产物，拆开后改工具不再排队等整机规则面，失败也直接归因到一侧 |
 | `c-verify.yml` | `cloudnative`、`services`、`system`、`tests-linux` | `cloudnative`、`services`、`system`、`tests-linux`、`kernel` gitlink 与 `ci/gates/c-verify.sh`、`ci/lib/**` 的 PR 与 `main` 的 push | 四个用户态 C 模块各自出树 `cmake --build`（源码区不编译，`-Werror` 零告警），`cloudnative` 另跑 `agentctl` 核对 A-IPC magic 与 `[SC] ipc.h` 一致，`services` 另跑 CTest（`dmn_test`）与 config/logger/macro 三个守护的契约、`system` 与 `tests-linux` 各跑自身 CTest（后者另含 UAPI 契约套件） |
 | `cloudnative-verify.yml` | `crd`、`shim`、`cni`、`supernode` | `cloudnative`、`distro` gitlink、`ci/gates/{crd-schema,shim-runtime,cni-policy,supernode-os}.sh`、`ci/lib/**`、`ci/ci.sh` 的 PR 与 `main` 的 push | 云原生四个运行期契约面各一作业：CRD 模式与状态机、shim 的 bundle 注解与真实子进程退出、CNI 链式装配与默认拒绝、超节点拓扑聚合与迁移准入。与 `c-verify` 的构建面互不替代，纯用户态 C11，托管 runner 上可完整复算 |
 | `cognition-verify.yml` | `thinkdual`、`cogflow` | `cognition`、`distro` gitlink、`ci/gates/{cognition-thinkdual,cognition-flow}.sh`、`ci/lib/**`、`ci/ci.sh` 的 PR 与 `main` 的 push | 认知面两条判据各一作业：Thinkdual 的复杂度评分与模式判定、认知数据流的三相循环与规划守卫/补偿重试；只读 `[SC]` 契约头，纯用户态 C11，托管 runner 上可完整复算 |
@@ -138,6 +138,7 @@ lint 中执行。下表是规则本身，不是建议。
 | 19 | 调用 `ci/ci.sh remote-sync` 必须显式给出 `--kind` | 门禁缺省查 `refs/heads/<ref>`，而 `github.ref_name` 已剥掉 `refs/` 前缀：标签派发时它去查不存在的同名分支，判负成「无此分支」（`run 42335415156` 整轮组装在第一步落空） |
 | 20 | 每个 `ci/gates/*.sh` 必须有调用方：workflow 或 `ci/lint.sh` 的 `ci/ci.sh <gate>`、同名 `ci/tests/test_<gate>.sh`，或在 `ci/baseline/gate-owners.tsv` 登记；登记项必须指向真实门禁，且每行恰好三列 | 没有执行者的门禁只是文档：`alk-size`、`system-inventory`、`session-switch`、`closure-pool` 四个脚本没有自动调用方，判据再对也拦不住任何合入 |
 | 21 | 每个 `ci/gates/*.sh` 必须有同名夹具 `ci/tests/test_<gate>.sh`（一负一正），或在 `ci/baseline/gate-fixtures.tsv` 登记豁免；登记项必须指向真实门禁、类别取自 `static`/`daemon`/`host`/`build`，补上夹具后删除该行 | 只有正向一侧的门禁在真实树上常年为绿，判负路径从未被触发：判据写反、退出码漂移都看不出来，等同于没有判据 |
+| 22 | 第 3 节每个流水线登记的作业名必须与对应 YAML 的 `jobs:` 键逐项一致（含顺序）；漏登记、多登记与改名都判红 | 第 3 节是排障时判断「失败该归到哪个作业」的第一读面：作业拆开或合并后表格不跟着改，读者会按一个不存在或已改名的作业去找日志，归属结论就指向了错的地方 |
 
 新增或改名一个流水线需要三处同步：文件、`name:`、`ci/baseline/workflow-budgets.txt`。
 `./ci/lint.sh` 在任一处漂移时直接判红。

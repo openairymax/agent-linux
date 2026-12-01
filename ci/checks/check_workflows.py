@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 """ci/checks/check_workflows.py —— 守住 workflow 薄化与命名约束
 
-二十一条规则：
+二十二条规则：
 
 1. 结构上限：每个 workflow 的 job 数 ≤ 预算，内联 ``run: |`` 块数 ≤ 预算
    （预算见 ci/baseline/workflow-budgets.txt，只许下调）。
@@ -94,6 +94,12 @@
    登记项须指向真实门禁、类别取自 static/daemon/host/build，且补上夹具后
    删除该行。只有正向一侧的门禁在真实树上常年为绿，判负路径从未被触发；
    判据写反、退出码漂移都看不出来，等同于没有判据。
+22. ``.github/workflows/README.md`` 第 3 节每个流水线登记的作业名，必须与
+   对应 YAML 的 ``jobs:`` 键逐项一致（含顺序）；漏登记、多登记与改名都
+   判红。第 3 节是排障时判断「失败该归到哪个作业」的第一读面：作业拆开
+   或合并之后表格不跟着改，读者会按一个已经不存在或已改名的作业去找
+   日志，归属结论就指向了错的地方。``os-chk-verify`` 拆成三个作业后表格
+   仍长期只写一个，正是这条规则要拦住的形态。
 
 为什么需要它：这些约束此前只存在于文档里，没有执行者。78 段内联 shell
 就是这样一段段长出来的——每一次单看都合理，合起来就没有人能在本地验证。
@@ -206,6 +212,10 @@ LIFECYCLE = ("image-build", "nightly", "release", "payload-seed")
 # 文档一致性：模块 docstring 的规则号 ↔ README 第 4 节表格首列的规则号。
 RULE_DOC = re.compile(r"^(\d+)\. ", re.MULTILINE)
 RULE_ROW = re.compile(r"^\|\s*([\d,\s]+?)\s*\|")
+
+# 第 3 节流水线清单：``| `file.yml` | `job`、`job` | …``。只取第二列，
+# 后两列是自由文本，其中的反引号写的是路径与门禁名，不参与作业归属。
+DOC_ROW = re.compile(r"^\|\s*`([A-Za-z0-9][A-Za-z0-9._-]*\.yml)`\s*\|([^|]*)\|")
 
 
 def count_inline(text: str) -> int:
@@ -778,6 +788,54 @@ def _doc_errors(name: str, declared: list[int], seen: list[int]) -> list[str]:
     return errors
 
 
+def doc_rows(name: str = "README.md") -> list[tuple[str, list[str]]] | None:
+    """第 3 节登记的 (文件名, 作业名表)；整节缺失时返回 None。"""
+    path = WORKFLOWS / name
+    if not path.exists():
+        return []
+    lines = path.read_text().splitlines()
+    start = next((i for i, s in enumerate(lines) if s.startswith("## 3.")), None)
+    if start is None:
+        return None
+    rows: list[tuple[str, list[str]]] = []
+    for s in lines[start + 1:]:
+        if s.startswith("## "):
+            break
+        m = DOC_ROW.match(s)
+        if m is not None:
+            rows.append((m.group(1), re.findall(r"`([^`]+)`", m.group(2))))
+    return rows
+
+
+def check_job_doc(files: list[str], name: str = "README.md") -> list[str]:
+    """第 3 节的作业名必须与 workflow 的 ``jobs:`` 键逐项一致。
+
+    表格是排障时的第一读面：作业拆开或合并后表格不跟着改，读者会按一个
+    不存在或已改名的作业去找日志，失败归属就指向了错的地方。这里要求
+    文件名与作业名两侧互为对照，漏登记、多登记、改名与顺序漂移都判红。
+    """
+    rows = doc_rows(name)
+    if rows is None:
+        return [f"{name}: 缺少第 3 节流水线清单（作业归属无处登记）"]
+    errors: list[str] = []
+    seen: dict[str, list[str]] = {}
+    for fname, jobs in rows:
+        if fname in seen:
+            errors.append(f"{name}: 第 3 节重复登记 {fname}")
+        seen[fname] = jobs
+    errors += [f"{name}: 第 3 节登记了不存在的 {f} 的作业归属"
+               for f in seen if f not in files]
+    for fname in files:
+        if fname not in seen:
+            errors.append(f"{name}: 第 3 节未登记 {fname} 的作业归属")
+            continue
+        actual = [job for job, _, _ in job_blocks((WORKFLOWS / fname).read_text())]
+        if seen[fname] != actual:
+            errors.append(
+                f"{name}: {fname} 作业登记 {seen[fname]} 与 YAML 的 {actual} 不一致")
+    return errors
+
+
 def check_registry(budgets: dict[str, tuple[int, int]],
                    files: list[str]) -> list[str]:
     """预算表与文件集合互为对照：少登记会静默放宽，多登记会掩盖改名。"""
@@ -857,7 +915,8 @@ def scan_workflows(files: list[str],
 
     顺序即错误报告顺序：跨文件问题只出现一次，排在单文件问题之前。
     """
-    errors = check_gate_libs() + check_doc() + gate_owned() + fixture_owned()
+    errors = check_gate_libs() + check_doc() + check_job_doc(files)
+    errors += gate_owned() + fixture_owned()
     labels = runner_labels()
     if not labels:
         errors.append(

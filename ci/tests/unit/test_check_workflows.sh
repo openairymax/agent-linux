@@ -72,12 +72,17 @@ reset()
         >"${FX}/tools/nightly/manifest.yaml"
 }
 
-# doc [规则号列表] — 写第 4 节规则表；默认登记 1..21，与脚本自述一致。
+# doc [规则号列表] [第 3 节清单行] — 写第 3 节流水线清单与第 4 节规则表。
+# 默认登记规则 1..22，与脚本自述一致；清单默认登记 demo-verify.yml 的 gate。
+ROW_OK='| `demo-verify.yml` | `gate` | `ci/ci.sh` |'
 doc()
 {
-    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21}"
+    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22}"
+    local row="${2:-${ROW_OK}}"
 
     {
+        printf '## 3. 流水线清单\n\n| 文件 | 作业 | 触发 |\n|------|------|------|\n'
+        printf '%s\n\n' "${row}"
         printf '## 4. 命名与结构约定\n\n| # | 规则 | 为什么 |\n|---|------|--------|\n'
         printf '| %s | 全部规则 | 占位 |\n\n## 5. 其余\n' "${nums}"
     } >"${FX}/.github/workflows/README.md"
@@ -138,10 +143,10 @@ out=$(run)
 check "规则 15：规则表漏登" 1 "$?" "${out}" "规则 19 未出现"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
-check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 22"
+check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 23"
 
 reset
 doc 1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,15,16,17,18
@@ -330,6 +335,23 @@ gate manual-size
 owners "$(printf 'manual-size\tmanual')"
 out=$(run)
 check "规则 20：登记列数不为 3" 1 "$?" "${out}" "列数须为 3"
+
+# 规则 22：第 3 节的作业名是排障归属的第一读面。作业拆并后表格不跟着改，
+# 读者会按不存在的作业去找日志，失败归属就落到错的地方。
+ROW_DRIFT='| `demo-verify.yml` | `old-gate` | `ci/ci.sh` |'
+ROW_GHOST='| `ghost-verify.yml` | `gate` | `ci/ci.sh` |'
+
+reset
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 "${ROW_DRIFT}"
+flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
+out=$(run)
+check "规则 22：作业名与 YAML 漂移" 1 "$?" "${out}" "与 YAML 的"
+
+reset
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 "${ROW_GHOST}"
+flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
+out=$(run)
+check "规则 22：清单漏登记流水线" 1 "$?" "${out}" "第 3 节未登记 demo-verify.yml"
 
 if [ "${fails}" -ne 0 ]; then
     printf 'test_check_workflows: %d 项失败\n' "${fails}" >&2
