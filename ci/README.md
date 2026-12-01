@@ -44,7 +44,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 ci/
 ├── README.md            # 本文件：归属与规则
 ├── ci.sh                # 门禁分发器（--list 读取各门的「用法:」头）
-├── lint.sh              # CI 层自检（20 项，见文件头）
+├── lint.sh              # CI 层自检（21 项，见文件头）
 ├── gates/               # 一个文件一条判据，平铺，门禁 ID ≡ 文件名去 .sh
 ├── checks/              # Python 检查器
 ├── lib/                 # 共享实现（shell + python）
