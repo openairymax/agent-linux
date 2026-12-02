@@ -74,8 +74,10 @@ tree()
 %{_unitdir}/boot-tui.service
 %{_unitdir}/airy-session-choice.service
 %{_unitdir}/airy-session-switch@.service
+%{_unitdir}/airy-session-logout.path
 %{_unitdir}/lightdm.service.d/10-airymax-session-choice.conf
 %{_unitdir}/airymax-desktop-ready.service.d/20-airymax-session-mode.conf
+%{_unitdir}/plymouth-quit.service.d/10-airymax-plymouth-quit.conf
 %{buildroot}/usr/lib/airymaxos/desktop/airy-session-cond.sh
 %{buildroot}/usr/lib/airymaxos/desktop/airy-session-state
 %{buildroot}/usr/lib/airymaxos/desktop/airy-session-cleanup.sh
@@ -122,8 +124,10 @@ rpm_ok()
 -rw-r--r--    1 root    root    100 Jan  1 2026 /usr/lib/systemd/system/boot-tui.service
 -rw-r--r--    1 root    root    100 Jan  1 2026 /usr/lib/systemd/system/airy-session-choice.service
 -rw-r--r--    1 root    root    100 Jan  1 2026 /usr/lib/systemd/system/airy-session-switch@.service
+-rw-r--r--    1 root    root    100 Jan  1 2026 /usr/lib/systemd/system/airy-session-logout.path
 -rw-r--r--    1 root    root    100 Jan  1 2026 /usr/lib/systemd/system/lightdm.service.d/10-airymax-session-choice.conf
 -rw-r--r--    1 root    root    100 Jan  1 2026 /usr/lib/systemd/system/airymax-desktop-ready.service.d/20-airymax-session-mode.conf
+-rw-r--r--    1 root    root    100 Jan  1 2026 /usr/lib/systemd/system/plymouth-quit.service.d/10-airymax-plymouth-quit.conf
 -rwxr-xr-x    1 root    root    100 Jan  1 2026 /usr/lib/airymaxos/desktop/airy-session-cond.sh
 -rwxr-xr-x    1 root    root    100 Jan  1 2026 /usr/lib/airymaxos/desktop/airy-session-state
 -rwxr-xr-x    1 root    root    100 Jan  1 2026 /usr/lib/airymaxos/desktop/airy-session-cleanup.sh
