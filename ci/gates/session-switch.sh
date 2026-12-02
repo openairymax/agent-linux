@@ -111,6 +111,14 @@ stamp()
     date +%T
 }
 
+# why <gui|tui>：该方向切换单元最近一条结论行，判负时随结论一起打印，
+# 省去现场再翻 journal 的一步；取不到就返回空串，不影响判据。
+why()
+{
+    journalctl -q -b -o cat -u "airy-session-switch@$1.service" 2>/dev/null |
+        grep 'AIRYMAX-SESSION-MODE' | tail -n 1 || true
+}
+
 ok()
 {
     echo "$(stamp) S-$1 ${2}: ok"
@@ -196,7 +204,8 @@ case_s4()
     [ -n "${sid}" ] || { bad 4 注销回落 "无会话"; return; }
     loginctl terminate-session "${sid}" >/dev/null 2>&1 ||
         { bad 4 注销回落 "注销失败"; return; }
-    wait_mode tui 60 || { bad 4 注销回落 "未回 tui: $(mode)"; return; }
+    wait_mode tui 60 ||
+        { bad 4 注销回落 "未回 tui: $(mode) $(why tui)"; return; }
     journalctl -q -b -o cat -u airy-session-switch@tui.service |
         grep -q 'reason=logout' || { bad 4 注销回落 "无 reason=logout"; return; }
     ok 4 注销回落
@@ -250,16 +259,18 @@ case_s7()
 
 case_s8()
 {
-    local base
+    local base out rc
 
     wait_idle 150 || { bad 8 授权 "上一事务未落定"; return; }
     need_tui || { bad 8 授权 "无法回到 tui"; return; }
     base=$(journalctl -q -b -o cat -u airy-session-switch@gui.service |
         grep -c 'AIRYMAX-SESSION-MODE' || true)
     systemctl reset-failed airy-gate-auth.service >/dev/null 2>&1
-    systemd-run --quiet --wait --pipe --property=User=amuser \
-        --unit=airy-gate-auth "${BIN}" gui >/dev/null 2>&1 ||
-        { bad 8 授权 "非 root 调用失败"; return; }
+    out=$(systemd-run --quiet --wait --pipe --property=User=amuser \
+        --unit=airy-gate-auth "${BIN}" gui 2>&1)
+    rc=$?
+    [ "${rc}" -eq 0 ] ||
+        { bad 8 授权 "非 root 调用失败 rc=${rc} out=${out}"; return; }
     wait_mode gui 120 || { bad 8 授权 "未切换（可能被 polkit 拒绝）"; return; }
     # oneshot 走完即 inactive，`is-active` 不成立；判据取「确实切过去了」。
     [ "$(journalctl -q -b -o cat -u airy-session-switch@gui.service |
