@@ -4,9 +4,11 @@
 # ===========================================================================
 # ci/tests/test_field_extract.sh — TUI 实机取证还原的回归
 #
-# 断言四类情形：正常记录与原始帧被还原成 .field 与 raw/；同一行在日志里
+# 断言八类情形：正常记录与原始帧被还原成 .field 与 raw/；同一行在日志里
 # 出现多次只处理一次；base64 损坏必须判负并指到行；验收剖面下缺少四格中
-# 任一格必须判负并指出架构/用例。
+# 任一格必须判负并指出架构/用例；分块帧能按 rid 重组；转发副本被截断时
+# 不连累直写副本；console 抹掉换行导致两条记录粘在同一行时按令牌拆开；
+# 空正文的原始帧仍按记录还原，不与「缺少路径行」混淆。
 #
 # 用法: bash ci/tests/test_field_extract.sh
 # 退出码: 0 全部通过；1 有断言失败。
@@ -78,6 +80,18 @@ enc()
     printf '%s\n%s\n' "$1" "$2" | base64 | tr -d '\n'
 }
 
+# chunked RID PAYLOAD —— 按生产端的定长分块格式输出一条记录的各块。
+chunked()
+{
+    local rid="$1" pl="$2" b64 n i
+    b64="$(printf '%s' "${pl}" | base64 | tr -d '\n')"
+    n=$(( (${#b64} + 511) / 512 ))
+    for ((i = 0; i < n; i++)); do
+        printf 'AIRYMAX-FIELD-CHUNK|%s|%d/%d|%s\n' \
+            "${rid}" "$((i + 1))" "${n}" "${b64:$((i * 512)):512}"
+    done
+}
+
 leg1="${tmp}/out/leg1/run-usb-1"
 mkdir -p "${leg1}"
 {
@@ -136,6 +150,93 @@ mkdir -p "${leg4}"
 } >"${leg4}/boot.log"
 check "验收剖面缺格判负" 1 "缺少实机用例 x86_64/render-slow" \
     --dir "${tmp}/out/leg4" --out "${tmp}/restore4" --require
+
+leg5="${tmp}/out/leg5/run-usb-1"
+mkdir -p "${leg5}"
+{
+    printf '[  12.3] random kernel line\n'
+    chunked a1b2c3d4 \
+        "raw/x86_64-probe-stale.frame"$'\n'"plain chunk frame"
+    chunked e5f6a7b8 \
+        "x86_64-probe-stale.field"$'\n'"$(mkfield x86_64 probe-stale pass)"
+} >"${leg5}/boot.log"
+check "分块按序重组" 0 "字段 1 条，帧 1 条" \
+    --dir "${tmp}/out/leg5" --out "${tmp}/restore5"
+if [ "$(cat "${tmp}/restore5/raw/x86_64-probe-stale.frame" 2>/dev/null)" != \
+        "plain chunk frame" ]; then
+    fail "分块帧内容不一致" "$(ls -R "${tmp}/restore5" 2>/dev/null)"
+elif ! grep -qx 'result=pass' "${tmp}/restore5/x86_64-probe-stale.field"; then
+    fail "分块记录缺少 result=pass" \
+        "$(cat "${tmp}/restore5/x86_64-probe-stale.field" 2>/dev/null)"
+fi
+
+leg6="${tmp}/out/leg6/run-usb-1"
+mkdir -p "${leg6}"
+{
+    printf '[  12.4] run-field.sh[901]: AIRYMAX-FIELD|@@@trunc\n'
+    chunked c0ffee01 \
+        "x86_64-render-slow.field"$'\n'"$(mkfield x86_64 render-slow pass)"
+} >"${leg6}/boot.log"
+out="$(run --dir "${tmp}/out/leg6" --out "${tmp}/restore6")"
+rc=$?
+if [ "${rc}" -ne 0 ]; then
+    fail "截断转发副本不应判负: rc=${rc}" "${out}"
+elif ! grep -qx 'result=pass' "${tmp}/restore6/x86_64-render-slow.field"; then
+    fail "截断副本吞掉了直写记录" "${out}"
+else
+    printf 'ok   截断转发副本降级为注记\n'
+fi
+
+leg7="${tmp}/out/leg7/run-usb-1"
+mkdir -p "${leg7}"
+big="$(printf '%2000s' '' | tr ' ' A)"
+{
+    chunked d00dfeed "raw/x86_64-render-slow.frame"$'\n'"${big}" | sed '2d'
+} >"${leg7}/boot.log"
+out="$(run --dir "${tmp}/out/leg7" --out "${tmp}/restore7")"
+rc=$?
+if [ "${rc}" -ne 1 ]; then
+    fail "缺块必须判负: rc=${rc}" "${out}"
+else
+    case "${out}" in
+        *"缺块 2（共"*) printf 'ok   缺块判负并指到序号\n' ;;
+        *) fail "缺块未指到序号" "${out}" ;;
+    esac
+fi
+
+leg8="${tmp}/out/leg8/run-usb-1"
+mkdir -p "${leg8}"
+{
+    printf 'AIRYMAX-FIELD|%sAIRYMAX-FIELD|%s\n' \
+        "$(enc raw/x86_64-probe-stale.frame 'merged frame')" \
+        "$(enc x86_64-probe-stale.field "$(mkfield x86_64 probe-stale pass)")"
+} >"${leg8}/boot.log"
+check "同行粘连的两条记录被拆开" 0 "字段 1 条，帧 1 条" \
+    --dir "${tmp}/out/leg8" --out "${tmp}/restore8"
+if [ "$(cat "${tmp}/restore8/raw/x86_64-probe-stale.frame" 2>/dev/null)" != \
+        "merged frame" ]; then
+    fail "粘连行的帧未还原" "$(ls -R "${tmp}/restore8" 2>/dev/null)"
+elif ! grep -qx 'result=pass' "${tmp}/restore8/x86_64-probe-stale.field"; then
+    fail "粘连行的记录未还原" \
+        "$(cat "${tmp}/restore8/x86_64-probe-stale.field" 2>/dev/null)"
+fi
+
+leg9="${tmp}/out/leg9/run-usb-1"
+mkdir -p "${leg9}"
+{
+    printf 'AIRYMAX-FIELD|%s\n' \
+        "$(printf '%s\n' 'raw/x86_64-tty-small.frame' | base64 | tr -d '\n')"
+    printf 'AIRYMAX-FIELD|%s\n' \
+        "$(enc x86_64-tty-small.field "$(mkfield x86_64 tty-small pass)")"
+} >"${leg9}/boot.log"
+check "空原始帧仍按记录还原" 0 "字段 1 条，帧 1 条" \
+    --dir "${tmp}/out/leg9" --out "${tmp}/restore9"
+if [ ! -f "${tmp}/restore9/raw/x86_64-tty-small.frame" ]; then
+    fail "空帧未落盘" "$(ls -R "${tmp}/restore9" 2>/dev/null)"
+elif [ -n "$(cat "${tmp}/restore9/raw/x86_64-tty-small.frame")" ]; then
+    fail "空帧内容不为空" \
+        "$(cat "${tmp}/restore9/raw/x86_64-tty-small.frame")"
+fi
 
 if [ "${fails}" -ne 0 ]; then
     printf '%d 条断言失败\n' "${fails}"
