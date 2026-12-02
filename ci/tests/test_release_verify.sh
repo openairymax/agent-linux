@@ -75,13 +75,13 @@ spec()
 {
     cat >"${FX}/distro/specs/kernel/airymaxos-kernel.spec" <<EOF
 %global airy_version $1
-%global airy_release $2
 %global kernel_version 6.6.157
 
 Name:           airymaxos-kernel
 Version:        %{airy_version}
 Release:        %{airy_release}%{?dist}
 EOF
+    printf '%s\n' "$2" >"${FX}/distro/specs/airy-release"
 }
 
 # rpm <文件名> — 内容随名字变化，摘要才有区分度。
@@ -253,7 +253,7 @@ check "NEVRA 版本不符判失败" 1 "$?" "${out}" "airy_version"
 
 mkfix 0.0.4-5
 out="$(run --iso "${ISO}" --payload "${PAY}" --kernel-rpms "${REL}")"
-check "NEVRA release 不符判失败" 1 "$?" "${out}" "airy_release"
+check "NEVRA release 不符判失败" 1 "$?" "${out}" "airy-release"
 
 mkfix 0.0.4-2
 out="$(run --payload "${PAY}" --kernel-rpms "${REL}")"
@@ -293,8 +293,10 @@ check "缺 spec 退 5" 5 "$?" "${out}" "缺少内核 spec"
 mv "${tmp}/spec.bak" "${FX}/distro/specs/kernel/airymaxos-kernel.spec"
 
 printf '%%global airy_version 0.0.4\n' >"${FX}/distro/specs/kernel/airymaxos-kernel.spec"
+mv "${FX}/distro/specs/airy-release" "${tmp}/airy-release.bak"
 out="$(run --iso "${ISO}" --payload "${PAY}" --kernel-rpms "${REL}")"
-check "spec 缺 airy_release 退 5" 5 "$?" "${out}" "airy_release"
+check "缺发行号文件退 5" 5 "$?" "${out}" "airy-release"
+mv "${tmp}/airy-release.bak" "${FX}/distro/specs/airy-release"
 spec 0.0.4 2
 
 out="$(run --iso "${ISO}" --payload "${PAY}" --kernel-rpms "${REL}" --bogus)"

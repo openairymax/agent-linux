@@ -34,8 +34,9 @@
 #     * ISO 摘要与其同名 .sha256 逐字一致（文件名也须一致）
 #     * 载荷清单里每个内核包都在发行目录中存在，且 sha256 相等
 #     * 内核主包、核心包、模块包三件齐备（对齐安装闭包）
-#     * 主包 NEVRA 的 version 等于 spec 的 airy_version，release 等于
-#       airy_release（其后可带 %dist 后缀）
+#     * 主包 NEVRA 的 version 等于 spec 的 airy_version，release 等于配方
+#       目录下的发行号文件 airy-release（其后可带 %dist 后缀）；配方内的
+#       airy_release 只是脱离构建驱动时的默认值
 #   缺任一侧即退 5：没有 ISO 摘要或没有发行内核包时「对照」不成立，不得降级
 #   为「只验一侧就算过」。
 #
@@ -312,15 +313,33 @@ spec_glob()
     awk -v k="$1" '$1 == "%global" && $2 == k { print $3; exit }' "${SPEC}"
 }
 
+# release_of —— 读取配方目录下的发行号；配方只保留脱离驱动的默认值。
+release_of()
+{
+    local file value
+
+    for file in "${SPEC%/*}/airy-release" "${SPEC%/*}/../airy-release"; do
+        [ -r "${file}" ] || continue
+        value="$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "${file}" |
+            tr -d '[:space:]')"
+        case "${value}" in
+        ''|*[!0-9]*) err "发行号非法: ${file}"; exit "${EINVAL}" ;;
+        esac
+        printf '%s\n' "${value}"
+        return 0
+    done
+    return 1
+}
+
 spec_read()
 {
     local ver rel
 
     [ -f "${SPEC}" ] || { err "缺少内核 spec: ${SPEC}"; exit "${EINVAL}"; }
     ver="$(spec_glob airy_version)"
-    rel="$(spec_glob airy_release)"
     [ -n "${ver}" ] || { err "${SPEC##*/} 缺少 %global airy_version"; exit "${EINVAL}"; }
-    [ -n "${rel}" ] || { err "${SPEC##*/} 缺少 %global airy_release"; exit "${EINVAL}"; }
+    rel="$(release_of)" ||
+        { err "${SPEC##*/} 缺少 airy-release 发行号文件"; exit "${EINVAL}"; }
     SPEC_VER="${ver}"
     SPEC_REL="${rel}"
 }
@@ -423,7 +442,7 @@ check_nvr()
         { err "内核版本 ${ver} 与 spec airy_version ${SPEC_VER} 不符"; return 1; }
     case "${rel}" in
         "${SPEC_REL}"|"${SPEC_REL}".*) ;;
-        *) err "内核 release ${rel} 与 spec airy_release ${SPEC_REL} 不符"; return 1 ;;
+        *) err "内核 release ${rel} 与发行号 airy-release ${SPEC_REL} 不符"; return 1 ;;
     esac
 }
 
