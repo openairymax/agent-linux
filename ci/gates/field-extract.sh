@@ -190,50 +190,92 @@ restore()
     land "${log}" "${no}" "${payload}"
 }
 
+# chunk_id LOG NO REST —— 拆出分块标识；形态违约时按来源判负或注记。
+chunk_id()
+{
+    local log="$1" no="$2"
+
+    CH_RID="${3%%|*}"
+    case "${CH_RID}" in
+        ""|*[!0-9a-f]*)
+            judge "${log}:${no}: 分块标识非法: ${CH_RID}"
+            return 1 ;;
+    esac
+    CH_REST="${3#*|}"
+}
+
+# chunk_seq LOG NO REST —— 拆出序号、总数与片段；形态违约时判负或注记。
+chunk_seq()
+{
+    local log="$1" no="$2"
+
+    case "${3}" in
+        */*) CH_SEQ="${3%%/*}"; CH_TOTAL="${3#*/}" ;;
+        *)
+            judge "${log}:${no}: 分块缺少序号: ${CH_RID}"
+            return 1 ;;
+    esac
+    CH_PIECE="${CH_TOTAL#*|}"
+    CH_TOTAL="${CH_TOTAL%%|*}"
+    case "${CH_SEQ}${CH_TOTAL}" in
+        ""|*[!0-9]*)
+            judge "${log}:${no}: 分块序号非法: ${CH_RID}"
+            return 1 ;;
+    esac
+}
+
+# chunk_span —— 序号与总数都在允许范围内。
+chunk_span()
+{
+    [ "${CH_TOTAL}" -ge 1 ] && [ "${CH_TOTAL}" -le "${MAXCHUNK}" ] &&
+        [ "${CH_SEQ}" -ge 1 ] && [ "${CH_SEQ}" -le "${CH_TOTAL}" ]
+}
+
+# chunk_dir LOG NO —— 建立分块目录并校验总数一致；失败返回 1。
+chunk_dir()
+{
+    local log="$1" no="$2" dir="${TMP}/chunk/${CH_RID}"
+
+    mkdir -p "${dir}" ||
+        { judge "${log}:${no}: 无法创建分块目录: ${CH_RID}"; return 1; }
+    if [ -f "${dir}/total" ] &&
+        [ "$(cat "${dir}/total")" != "${CH_TOTAL}" ]; then
+        judge "${log}:${no}: 分块总数不一致: ${CH_RID}"
+        return 1
+    fi
+    printf '%s' "${CH_TOTAL}" >"${dir}/total"
+    CH_DIR="${dir}"
+}
+
+# chunk_put LOG NO BARE —— 暂存一块；重复块保留首份，解码失败清掉残片。
+chunk_put()
+{
+    local log="$1" no="$2" bare="$3" file="${CH_DIR}/${CH_SEQ}"
+
+    [ -f "${file}" ] && return 0
+    if ! printf '%s' "${CH_PIECE}" | base64 -d >"${file}" 2>/dev/null; then
+        rm -f "${file}"
+        judge "${log}:${no}: 分块 base64 解码失败: ${CH_RID} ${CH_SEQ}/${CH_TOTAL}"
+        return 0
+    fi
+    printf '%s' "${no}" >"${file}.line"
+    printf '%s' "${bare}" >"${file}.bare"
+}
+
 # store_chunk LOG NO BARE REST —— 解码一块并暂存，等待按 rid 重组。
 store_chunk()
 {
-    local log="$1" no="$2" bare="$3" rest="$4"
-    local rid seq total piece dir
+    local log="$1" no="$2" bare="$3"
 
     STRICT="${bare}"
-    rid="${rest%%|*}"; rest="${rest#*|}"
-    case "${rid}" in
-        ""|*[!0-9a-f]*)
-            judge "${log}:${no}: 分块标识非法: ${rid}"; return 0 ;;
-    esac
-    case "${rest}" in
-        */*) seq="${rest%%/*}"; total="${rest#*/}" ;;
-        *) judge "${log}:${no}: 分块缺少序号: ${rid}"; return 0 ;;
-    esac
-    piece="${total#*|}"
-    total="${total%%|*}"
-    case "${seq}${total}" in
-        ""|*[!0-9]*)
-            judge "${log}:${no}: 分块序号非法: ${rid}"; return 0 ;;
-    esac
-    if [ "${total}" -lt 1 ] || [ "${total}" -gt "${MAXCHUNK}" ] ||
-        [ "${seq}" -lt 1 ] || [ "${seq}" -gt "${total}" ]; then
-        judge "${log}:${no}: 分块序号越界: ${rid} ${seq}/${total}"
+    chunk_id "${log}" "${no}" "${4}" || return 0
+    chunk_seq "${log}" "${no}" "${CH_REST}" || return 0
+    if ! chunk_span; then
+        judge "${log}:${no}: 分块序号越界: ${CH_RID} ${CH_SEQ}/${CH_TOTAL}"
         return 0
     fi
-    dir="${TMP}/chunk/${rid}"
-    mkdir -p "${dir}" ||
-        { judge "${log}:${no}: 无法创建分块目录: ${rid}"; return 0; }
-    if [ -f "${dir}/total" ] &&
-        [ "$(cat "${dir}/total")" != "${total}" ]; then
-        judge "${log}:${no}: 分块总数不一致: ${rid}"
-        return 0
-    fi
-    printf '%s' "${total}" >"${dir}/total"
-    [ -f "${dir}/${seq}" ] && return 0
-    if ! printf '%s' "${piece}" | base64 -d >"${dir}/${seq}" 2>/dev/null; then
-        rm -f "${dir}/${seq}"
-        judge "${log}:${no}: 分块 base64 解码失败: ${rid} ${seq}/${total}"
-        return 0
-    fi
-    printf '%s' "${no}" >"${dir}/${seq}.line"
-    printf '%s' "${bare}" >"${dir}/${seq}.bare"
+    chunk_dir "${log}" "${no}" || return 0
+    chunk_put "${log}" "${no}" "${bare}"
 }
 
 # assemble LOG —— 把本日志暂存的分块按 rid 与序号拼回一条记录。
