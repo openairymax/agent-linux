@@ -104,14 +104,21 @@ wait_idle()
     return 1
 }
 
+# 用例结论带墙钟时间：现场复跑时结论行与 journal 逐条对齐，才能分清
+# 「同一个事务被两次观测」与「两个事务前后相接」。
+stamp()
+{
+    date +%T
+}
+
 ok()
 {
-    echo "S-$1 ${2}: ok"
+    echo "$(stamp) S-$1 ${2}: ok"
 }
 
 bad()
 {
-    echo "S-$1 ${2}: FAIL ${3:-}"
+    echo "$(stamp) S-$1 ${2}: FAIL ${3:-}"
     FAIL=$((FAIL + 1))
 }
 
