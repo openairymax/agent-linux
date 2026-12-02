@@ -51,16 +51,43 @@ tty_of()
         awk '$5 ~ /^tty[0-9]+$/ { print $5; exit }'
 }
 
+# sid_of：取「当前座位上的活动图形会话」。
+#
+# 只匹配 seat0 上的 active 会话：切换与注销会让旧会话长期停在 closing，
+# 远端 shell 的会话也没有座位，二者 terminate 都是空操作；按 TTY 列取第一
+# 条会稳定命中这些残留会话，注销回落因此看不到任何事务。
 sid_of()
 {
     loginctl list-sessions --no-legend 2>/dev/null |
-        awk '$5 ~ /^tty[0-9]+$/ { print $1; exit }'
+        awk '$3 == "amuser" && $4 == "seat0" && $6 == "active" { print $1; exit }'
 }
 
 mark()
 {
     journalctl -q -b -o cat -u airymax-desktop-ready.service 2>/dev/null |
         grep -c "${MARK}" || true
+}
+
+# jcount <单元> <样式>：该单元本次启动以来匹配到的条数。
+jcount()
+{
+    journalctl -q -b -o cat -u "$1" 2>/dev/null | grep -c -- "$2" || true
+}
+
+# wait_jcount <单元> <样式> <最小条数> <秒>：等匹配条数达到下限。
+#
+# 结论行在状态页之后打印，journald 收件与 journalctl 读取之间也有延迟；
+# 单次 grep 会在标记刚打印的瞬间判负，现场看起来就是「没有记录」。
+wait_jcount()
+{
+    local left=$4
+
+    while [ "${left}" -gt 0 ]; do
+        [ "$(jcount "$1" "$2")" -ge "$3" ] && return 0
+        sleep 1
+        left=$((left - 1))
+    done
+    return 1
 }
 
 # wait_mode <目标> <秒>：等到实际态成为目标。
@@ -196,28 +223,30 @@ case_s3()
 
 case_s4()
 {
-    local sid
+    local sid base
 
     wait_idle 150 || { bad 4 注销回落 "上一事务未落定"; return; }
     need_gui || { bad 4 注销回落 "无法进入 gui"; return; }
+    base=$(jcount airy-session-switch@tui.service 'reason=logout')
     sid=$(sid_of)
     [ -n "${sid}" ] || { bad 4 注销回落 "无会话"; return; }
     loginctl terminate-session "${sid}" >/dev/null 2>&1 ||
         { bad 4 注销回落 "注销失败"; return; }
     wait_mode tui 60 ||
         { bad 4 注销回落 "未回 tui: $(mode) $(why tui)"; return; }
-    journalctl -q -b -o cat -u airy-session-switch@tui.service |
-        grep -q 'reason=logout' || { bad 4 注销回落 "无 reason=logout"; return; }
+    wait_jcount airy-session-switch@tui.service 'reason=logout' "$((base + 1))" 30 ||
+        { bad 4 注销回落 "无 reason=logout"; return; }
     ok 4 注销回落
 }
 
 case_s6()
 {
     local conf=/etc/lightdm/lightdm.conf.d/50-airymax.conf
-    local backup
+    local backup base
 
     wait_idle 150 || { bad 6 回滚 "上一事务未落定"; return; }
     need_tui || { bad 6 回滚 "无法回到 tui"; return; }
+    base=$(jcount airy-session-switch@gui.service 'switch=failed:')
     backup=$(mktemp)
     cp "${conf}" "${backup}" || { bad 6 回滚 "备份失败"; return; }
     sed -i 's|^xserver-command=.*|xserver-command=/bin/false|' "${conf}"
@@ -231,12 +260,14 @@ case_s6()
     fi
     cp "${backup}" "${conf}"
     rm -f "${backup}"
-    wait_idle 150 || { bad 6 回滚 "回滚未落定"; return; }
-    wait_mode tui 120 || { bad 6 回滚 "未回滚: $(mode)"; return; }
+    # GUI 失败路径要等满就绪窗口才判负（GUI_WAIT 轮次每轮两个子进程，
+    # 实测约 180 秒），预算小于它就必然在事务收尾前断言。
+    wait_idle 300 || { bad 6 回滚 "回滚未落定"; return; }
+    wait_mode tui 60 || { bad 6 回滚 "未回滚: $(mode)"; return; }
     [ "$(cat "${DIR}/desired" 2>/dev/null)" = tui ] ||
         { bad 6 回滚 "desired 未回滚"; return; }
-    journalctl -q -b -o cat -u airy-session-switch@gui.service |
-        grep -q 'switch=failed:' || { bad 6 回滚 "无 switch=failed"; return; }
+    wait_jcount airy-session-switch@gui.service 'switch=failed:' "$((base + 1))" 60 ||
+        { bad 6 回滚 "无 switch=failed"; return; }
     [ "$(fg)" = 1 ] || { bad 6 回滚 "前台 $(fg)≠1"; return; }
     ok 6 回滚
 }
@@ -265,22 +296,24 @@ case_s8()
     need_tui || { bad 8 授权 "无法回到 tui"; return; }
     base=$(journalctl -q -b -o cat -u airy-session-switch@gui.service |
         grep -c 'AIRYMAX-SESSION-MODE' || true)
-    systemctl reset-failed airy-gate-auth.service >/dev/null 2>&1
-    out=$(systemd-run --quiet --wait --pipe --property=User=amuser \
-        --unit=airy-gate-auth "${BIN}" gui 2>&1)
+    # 非 root 调用的判据只关心「以交付账户提交，且被 polkit 放行」。用
+    # runuser 直接降级执行，不引入 transient 单元：systemd-run 的 --pipe
+    # 要在客户端与管理器之间传标准输入输出描述符，管理器在切换风暴中重置
+    # 该连接时拿到的是 ECONNRESET，结论会随负载漂移，而不是随授权变化。
+    out=$(runuser -u amuser -- "${BIN}" gui 2>&1)
     rc=$?
     [ "${rc}" -eq 0 ] ||
         { bad 8 授权 "非 root 调用失败 rc=${rc} out=${out}"; return; }
     wait_mode gui 120 || { bad 8 授权 "未切换（可能被 polkit 拒绝）"; return; }
-    # oneshot 走完即 inactive，`is-active` 不成立；判据取「确实切过去了」。
     [ "$(journalctl -q -b -o cat -u airy-session-switch@gui.service |
         grep -c 'AIRYMAX-SESSION-MODE' || true)" -gt "${base}" ] ||
         { bad 8 授权 "无切换记录"; return; }
-    if journalctl -q -b -o cat -u airy-gate-auth.service |
-        grep -q 'not authorized'; then
-        bad 8 授权 "出现 not authorized"
-        return
-    fi
+    case "${out}" in
+        *"not authorized"*|*"Access denied"*|*"authentication"*)
+            bad 8 授权 "出现 ${out}"
+            return
+            ;;
+    esac
     ok 8 授权
 }
 
@@ -301,7 +334,7 @@ main()
 {
     [ "$(id -u)" -eq 0 ] || { err "需要 root"; exit "${EINVAL}"; }
     [ -x "${BIN}" ] || { err "缺 ${BIN}"; exit "${EINVAL}"; }
-    need_cmd systemctl journalctl loginctl fgconsole ps
+    need_cmd systemctl journalctl loginctl fgconsole ps runuser
     echo "S-5 忙碌拒绝: skip（依赖 A-04 会话状态机）"
     case_s1
     case_s2
