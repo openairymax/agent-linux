@@ -76,6 +76,34 @@ wait_mode()
     return 1
 }
 
+# wait_idle [秒]：等上一个切换事务落定后再开下一个用例。
+#
+# 判据是「没有切换单元在 active/activating」且「没有存活锁」。门禁自己会
+# 在用例之间提交切换，若不先等前一个 worker 退出，后一个用例会撞上
+# systemctl 对同名单元 in-flight 请求的静默合并，读到的还是旧状态。
+# 先 reset-failed：失败单元的 failed 状态不影响判据，但会污染 is-active 的
+# 输出，且 S-8 的同名 transient 单元需要清掉才能复用。
+wait_idle()
+{
+    local left=${1:-150} unit holder busy
+
+    for unit in airy-session-switch@gui.service airy-session-switch@tui.service; do
+        systemctl reset-failed "${unit}" >/dev/null 2>&1
+    done
+    while [ "${left}" -gt 0 ]; do
+        busy=0
+        for unit in airy-session-switch@gui.service airy-session-switch@tui.service; do
+            systemctl is-active --quiet "${unit}" && busy=1
+        done
+        holder=$(cat "${DIR}/.switching" 2>/dev/null)
+        [ -n "${holder}" ] && [ -d "/proc/${holder}" ] && busy=1
+        [ "${busy}" -eq 0 ] && return 0
+        sleep 1
+        left=$((left - 1))
+    done
+    return 1
+}
+
 ok()
 {
     echo "S-$1 ${2}: ok"
@@ -87,26 +115,27 @@ bad()
     FAIL=$((FAIL + 1))
 }
 
-# 前置：当前必须在 TUI，否则先切回来。
+# 前置：当前必须在 TUI，否则先切回来；切完要等事务落定再返回。
 need_tui()
 {
     [ "$(mode)" = tui ] && return 0
     "$BIN" tui >/dev/null 2>&1
-    wait_mode tui 30
+    wait_mode tui 30 && wait_idle 60
 }
 
-# 前置：当前必须在 GUI。
+# 前置：当前必须在 GUI；切完要等事务落定再返回。
 need_gui()
 {
     [ "$(mode)" = gui ] && return 0
     "$BIN" gui >/dev/null 2>&1
-    wait_mode gui 120
+    wait_mode gui 120 && wait_idle 60
 }
 
 case_s1()
 {
     local before after
 
+    wait_idle 150 || { bad 1 幂等 "上一事务未落定"; return; }
     need_tui || { bad 1 幂等 "无法回到 tui"; return; }
     before=$(systemctl show -p ActiveEnterTimestamp boot-tui.service)
     if ! "$BIN" tui >/dev/null 2>&1; then
@@ -122,6 +151,7 @@ case_s2()
 {
     local base tty
 
+    wait_idle 150 || { bad 2 TUI转GUI "上一事务未落定"; return; }
     base=$(mark)
     "$BIN" gui >/dev/null 2>&1 || { bad 2 TUI转GUI "提交失败"; return; }
     wait_mode gui 120 || { bad 2 TUI转GUI "mode 未变: $(mode)"; return; }
@@ -137,6 +167,7 @@ case_s3()
 {
     local pid tpgid
 
+    wait_idle 150 || { bad 3 GUI转TUI "上一事务未落定"; return; }
     need_gui || { bad 3 GUI转TUI "无法进入 gui"; return; }
     "$BIN" tui >/dev/null 2>&1 || { bad 3 GUI转TUI "提交失败"; return; }
     wait_mode tui 40 || { bad 3 GUI转TUI "mode 未变: $(mode)"; return; }
@@ -152,6 +183,7 @@ case_s4()
 {
     local sid
 
+    wait_idle 150 || { bad 4 注销回落 "上一事务未落定"; return; }
     need_gui || { bad 4 注销回落 "无法进入 gui"; return; }
     sid=$(sid_of)
     [ -n "${sid}" ] || { bad 4 注销回落 "无会话"; return; }
@@ -168,6 +200,7 @@ case_s6()
     local conf=/etc/lightdm/lightdm.conf.d/50-airymax.conf
     local backup
 
+    wait_idle 150 || { bad 6 回滚 "上一事务未落定"; return; }
     need_tui || { bad 6 回滚 "无法回到 tui"; return; }
     backup=$(mktemp)
     cp "${conf}" "${backup}" || { bad 6 回滚 "备份失败"; return; }
@@ -182,6 +215,7 @@ case_s6()
     fi
     cp "${backup}" "${conf}"
     rm -f "${backup}"
+    wait_idle 150 || { bad 6 回滚 "回滚未落定"; return; }
     wait_mode tui 120 || { bad 6 回滚 "未回滚: $(mode)"; return; }
     [ "$(cat "${DIR}/desired" 2>/dev/null)" = tui ] ||
         { bad 6 回滚 "desired 未回滚"; return; }
@@ -195,6 +229,7 @@ case_s7()
 {
     local before rc
 
+    wait_idle 150 || { bad 7 非法参数 "上一事务未落定"; return; }
     before=$(journalctl -q -b -o cat -u airy-session-switch@gui.service |
         grep -c 'AIRYMAX-SESSION-MODE' || true)
     "$BIN" x >/dev/null 2>&1
@@ -210,13 +245,14 @@ case_s8()
 {
     local base
 
+    wait_idle 150 || { bad 8 授权 "上一事务未落定"; return; }
     need_tui || { bad 8 授权 "无法回到 tui"; return; }
     base=$(journalctl -q -b -o cat -u airy-session-switch@gui.service |
         grep -c 'AIRYMAX-SESSION-MODE' || true)
+    systemctl reset-failed airy-gate-auth.service >/dev/null 2>&1
     systemd-run --quiet --wait --pipe --property=User=amuser \
         --unit=airy-gate-auth "${BIN}" gui >/dev/null 2>&1 ||
         { bad 8 授权 "非 root 调用失败"; return; }
-    systemctl reset-failed airy-gate-auth.service >/dev/null 2>&1
     wait_mode gui 120 || { bad 8 授权 "未切换（可能被 polkit 拒绝）"; return; }
     # oneshot 走完即 inactive，`is-active` 不成立；判据取「确实切过去了」。
     [ "$(journalctl -q -b -o cat -u airy-session-switch@gui.service |
@@ -232,6 +268,7 @@ case_s8()
 
 case_s9()
 {
+    wait_idle 150 || { bad 9 目录自建 "上一事务未落定"; return; }
     rm -rf "${DIR}"
     need_gui || { bad 9 目录自建 "gui 方向失败"; return; }
     need_tui || { bad 9 目录自建 "tui 方向失败"; return; }
