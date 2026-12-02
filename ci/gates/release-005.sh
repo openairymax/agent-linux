@@ -55,7 +55,8 @@ readonly UNITS=(/usr/lib/systemd/system/boot-tui.service
                 /usr/lib/systemd/system/airy-session-choice.service
                 /usr/lib/systemd/system/airy-session-switch@.service
                 /usr/lib/systemd/system/lightdm.service.d/10-airymax-session-choice.conf
-                /usr/lib/systemd/system/airymax-desktop-ready.service.d/20-airymax-session-mode.conf)
+                /usr/lib/systemd/system/airymax-desktop-ready.service.d/20-airymax-session-mode.conf
+                /usr/lib/systemd/system/plymouth-quit.service.d/10-airymax-plymouth-quit.conf)
 readonly FILES=(/usr/lib/airymaxos/desktop/airy-session-cond.sh
                 /usr/lib/airymaxos/desktop/airy-session-state
                 /usr/lib/airymaxos/desktop/airy-session-cleanup.sh
