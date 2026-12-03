@@ -188,11 +188,15 @@ esac
 # --- 真实回归器：结论必须与「本机是不是 AirymaxOS 内核」一致 ----------------
 
 if command -v gcc >/dev/null 2>&1; then
-    out=$(python3 "${TOOL}" --quiet 2>&1)
-    rc=$?
     if [ -d /sys/kernel/security/airy ]; then
+        # 随版清单登记了 agent_id=0（未绑定任务），目标内核上的测试进程
+        # 属于已登记身份，判据面因此是 --expect-allow。
+        out=$(python3 "${TOOL}" --quiet --expect-allow 2>&1)
+        rc=$?
         check "真机回归器判成立" 0 "${rc}" "${out}" "AIRY-WX-PASS"
     else
+        out=$(python3 "${TOOL}" --quiet 2>&1)
+        rc=$?
         check "通用机器上判不适用" 4 "${rc}" "${out}" "AIRY-WX-WAIVED"
     fi
 else
