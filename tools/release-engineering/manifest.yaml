@@ -70,7 +70,7 @@ notes:
   remarks:
     - 已知降级：riscv64 无 TUI 镜像（上游 SP errata 缺失）；未装 airy-asr-model 时语音通道显示 unavailable；GUI dock 属 0.0.6
     - 本版不含：ostree 与分层 rootfs（随 0.1.x）、MemoryRovol CSI（依赖 CA-008）、12 条需内核能力项（0.0.24–0.0.26）
-    - 安装镜像 airymaxos-0.0.5-x86_64.iso 支持 BIOS 与 UEFI 双固件装机；体积超出 Release 单资产与 AtomGit 网关上限，经 OCI 通道发布于 ghcr.io/openairymax/airymaxos-iso，oras pull 取件后校验 .sha256；内核 RPM、SBOM 与 SDK 经 GPG 签名，基础镜像 ghcr.io/openairymax/airymaxos 经 cosign 签名
+    - 安装镜像按架构发布：x86_64 为 airymaxos-0.0.5-x86_64.iso（BIOS 与 UEFI 双固件）、aarch64 为 airymaxos-0.0.5-aarch64.iso（UEFI），体积超出 Release 单资产与 AtomGit 网关上限，经 OCI 通道发布于 ghcr.io/openairymax/airymaxos-iso 与 airymaxos-iso-aarch64，oras pull 取件后校验 .sha256；内核 RPM、SBOM 与 SDK 经 GPG 签名，基础镜像 ghcr.io/openairymax/airymaxos 经 cosign 签名
 
 materials:
   # ── §3.1 物料 1：源码 tarball ──────────────────────────────────────────
@@ -303,7 +303,7 @@ materials:
     produce:
       - ["ci/ci.sh", "channel-fetch", "--tag", "${tag}", "--repo", "${repo}",
          "--dir", "."]
-      # aarch64 发行位从 0.0.6 起才有，重放更早的版本时没有这份清单：
+      # 0.0.4 及更早版本没有 aarch64 发行位，重放这些版本时没有这份清单：
       # --optional 只接受「没有任何成功轮次提供它」，取到但不可信仍失败。
       - ["ci/ci.sh", "channel-fetch", "--tag", "${tag}", "--repo", "${repo}",
          "--dir", ".", "--arch", "aarch64", "--optional"]
