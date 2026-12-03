@@ -62,7 +62,10 @@ readonly FILES=(/usr/lib/airymaxos/desktop/airy-session-cond.sh
                 /usr/lib/airymaxos/desktop/airy-session-state
                 /usr/lib/airymaxos/desktop/airy-session-cleanup.sh
                 /usr/share/polkit-1/rules.d/50-airy-session-switch.rules
-                /etc/airymaxos/system/tui/approvals.d)
+                /etc/airymaxos/system/tui/approvals.d
+                /usr/bin/airy-token
+                /usr/bin/airy-mem
+                /usr/bin/airy-perf)
 
 ROOT=""
 TAG=""
