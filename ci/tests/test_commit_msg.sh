@@ -104,6 +104,22 @@ out="$(run)"
 check "低级措辞判拒绝" 1 "$?" "${out}" "P002"
 
 fresh
+commit "ci: 收口 r90 的构建问题"
+out="$(run)"
+check "轮次代号判拒绝" 1 "$?" "${out}" "P003"
+
+fresh
+commit "fix: 补齐 L-8 的重启处理"
+out="$(run)"
+check "工作项代号判拒绝" 1 "$?" "${out}" "P003"
+
+# 判据锚定词边界：rfc822 与 ISO-2 是正常词，不能被轮次代号规则误伤。
+fresh
+commit "docs: 说明 rfc822 与 ISO-2 的用法"
+out="$(run)"
+check "边界词不误判" 0 "$?" "${out}" "0 处不合规"
+
+fresh
 commit ""
 out="$(run)"
 check "空主题判拒绝" 1 "$?" "${out}" "L001"
