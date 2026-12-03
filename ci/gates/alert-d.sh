@@ -97,6 +97,13 @@ have 'airy-alert\.service' "${SYS}/tools/units_lint.py" \
 have 'services/daemons/alert_d' "${SYS}/CMakeLists.txt" \
     "CMake 未安装告警包"
 have 'bin/airy-alertd' "${SYS}/CMakeLists.txt" "CMake 未安装守护入口"
+# 守护只从 share 与 /etc 两处取规则，包体留在 site-packages 时守护起得来
+# 却加载不到规则；这条接线必须同时落在安装段与打包清单里。
+SPEC="${ROOT}/distro/specs/airymaxos-system.spec"
+have '%\{_datadir\}/airymax/alert/rules\.d/10-default\.json' "${SPEC}" \
+    "系统包未把默认规则装进 share"
+have '^%\{_datadir\}/airymax/alert/rules\.d/10-default\.json$' "${SPEC}" \
+    "打包清单未登记默认规则"
 endgroup
 
 # ─── 6. 桩标记扫描 ───────────────────────────────────────────────────
