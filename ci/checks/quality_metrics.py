@@ -338,9 +338,14 @@ def windows(lines, skip=frozenset()):
 
 
 def py_imports(rows):
-    """规范化行里纯 import 的下标集合。"""
-    return frozenset(i for i, row in enumerate(rows)
-                     if PY_IMPORT.match(row))
+    """规范化行里 import 语句的下标集合，含括号内的续行。"""
+    out, depth = [], 0
+    for i, row in enumerate(rows):
+        if depth or PY_IMPORT.match(row):
+            out.append(i)
+            depth += row.count("(") - row.count(")")
+            depth = max(depth, 0)
+    return frozenset(out)
 
 
 def scan(roots):
