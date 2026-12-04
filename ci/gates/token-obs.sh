@@ -227,25 +227,11 @@ chk_fail()
 	obs_try 2 "${out}" "${bin}" --dev "${fx}/absent" report 7 99999999 0 0 0
 }
 
-# chk_empty BIN DIR —— 还没有 Agent 上报时 top 是空集，根目录缺失才报错。
-chk_empty()
-{
-	local bin="$1" fx="$2/empty" out="$2/cli.out"
-
-	mkdir -p "${fx}"
-	obs_try 0 "${out}" "${bin}" --root "${fx}" top
-	[ "$(cat "${out}")" = "$(printf 'AGENT\tTOTAL_TOKENS')" ] ||
-		bad "空集 top 应只出表头"
-	obs_try 0 "${out}" "${bin}" --root "${fx}" top --json
-	[ "$(cat "${out}")" = "[]" ] || bad "空集 top --json 应为空数组"
-	obs_try 3 "${out}" "${bin}" --root "${fx}/absent" top
-}
-
 chk_out()
 {
 	chk_view "${1}/b/${OBS_BIN}" "$1"
 	chk_fail "${1}/b/${OBS_BIN}" "$1"
-	chk_empty "${1}/b/${OBS_BIN}" "$1"
+	obs_empty "${1}/b/${OBS_BIN}" "$1" AGENT TOTAL_TOKENS
 }
 
 OBS_TITLE="token 计量"

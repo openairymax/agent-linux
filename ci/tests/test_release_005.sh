@@ -83,6 +83,9 @@ tree()
 %{buildroot}/usr/lib/airymaxos/desktop/airy-session-cleanup.sh
 %{_datadir}/polkit-1/rules.d/50-airy-session-switch.rules
 %{_sysconfdir}/airymaxos/system/tui/approvals.d
+/usr/bin/airy-token
+/usr/bin/airy-mem
+/usr/bin/airy-perf
 EOF
     printf '[toolchain]\nchannel = "1.90.0"\n' >"${FX}/system/tui/rust-toolchain.toml"
     printf '[[package]]\nname = "a"\n\n[[package]]\nname = "b"\n' \
@@ -134,6 +137,9 @@ rpm_ok()
 -rw-r--r--    1 root    root    100 Jan  1 2026 /usr/share/polkit-1/rules.d/50-airy-session-switch.rules
 drwxr-xr-x    1 root    root      0 Jan  1 2026 /etc/airymaxos/system/tui/approvals.d
 -rw-r--r--    1 root    root    100 Jan  1 2026 /usr/share/airymaxos/system/tui/themes/airy.toml
+-rwxr-xr-x    1 root    root    100 Jan  1 2026 /usr/bin/airy-token
+-rwxr-xr-x    1 root    root    100 Jan  1 2026 /usr/bin/airy-mem
+-rwxr-xr-x    1 root    root    100 Jan  1 2026 /usr/bin/airy-perf
 EOF
     export RPM_LIST="${tmp}/rpm.list"
 }

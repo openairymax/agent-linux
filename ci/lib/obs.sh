@@ -73,6 +73,21 @@ obs_try()
 	[ "${rc}" -eq "${want}" ] || bad "$* 退出码 ${rc}，期望 ${want}"
 }
 
+# obs_empty BIN DIR HEAD VAL —— 还没有 Agent 上报时 top 是空集，根目录缺失才
+# 报错。两列名由调用方给：同一段判据在 token 与 mem 上只差表头文字。
+obs_empty()
+{
+	local bin="$1" fx="$2/empty" out="$2/cli.out" head
+
+	head="$(printf '%s\t%s' "$3" "$4")"
+	mkdir -p "${fx}"
+	obs_try 0 "${out}" "${bin}" --root "${fx}" top
+	[ "$(cat "${out}")" = "${head}" ] || bad "空集 top 应只出表头"
+	obs_try 0 "${out}" "${bin}" --root "${fx}" top --json
+	[ "$(cat "${out}")" = "[]" ] || bad "空集 top --json 应为空数组"
+	obs_try 3 "${out}" "${bin}" --root "${fx}/absent" top
+}
+
 # obs_ready —— 命令与额外探测齐全才算依赖就位。
 obs_ready()
 {
