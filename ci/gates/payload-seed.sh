@@ -361,9 +361,11 @@ PY
 
 # 保留判据只有一条：同一架构内按创建时间倒序，前 KEEP 个留下。架构从 tag 的
 # 第二段读，不另立清单——清单会与 tag 分叉，而 tag 是 registry 上的事实。
+# 删除失败时把 oras 的原话带进错误行：丢掉 stderr 后失败只剩一个 tag 名，
+# 分不清是权限、登录还是链路，定不了根因。
 gc_seed()
 {
-    local total planned=0 done=0 tag rc=0 archs
+    local total planned=0 done=0 tag rc=0 archs why drc
     [ -s "${tmp}/seed.txt" ] || {
         say "没有 seed 层，无需回收"
         return 0
@@ -379,11 +381,13 @@ gc_seed()
             say "待删 seed 层: ${tag}"
             continue
         fi
-        if oras manifest delete --force "${REF}:${tag}" >/dev/null 2>&1; then
+        drc=0
+        why="$(oras manifest delete --force "${REF}:${tag}" 2>&1 >/dev/null)" || drc=$?
+        if [ "${drc}" -eq 0 ]; then
             say "已删 seed 层: ${tag}"
             done=$((done + 1))
         else
-            err "seed 层删除失败: ${tag}"
+            err "seed 层删除失败: ${tag}（rc=${drc}: $(printf '%s' "${why}" | head -1)）"
             rc=1
         fi
     done <"${tmp}/gc-del.txt"
