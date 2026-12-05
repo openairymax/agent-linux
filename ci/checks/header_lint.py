@@ -16,11 +16,12 @@
 # 两行都必须落在注释里：许可证文本作为字符串常量出现不构成文件头声明。
 #
 # 只认 `.sh`、`.py`、`.rs` 与 name_lint.py 同一口径，扫描根也一致（多一个
-# sdk/：生成产物已带许可证与版权，纳入判据才能保证生成器不倒退）。kernel/
+# sdk/：生成产物已带许可证与版权，纳入判据才能保证生成器不倒退；services/
+# 是生成器与服务侧手写脚本的落点，同样要有头）。kernel/
 # 等子模块是上游源码，版权不属于本项目，不扫；vendor/ 与 target/ 由
 # scan_src 的 DEEP 口径排除。
 #
-# 用法: python3 ci/checks/header_lint.py [根...]（缺省 ci tools distro sdk system）
+# 用法: python3 ci/checks/header_lint.py [根...]（缺省 ci tools distro sdk system services）
 # 退出码: 0 通过；1 有缺失或文件读不出来。
 #
 # Author: Liren Wang <wangliren@spharx.cn>
@@ -41,7 +42,7 @@ from lib import lint_drive, scan_src
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 HEAD = 10
-DEFAULT = ("ci", "tools", "distro", "sdk", "system")
+DEFAULT = ("ci", "tools", "distro", "sdk", "system", "services")
 COMMENT = ("#", "//", "/*", "*")
 LIC = re.compile(r"\bSPDX-License-Identifier:\s*(\S.*)$")
 CPY = re.compile(r"\bSPDX-FileCopyrightText:\s*(\S.*)$")

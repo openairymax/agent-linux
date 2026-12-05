@@ -123,10 +123,11 @@ group "函数名长度"
 # 拉开，而这道门禁是唯一能当场拦住它的地方。distro 子仓一并覆盖：同一个
 # 判据写两份实现，改阈值时必然漏改一处；`--no-distro` 时只扫本层，与下面
 # 跳过 distro 门禁同口径。sdk 一并覆盖：SDK 绑定是生成产物，门禁按文件头
-# 标记跳过，手写部分的命名仍受约束。
-roots=(ci tools system sdk)
+# 标记跳过，手写部分的命名仍受约束。services 的生成工具也在这里判，避免
+# 「门禁根之外的手写脚本」成为免检区。
+roots=(ci tools system sdk services)
 if [ "${no_distro}" -eq 0 ]; then
-    roots=(ci tools distro system sdk)
+    roots=(ci tools distro system sdk services)
 fi
 if python3 "${ROOT}/ci/checks/name_lint.py" "${roots[@]}"; then
     say "通过"
@@ -147,7 +148,7 @@ group "代码度量棘轮"
 qm=()
 if [ "${no_distro}" -eq 1 ]; then
     qm=(--dir "${ROOT}/ci" --dir "${ROOT}/tools" --dir "${ROOT}/system"
-        --dir "${ROOT}/sdk")
+        --dir "${ROOT}/sdk" --dir "${ROOT}/services")
 fi
 if bash "${ROOT}/ci/ci.sh" quality-metrics --check "${qm[@]}"; then
     say "通过"

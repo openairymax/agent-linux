@@ -36,7 +36,7 @@
 # distro/ 由本门禁一并覆盖，其 run-lint.sh 不再放第二份实现：同一判据写两
 # 遍，改阈值时必然漏改一处。
 #
-# 用法: python3 ci/checks/name_lint.py [根...]（缺省 ci tools distro system sdk）
+# 用法: python3 ci/checks/name_lint.py [根...]（缺省 ci tools distro system sdk services）
 # 退出码: 0 通过；1 有超长名或文件读不出来（解析失败按缺陷计，不静默跳过）。
 #
 # Author: Liren Wang <wangliren@spharx.cn>
@@ -60,7 +60,7 @@ from lib import lint_drive, rs_src, scan_src
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 LIMIT = 15
-DEFAULT = ("ci", "tools", "distro", "system", "sdk")
+DEFAULT = ("ci", "tools", "distro", "system", "sdk", "services")
 
 SH_DEF = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*\)")
 # `function name {` 不带括号也是合法定名，两种写法都要认：漏掉这一种，门禁
