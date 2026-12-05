@@ -99,6 +99,11 @@ out="$(run)"
 check "盘符路径判拒绝" 1 "$?" "${out}" "P001"
 
 fresh
+commit "test: 在 /tmp/p021-verify 复跑"
+out="$(run)"
+check "临时目录路径判拒绝" 1 "$?" "${out}" "P001"
+
+fresh
 commit "fix: 修正拼写错误"
 out="$(run)"
 check "低级措辞判拒绝" 1 "$?" "${out}" "P002"
