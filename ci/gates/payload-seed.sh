@@ -62,7 +62,9 @@
 # 不可删掉还在保留名单里的层。非 ghcr 的 registry 仍走 OCI 的 manifest 删除。
 #
 # 删除失败计为失败（退出 1）：这条策略存在的唯一目的是让体积有界，静默失败
-# 等于没有策略。列表本身取不到不算失败（链路或鉴权问题，下一轮还有机会）。
+# 等于没有策略。registry 的 tag 列表本身取不到不算失败（链路或鉴权问题，整轮
+# 跳过，下一轮还有机会）；计划已排、回收端却取不到版本表则计失败——计划内的
+# 层此刻正占着配额。
 #
 # 退出码: 0 成功/无需预热/上游不可达；1 拉取、校验、推送或删除失败；5 参数不满足。
 # ===========================================================================
@@ -372,10 +374,11 @@ PY
 #
 # 删除计划整份交给回收端，结果逐 tag 回成一行 "ok<TAB>tag" 或
 # "fail<TAB>tag<TAB>原因"：ghcr 按版本删，同一版本挂着几个 tag 只有看全份
-# 计划才能判断能不能删（见 gc_api_delete）。
+# 计划才能判断能不能删（见 ci/lib/ghcr.py）。汇总端因此只认结果行一种口径，
+# 回收端没跑起来时也由这里补成同样的行。
 gc_seed()
 {
-    local total planned=0 done=0 tag rc=0 archs st why
+    local total planned done=0 rc=0 archs st tag why
     [ -s "${tmp}/seed.txt" ] || {
         say "没有 seed 层，无需回收"
         return 0
@@ -387,30 +390,35 @@ gc_seed()
     archs="$(awk '{print $1}' "${tmp}/seed.txt" | sort -u | tr '\n' ' ')"
     if [ "${DRY}" -eq 1 ]; then
         while IFS= read -r tag; do
-            [ -n "${tag}" ] || continue
             say "待删 seed 层: ${tag}"
         done <"${tmp}/gc-del.txt"
-    elif gc_plan_apply >"${tmp}/gc-result.txt"; then
+    else
+        gc_plan_apply >"${tmp}/gc-result.txt" ||
+            gc_unrun >"${tmp}/gc-result.txt"
         while IFS=$'\t' read -r st tag why; do
             case "${st}" in
             ok)   say "已删 seed 层: ${tag}"; done=$((done + 1)) ;;
             fail) err "seed 层删除失败: ${tag}（${why}）"; rc=1 ;;
             esac
         done <"${tmp}/gc-result.txt"
-    else
-        while IFS= read -r tag; do
-            [ -n "${tag}" ] || continue
-            err "seed 层删除失败: ${tag}（回收端未执行）"
-        done <"${tmp}/gc-del.txt"
-        rc=1
     fi
     say "seed 层 ${total} 个（架构: ${archs% }），每架构保留 ${KEEP}，删除 ${done}/${planned}"
     [ "${DRY}" -eq 0 ] || say "dry-run：一个层都没有删"
     return "${rc}"
 }
 
+# 回收端没跑起来（非零退出、没有结果行）：逐 tag 回一行失败。是否跑起来只有
+# 调用点知道，所以由调用点补行，汇总端不必再分两种口径。
+gc_unrun()
+{
+    while IFS= read -r tag; do
+        printf 'fail\t%s\t回收端未执行\n' "${tag}"
+    done <"${tmp}/gc-del.txt"
+}
+
 # 回收端按 registry 分两路。ghcr 不接受 registry 侧的 manifest 删除，只能走
-# GitHub Packages REST API；其它 registry 仍走 OCI 的 manifest 删除。
+# GitHub Packages REST API；其它 registry 仍走 OCI 的 manifest 删除。两路都逐
+# tag 回一行结果，非零退出只表示回收端本身没跑起来。
 gc_plan_apply()
 {
     local tag why drc
@@ -419,7 +427,6 @@ gc_plan_apply()
         return
     fi
     while IFS= read -r tag; do
-        [ -n "${tag}" ] || continue
         drc=0
         why="$(oras manifest delete --force "${REF}:${tag}" 2>&1 >/dev/null)" || drc=$?
         if [ "${drc}" -eq 0 ]; then
@@ -432,106 +439,14 @@ gc_plan_apply()
 }
 
 # Packages API 的删除单位是版本：同一版本挂着的其它 tag 会一并消失，而保留
-# 判据是按 tag 算的。因此先取全量版本表，只有版本的每个 tag 都在本轮计划内
-# 才删，否则留着并报失败。两个计划内的 tag 指向同一版本时只删一次，两条都
-# 报已删。
-#
-# 失败与否只由结果行传递（gc_seed 按行计数），本函数非零退出只表示回收端
-# 本身没跑起来。版本表里找不到的 tag 报失败而不是当作已删：registry 说它在、
-# 版本表说它不在，两头对不上时不替任何一头下结论。
+# 判据是按 tag 算的——先取全量版本表、只删每个 tag 都在计划内的版本，这段
+# 判定实现在 ci/lib/ghcr.py，这里只负责传参。失败与否只由结果行传递
+# （gc_seed 按行计数），本函数非零退出只表示回收端本身没跑起来。
 gc_api_delete()
 {
     local path="${REF#*/}"
-    python3 - "${TOKEN}" "${GITHUB_API_URL:-https://api.github.com}" \
-        "${path%%/*}" "${path#*/}" "${tmp}/gc-del.txt" "${tmp}/gc-api.json" <<'PY'
-import json
-import subprocess
-import sys
-import urllib.parse
-
-token, api, owner, pkg, plan_file, out_file = sys.argv[1:7]
-
-
-def call(method, path):
-    """一次 API 调用，返回 (状态码, 响应体)；curl 自身失败时状态码是它的一行报错。"""
-    cmd = ["curl", "-sS", "-X", method, "-o", out_file, "-w", "%{http_code}",
-           "-H", "Accept: application/vnd.github+json",
-           "-H", "X-GitHub-Api-Version: 2022-11-28"]
-    if token:
-        cmd += ["-H", "Authorization: Bearer " + token]
-    proc = subprocess.run(cmd + [api + path], capture_output=True, text=True)
-    try:
-        with open(out_file, encoding="utf-8") as fh:
-            body = fh.read()
-    except OSError:
-        body = ""
-    code = proc.stdout.strip() or " ".join(proc.stderr.split())[:200]
-    return code, body
-
-
-def emit(status, tag, why=""):
-    print(status + "\t" + tag + ("\t" + why if why else ""))
-
-
-def message(body):
-    try:
-        text = json.loads(body).get("message", "")
-    except ValueError:
-        text = body
-    return " ".join(str(text).split())[:200]
-
-
-def fail_all(why):
-    for tag in plan:
-        emit("fail", tag, why)
-    sys.exit(0)
-
-
-with open(plan_file, encoding="utf-8") as fh:
-    plan = [line.strip() for line in fh if line.strip()]
-base = "/orgs/%s/packages/container/%s/versions" % (
-    urllib.parse.quote(owner, safe=""), urllib.parse.quote(pkg, safe=""))
-
-# 版本表按 tag 索引：同一个版本下的每个 tag 都指向 (版本 id, 该版本全部 tag)。
-by_tag = {}
-page = 1
-while True:
-    code, body = call("GET", "%s?per_page=100&page=%d" % (base, page))
-    if code != "200":
-        fail_all("HTTP %s: %s" % (code, message(body)))
-    try:
-        items = json.loads(body)
-    except ValueError:
-        fail_all("版本表不是 JSON: %s" % message(body))
-    for item in items:
-        tags = (item.get("metadata") or {}).get("container", {}).get("tags") or []
-        for tag in tags:
-            by_tag[tag] = (item.get("id"), tags)
-    if len(items) < 100:
-        break
-    page += 1
-
-deleted = set()
-for tag in plan:
-    if tag not in by_tag:
-        emit("fail", tag, "Packages 版本表里没有这个 tag")
-        continue
-    vid, tags = by_tag[tag]
-    if vid in deleted:
-        emit("ok", tag)
-        continue
-    others = sorted(set(tags) - set(plan))
-    if others:
-        emit("fail", tag, "与 %s 同属版本 %s，后者不在本轮计划内，按版本删会连带"
-             % (" ".join(others), vid))
-        continue
-    code, body = call("DELETE", "%s/%s" % (base, vid))
-    if code in ("204", "404"):
-        deleted.add(vid)
-        emit("ok", tag)
-    else:
-        emit("fail", tag, "HTTP %s: %s" % (code, message(body)))
-PY
+    python3 "${LIB}/ghcr.py" --token "${TOKEN}" \
+        --owner "${path%%/*}" --pkg "${path#*/}" --plan "${tmp}/gc-del.txt"
 }
 
 gc_build()

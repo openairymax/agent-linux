@@ -43,18 +43,19 @@ fake_oras_install "${tmp}/bin"
 # 冒牌 GitHub Packages API：存储沿用假 oras 的布局（每个 tag 一个目录，
 # manifest 注解另存 .meta/<key>.json），摘要相同的 tag 并成一个版本，与 ghcr
 # 一致；版本 id 取摘要的 cksum，列表与删除按同一算法对上号，不依赖次序。
-# DELETE 回 204 并摘掉该版本全部 tag 的目录；FAKE_DELETE_FAIL=1 回 403。
+# 应答与真 curl 同一形状：响应体写标准输出、状态码缀在末三位。DELETE 回 204
+# 并摘掉该版本全部 tag 的目录；FAKE_DELETE_FAIL=1 回 403。
 cat >"${tmp}/packages-api.sh" <<'EOF'
 #!/bin/sh
 method="$1"
 url="$2"
-out="$3"
 store="${FAKE_STORE:-/nonexistent}"
+list="$(mktemp)"
+trap 'rm -f "${list}"' EXIT
 set -- $(printf '%s' "${url}" | sed -n 's#.*/orgs/\([^/?]*\)/packages/container/\([^/?]*\)/versions\(/[^?]*\)\?.*#\1 \2 \3#p')
 owner="$1"
 pkg="$2"
 prefix="ghcr.io_${owner}_${pkg}_"
-: >"${out}.list"
 for d in "${store}/${prefix}"*; do
     [ -d "${d}" ] || continue
     if [ -f "${store}/.meta/${d##*/}.json" ]; then
@@ -64,25 +65,25 @@ for d in "${store}/${prefix}"*; do
         # 回收端把不相干的 tag 当成同版本而拒绝删除。
         digest="$(printf '%s' "${d}" | sha256sum | cut -d' ' -f1)"
     fi
-    printf '%s %s\n' "${digest}" "${d#"${store}/${prefix}"}" >>"${out}.list"
+    printf '%s %s\n' "${digest}" "${d#"${store}/${prefix}"}" >>"${list}"
 done
-sort -o "${out}.list" "${out}.list"
+sort -o "${list}" "${list}"
 vid_of()
 {
     printf '%s' "$1" | cksum | cut -d' ' -f1
 }
 if [ "${method}" = "GET" ]; then
-    printf '[' >"${out}"
+    printf '['
     first=1
     cur=""
     tags=""
     flush()
     {
         [ -n "${cur}" ] || return 0
-        [ "${first}" -eq 1 ] || printf ',' >>"${out}"
+        [ "${first}" -eq 1 ] || printf ','
         first=0
         printf '{"id":%s,"name":"sha256:%s","metadata":{"package_type":"container","container":{"tags":[%s]}}}' \
-            "$(vid_of "${cur}")" "${cur}" "${tags}" >>"${out}"
+            "$(vid_of "${cur}")" "${cur}" "${tags}"
     }
     while read -r digest tag; do
         if [ "${digest}" != "${cur}" ]; then
@@ -92,30 +93,27 @@ if [ "${method}" = "GET" ]; then
         fi
         [ -z "${tags}" ] || tags="${tags},"
         tags="${tags}\"${tag}\""
-    done <"${out}.list"
+    done <"${list}"
     flush
-    printf ']\n' >>"${out}"
-    printf '200'
+    printf ']\n200'
     exit 0
 fi
 found=""
 while read -r digest _; do
     [ "$(vid_of "${digest}")" = "${3#/}" ] && found="${digest}"
-done <"${out}.list"
+done <"${list}"
 if [ -z "${found}" ]; then
-    printf '{"message":"Not Found"}' >"${out}"
-    printf '404'
+    printf '{"message":"Not Found"}404'
     exit 0
 fi
 if [ -n "${FAKE_DELETE_FAIL:-}" ]; then
-    printf '{"message":"Resource not accessible by integration"}' >"${out}"
-    printf '403'
+    printf '{"message":"Resource not accessible by integration"}403'
     exit 0
 fi
 while read -r digest tag; do
     [ "${digest}" = "${found}" ] || continue
     rm -rf "${store}/${prefix}${tag}" "${store}/.meta/${prefix}${tag}.json"
-done <"${out}.list"
+done <"${list}"
 printf '204'
 EOF
 chmod 755 "${tmp}/packages-api.sh"
@@ -137,7 +135,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "${FAKE_CURL_FAIL:-}" ] && exit 22
 case "${url}" in
-*/packages/container/*/versions*) exec sh "${FAKE_PACKAGES_API}" "${method}" "${url}" "${out}" ;;
+*/packages/container/*/versions*) exec sh "${FAKE_PACKAGES_API}" "${method}" "${url}" ;;
 esac
 printf '<repomd>%s%s</repomd>\n' "${FAKE_CURL_SALT:-}" "${url}" >"${out}"
 exit 0
