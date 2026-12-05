@@ -9,6 +9,9 @@
 # 换指纹、上游变则指纹变、上游不可达时退 0 且不预热。取层侧复用假 oras，
 # 判据是完成标记只在整层校验通过后出现。
 #
+# 回收侧由假 curl 分流：Packages API 的请求交给一个冒牌端点，版本表从假
+# oras 的目录布局反推（见 fake_oras.sh），其余请求仍按探针的 repomd 应答。
+#
 # 用法: bash ci/tests/test_payload_seed.sh
 # 退出码: 0 全部通过；1 有断言失败。
 # ===========================================================================
@@ -37,18 +40,105 @@ mkdir -p "${tmp}/store"
 . "${ROOT}/ci/tests/lib/fake_oras.sh"
 fake_oras_install "${tmp}/bin"
 
+# 冒牌 GitHub Packages API：存储沿用假 oras 的布局（每个 tag 一个目录，
+# manifest 注解另存 .meta/<key>.json），摘要相同的 tag 并成一个版本，与 ghcr
+# 一致；版本 id 取摘要的 cksum，列表与删除按同一算法对上号，不依赖次序。
+# DELETE 回 204 并摘掉该版本全部 tag 的目录；FAKE_DELETE_FAIL=1 回 403。
+cat >"${tmp}/packages-api.sh" <<'EOF'
+#!/bin/sh
+method="$1"
+url="$2"
+out="$3"
+store="${FAKE_STORE:-/nonexistent}"
+set -- $(printf '%s' "${url}" | sed -n 's#.*/orgs/\([^/?]*\)/packages/container/\([^/?]*\)/versions\(/[^?]*\)\?.*#\1 \2 \3#p')
+owner="$1"
+pkg="$2"
+prefix="ghcr.io_${owner}_${pkg}_"
+: >"${out}.list"
+for d in "${store}/${prefix}"*; do
+    [ -d "${d}" ] || continue
+    if [ -f "${store}/.meta/${d##*/}.json" ]; then
+        digest="$(sha256sum "${store}/.meta/${d##*/}.json" | cut -d' ' -f1)"
+    else
+        # 无注解的层没有 manifest 可算摘要，各算一个版本：并成一个会让
+        # 回收端把不相干的 tag 当成同版本而拒绝删除。
+        digest="$(printf '%s' "${d}" | sha256sum | cut -d' ' -f1)"
+    fi
+    printf '%s %s\n' "${digest}" "${d#"${store}/${prefix}"}" >>"${out}.list"
+done
+sort -o "${out}.list" "${out}.list"
+vid_of()
+{
+    printf '%s' "$1" | cksum | cut -d' ' -f1
+}
+if [ "${method}" = "GET" ]; then
+    printf '[' >"${out}"
+    first=1
+    cur=""
+    tags=""
+    flush()
+    {
+        [ -n "${cur}" ] || return 0
+        [ "${first}" -eq 1 ] || printf ',' >>"${out}"
+        first=0
+        printf '{"id":%s,"name":"sha256:%s","metadata":{"package_type":"container","container":{"tags":[%s]}}}' \
+            "$(vid_of "${cur}")" "${cur}" "${tags}" >>"${out}"
+    }
+    while read -r digest tag; do
+        if [ "${digest}" != "${cur}" ]; then
+            flush
+            cur="${digest}"
+            tags=""
+        fi
+        [ -z "${tags}" ] || tags="${tags},"
+        tags="${tags}\"${tag}\""
+    done <"${out}.list"
+    flush
+    printf ']\n' >>"${out}"
+    printf '200'
+    exit 0
+fi
+found=""
+while read -r digest _; do
+    [ "$(vid_of "${digest}")" = "${3#/}" ] && found="${digest}"
+done <"${out}.list"
+if [ -z "${found}" ]; then
+    printf '{"message":"Not Found"}' >"${out}"
+    printf '404'
+    exit 0
+fi
+if [ -n "${FAKE_DELETE_FAIL:-}" ]; then
+    printf '{"message":"Resource not accessible by integration"}' >"${out}"
+    printf '403'
+    exit 0
+fi
+while read -r digest tag; do
+    [ "${digest}" = "${found}" ] || continue
+    rm -rf "${store}/${prefix}${tag}" "${store}/.meta/${prefix}${tag}.json"
+done <"${out}.list"
+printf '204'
+EOF
+chmod 755 "${tmp}/packages-api.sh"
+export FAKE_PACKAGES_API="${tmp}/packages-api.sh"
+
 cat >"${tmp}/bin/curl" <<'EOF'
 #!/bin/sh
 out=""
 url=""
+method="GET"
 while [ $# -gt 0 ]; do
     case "$1" in
-    -o) shift; out="$1"; shift ;;
+    -o) out="$2"; shift 2 ;;
+    -X) method="$2"; shift 2 ;;
+    -H|-w|-d|--max-time|--retry) shift 2 ;;
     -*) shift ;;
     *) url="$1"; shift ;;
     esac
 done
 [ -n "${FAKE_CURL_FAIL:-}" ] && exit 22
+case "${url}" in
+*/packages/container/*/versions*) exec sh "${FAKE_PACKAGES_API}" "${method}" "${url}" "${out}" ;;
+esac
 printf '<repomd>%s%s</repomd>\n' "${FAKE_CURL_SALT:-}" "${url}" >"${out}"
 exit 0
 EOF
@@ -290,6 +380,61 @@ if [ "${rc}" = "1" ] && case "${out}" in *"删除失败"*) true ;; *) false ;; e
     ok "删除被拒时回收报错而不是静默通过"
 else
     bad "删除失败未报错（rc=${rc}）"
+    printf '%s\n' "${out}" >&2
+fi
+
+layer_in()
+{
+    local store="$1" ref="$2" tag="$3" key
+    key="$(printf '%s' "${ref}:${tag}" | tr '/:' '__')"
+    mkdir -p "${store}/${key}" "${store}/.meta"
+    [ -n "${4:-}" ] || return 0
+    printf '{"annotations":{"org.openairymax.payload.created":"%s"},"layers":[]}\n' \
+        "${4}" >"${store}/.meta/${key}.json"
+}
+
+# ghcr 按版本删：两个 tag 同属一个版本时，只删其中一个会把保留中的那个
+# 一并删掉，回收端必须拒绝并报出同版本的 tag。
+mkdir -p "${tmp}/gcstore3"
+layer_in "${tmp}/gcstore3" ghcr.io/x/y seed-x86_64-00000000000000aa 2026-11-01T00:00:00Z
+layer_in "${tmp}/gcstore3" ghcr.io/x/y seed-x86_64-00000000000000ab 2026-11-01T00:00:00Z
+out="$(FAKE_STORE="${tmp}/gcstore3" PATH="${tmp}/bin:${PATH}" \
+    bash "${GATE}" gc --ref ghcr.io/x/y --keep 1 2>&1)"
+rc=$?
+if [ "${rc}" = "1" ] && case "${out}" in *"同属版本"*) true ;; *) false ;; esac &&
+    [ -d "${tmp}/gcstore3/ghcr.io_x_y_seed-x86_64-00000000000000aa" ] &&
+    [ -d "${tmp}/gcstore3/ghcr.io_x_y_seed-x86_64-00000000000000ab" ]; then
+    ok "同版本含保留 tag 时拒绝删除"
+else
+    bad "同版本删除保护不符（rc=${rc}）"
+    printf '%s\n' "${out}" >&2
+fi
+
+out="$(FAKE_STORE="${tmp}/gcstore3" PATH="${tmp}/bin:${PATH}" \
+    bash "${GATE}" gc --ref ghcr.io/x/y --keep 0 2>&1)"
+rc=$?
+if [ "${rc}" = "0" ] && case "${out}" in *"删除 2/2"*) true ;; *) false ;; esac &&
+    [ ! -d "${tmp}/gcstore3/ghcr.io_x_y_seed-x86_64-00000000000000aa" ] &&
+    [ ! -d "${tmp}/gcstore3/ghcr.io_x_y_seed-x86_64-00000000000000ab" ]; then
+    ok "同版本 tag 全在计划内时删一次、两条都报已删"
+else
+    bad "同版本整体删除不符（rc=${rc}）"
+    printf '%s\n' "${out}" >&2
+fi
+
+# 非 ghcr 的 registry 没有 Packages API，仍走 OCI 的 manifest 删除。
+mkdir -p "${tmp}/gcstore4"
+layer_in "${tmp}/gcstore4" registry.example/x/y seed-x86_64-00000000000000ca 2026-11-01T00:00:00Z
+layer_in "${tmp}/gcstore4" registry.example/x/y seed-x86_64-00000000000000cb 2026-11-02T00:00:00Z
+out="$(FAKE_STORE="${tmp}/gcstore4" PATH="${tmp}/bin:${PATH}" \
+    bash "${GATE}" gc --ref registry.example/x/y --keep 1 2>&1)"
+rc=$?
+if [ "${rc}" = "0" ] && case "${out}" in *"删除 1/1"*) true ;; *) false ;; esac &&
+    [ ! -d "${tmp}/gcstore4/registry.example_x_y_seed-x86_64-00000000000000ca" ] &&
+    [ -d "${tmp}/gcstore4/registry.example_x_y_seed-x86_64-00000000000000cb" ]; then
+    ok "非 ghcr registry 走 OCI manifest 删除"
+else
+    bad "非 ghcr registry 删除不符（rc=${rc}）"
     printf '%s\n' "${out}" >&2
 fi
 
