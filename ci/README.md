@@ -26,7 +26,8 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 两处最容易放错：
 
 - `ci/tools/` 不是仓根 `tools/`。前者是被某条门禁调用的取证工具，后者是
-  跨子模块的命令面（唯一入口 `tools/airy`）。两者互不引用。
+  跨子模块的命令面（唯一入口 `tools/airy`）。前者不引用命令面；反向只有
+  一处：`tools/os-chk/gates.yaml` 调用路径冻结的 `wx-table-gen.py`（§4）。
 
 `gates/` 必须平铺：`ci.sh` 以 `gates/*.sh` 取门禁名，`checks/check_workflows.py`
 以 `tests/test_<门禁>.sh` 找回归夹具，`baseline/gate-owners.tsv` 以同一字符串
