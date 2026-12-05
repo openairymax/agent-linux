@@ -31,10 +31,12 @@
 # 要故意造长名），按产品代码标准要求只会逼着人为了过门禁改写断言。
 # 不扫 vendor/ 与 target/：前者是第三方源码快照，规范只约束自有代码；后者是
 # 构建产物，扫它等于让一次成功构建把门禁拖红。
+# 不扫文件头自述 `@generated` / `DO NOT EDIT` 的生成产物：SDK 绑定由生成器
+# 从 SSoT 派生，名字由契约决定，判红只会逼人改生成器或契约。
 # distro/ 由本门禁一并覆盖，其 run-lint.sh 不再放第二份实现：同一判据写两
 # 遍，改阈值时必然漏改一处。
 #
-# 用法: python3 ci/checks/name_lint.py [根...]（缺省 ci tools distro system）
+# 用法: python3 ci/checks/name_lint.py [根...]（缺省 ci tools distro system sdk）
 # 退出码: 0 通过；1 有超长名或文件读不出来（解析失败按缺陷计，不静默跳过）。
 #
 # Author: Liren Wang <wangliren@spharx.cn>
@@ -58,7 +60,7 @@ from lib import lint_drive, rs_src, scan_src
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 LIMIT = 15
-DEFAULT = ("ci", "tools", "distro", "system")
+DEFAULT = ("ci", "tools", "distro", "system", "sdk")
 
 SH_DEF = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*\)")
 # `function name {` 不带括号也是合法定名，两种写法都要认：漏掉这一种，门禁
@@ -99,7 +101,7 @@ def judge(path: Path) -> list[tuple[int, str]]:
 def scan_base(base: Path) -> tuple[int, int]:
     files = 0
     total = 0
-    for path in scan_src.sources(base):
+    for path in scan_src.sources(base, skip_gen=True):
         files += 1
         try:
             found = judge(path)

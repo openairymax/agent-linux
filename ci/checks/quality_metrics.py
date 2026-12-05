@@ -29,8 +29,10 @@
 #
 # 口径与边界：
 #   · 只量 shell、python 与 rust——与 ci/checks/name_lint.py 同一交付面（ci tools
-#     distro system），kernel 是上游树、不参与本仓度量（ALK-01 亦要求内核侧
+#     distro system sdk），kernel 是上游树、不参与本仓度量（ALK-01 亦要求内核侧
 #     零改动）；
+#   · 文件头自述 `@generated` / `DO NOT EDIT` 的生成产物不量：SDK 绑定由生成器
+#     从 SSoT 派生，函数名与分支形状由契约决定，判红只会逼人改生成器或契约；
 #   · tests/fixture(s) 不量：那里的重复与分支是刻意构造的负例；vendor/target
 #     不量：第三方快照不是自有代码，构建产物把门禁拖红没有意义；
 #   · 注释不算代码：shell 的整行 `#`、python 的文档字符串、rust 的 `//` 与
@@ -75,7 +77,7 @@ LIMIT_CC = 10
 WINDOW = 6
 TARGET_CC = 2.5
 TARGET_DUP = 0.03
-DEFAULT = ("ci", "tools", "distro", "system")
+DEFAULT = ("ci", "tools", "distro", "system", "sdk")
 PY_DEF = (ast.FunctionDef, ast.AsyncFunctionDef)
 # 可携带文档字符串的节点：模块、类、函数。
 DOC_NODES = PY_DEF + (ast.Module, ast.ClassDef)
@@ -352,7 +354,7 @@ def scan(roots):
     """返回 (函数清单, 重复窗口计数, 有效行数, 缺陷)。"""
     funcs, dup, lines, bad = [], Counter(), 0, 0
     for base in roots:
-        for path in scan_src.sources(base):
+        for path in scan_src.sources(base, skip_gen=True):
             skip = frozenset()
             try:
                 if path.suffix == ".py":

@@ -14,7 +14,11 @@
 #   DEEP 扫描口径：零桩与死代码必须看进 tests/——`unreachable!` 的放行边界
 #        正是 tests/ 目录与 `#[cfg(test)]` 模块，引用计数也要算上测试里的使用。
 #
-# 用法: import scan_src; scan_src.sources(base, suffix, skip)
+# 生成产物另按文件头判定（skip_gen）：SDK 绑定由生成器从 SSoT 派生，函数名
+# 与分支形状由契约决定，按手写标准要求只会逼人改生成器或契约。判定读文件头，
+# 不按路径猜——生成产物可以签入任何目录，路径规则迟早与生成器分叉。
+#
+# 用法: import scan_src; scan_src.sources(base, suffix, skip, skip_gen)
 #
 # Author: Liren Wang <wangliren@spharx.cn>
 # Version: 0.0.5
@@ -22,6 +26,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -29,11 +34,30 @@ SKIP = frozenset(("tests", "fixture", "fixtures", "vendor", "target",
                   "__pycache__", ".git", "node_modules"))
 DEEP = frozenset(("vendor", "target", "__pycache__", ".git", "node_modules"))
 SUFFIX = (".sh", ".py", ".rs")
+GEN_RE = re.compile(r"^\s*(?:#|//|/\*|\*|;|--)?\s*(?:@generated\b|DO NOT EDIT\b)")
+GEN_HEAD = 8
+
+
+def generated(path: Path) -> bool:
+    """生成产物：前几行的注释横幅自述 `@generated`（生成器带出的标记）。
+
+    只认行首横幅，不在全文找关键字：本仓在注释与测试夹具里讨论这个标记，
+    全文匹配会把判定器自己和它的回归一起判成生成产物。
+    """
+    try:
+        with path.open(encoding="utf-8", errors="replace") as fp:
+            head = [next(fp, "") for _ in range(GEN_HEAD)]
+    except OSError:
+        return False
+    return any(GEN_RE.match(raw) for raw in head)
 
 
 def sources(base: Path, suffix: tuple[str, ...] = SUFFIX,
-            skip: frozenset[str] = SKIP):
-    """先剪枝再收集：子仓的 tests 整棵子树不必走进去再过滤。"""
+            skip: frozenset[str] = SKIP, skip_gen: bool = False):
+    """先剪枝再收集：子仓的 tests 整棵子树不必走进去再过滤。
+
+    skip_gen 只给度量类门禁打开；头文件门禁仍要检查生成产物的 SPDX 头。
+    """
     stack = [Path(base)]
     while stack:
         for ent in sorted(stack.pop().iterdir()):
@@ -41,6 +65,8 @@ def sources(base: Path, suffix: tuple[str, ...] = SUFFIX,
                 if ent.name not in skip:
                     stack.append(ent)
             elif ent.suffix in suffix and ent.is_file():
+                if skip_gen and generated(ent):
+                    continue
                 yield ent
 
 

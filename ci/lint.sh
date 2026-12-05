@@ -122,10 +122,11 @@ group "函数名长度"
 # 压完不留判据，下一个 helper 只要叫 airy_assets_wanted 就能把规范重新
 # 拉开，而这道门禁是唯一能当场拦住它的地方。distro 子仓一并覆盖：同一个
 # 判据写两份实现，改阈值时必然漏改一处；`--no-distro` 时只扫本层，与下面
-# 跳过 distro 门禁同口径。
-roots=(ci tools system)
+# 跳过 distro 门禁同口径。sdk 一并覆盖：SDK 绑定是生成产物，门禁按文件头
+# 标记跳过，手写部分的命名仍受约束。
+roots=(ci tools system sdk)
 if [ "${no_distro}" -eq 0 ]; then
-    roots=(ci tools distro system)
+    roots=(ci tools distro system sdk)
 fi
 if python3 "${ROOT}/ci/checks/name_lint.py" "${roots[@]}"; then
     say "通过"
@@ -145,7 +146,8 @@ group "代码度量棘轮"
 # 时只把子集目录透传过去。
 qm=()
 if [ "${no_distro}" -eq 1 ]; then
-    qm=(--dir "${ROOT}/ci" --dir "${ROOT}/tools" --dir "${ROOT}/system")
+    qm=(--dir "${ROOT}/ci" --dir "${ROOT}/tools" --dir "${ROOT}/system"
+        --dir "${ROOT}/sdk")
 fi
 if bash "${ROOT}/ci/ci.sh" quality-metrics --check "${qm[@]}"; then
     say "通过"
