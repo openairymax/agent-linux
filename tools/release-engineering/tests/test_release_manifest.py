@@ -364,8 +364,8 @@ class TestReleaseNotes:
     def test_overview_carries_version_and_date(self):
         notes = rm.render_notes("0.0.3", NOTES_EMPTY)
         assert "- 版本号 v0.0.3" in notes
-        assert f"- 发布日期 {date.today():%Y-%m-%d}" in notes
-        assert re.search(r"- 发布日期 \d{4}-\d{2}-\d{2}$", notes, re.M)
+        assert f"- 发布日期 {date.today():%Y%m}" in notes
+        assert re.search(r"- 发布日期 \d{6}$", notes, re.M)
 
     def test_disclosures_rendered_as_bullets(self):
         notes = rm.render_notes("0.0.3", NOTES_SAMPLE)
