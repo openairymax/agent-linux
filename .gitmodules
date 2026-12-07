@@ -1,6 +1,6 @@
 [submodule "kernel"]
 	path = kernel
-	url = ../kernel.git
+	url = git@atomgit.com:openairymax/kernel.git
 	branch = ALK-6.6-dev
 [submodule "memory"]
 	path = memory
