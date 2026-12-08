@@ -20,8 +20,10 @@
 # 保证，落在白名单之外的依赖在无网环境里第一步就失败。产物写到 TMPDIR
 # 下的独立目标目录，不在源码树里留 target/。
 #
-# cross 只做类型检查：链接器不在本门禁的判据内，而跨架构的 cfg 分支与
-# 类型错误在 check 阶段已经暴露；真机行为由装机验收承担。
+# cross 做真实构建（含链接）：check 只暴露类型错误，链接期的符号缺失、
+# 特性组合冲突与目标 libc 不匹配只有 build 才会失败。交叉链接器由
+# cross_linker 按目标登记，缺链器时判错而不是静默退回 check；真机行为
+# 仍由装机验收承担。
 #
 # 退出码: 0 通过；1 判定失败；5 参数不满足。
 # ===========================================================================
@@ -64,12 +66,56 @@ stage_build()
     cargo_run build --offline --locked --workspace
 }
 
+# 目标三元组到交叉链接器的登记表。只登记交付架构：未登记的目标在装
+# 标准库之前就判错，避免「能 check 不能链接」被当成通过。
+cross_linker()
+{
+    case "$1" in
+        aarch64-unknown-linux-gnu) printf 'aarch64-linux-gnu-gcc\n' ;;
+        riscv64gc-unknown-linux-gnu) printf 'riscv64-linux-gnu-gcc\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+# 链接器到宿主包名的映射。只覆盖 cross_linker 的返回值，二者同批增删。
+cross_pkg()
+{
+    case "$1" in
+        aarch64-linux-gnu-gcc) printf 'gcc-aarch64-linux-gnu\n' ;;
+        riscv64-linux-gnu-gcc) printf 'gcc-riscv64-linux-gnu\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+# 链接器缺失时按目标装机。rustup 的 target add 已在本门禁内装标准库，
+# 链接器同属目标工具链；放在同一处，workflow 才能保持零内联块。
+ensure_ld()
+{
+    local ld pkg
+
+    command -v "$1" >/dev/null 2>&1 && return 0
+    ld="$1"
+    pkg="$(cross_pkg "${ld}")" || die "未登记链接器 ${ld} 的宿主包"
+    # shellcheck source=../lib/apt.sh
+    . "${ROOT}/ci/lib/apt.sh"
+    apt_sync && apt_install_min "${pkg}" ||
+        die "交叉链接器 ${ld} 安装失败（包 ${pkg}）"
+}
+
 stage_cross()
 {
+    local ld var
+
     need_cmd rustup
+    ld="$(cross_linker "${TARGET}")" ||
+        die "未登记目标 ${TARGET} 的交叉链接器（见 cross_linker）"
+    ensure_ld "${ld}"
+    need_cmd "${ld}"
     rustup target add --toolchain "${PIN}" "${TARGET}" >/dev/null ||
         die "无法安装目标 ${TARGET}（需要 rustup 与对应预编译标准库）"
-    cargo_run check --offline --locked --workspace --all-targets --target "${TARGET}"
+    var="CARGO_TARGET_$(printf '%s' "${TARGET}" | tr 'a-z-' 'A-Z_')_LINKER"
+    export "${var}=${ld}"
+    cargo_run build --offline --locked --workspace --target "${TARGET}"
 }
 
 run_kind()

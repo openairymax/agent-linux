@@ -1,6 +1,6 @@
 # ===========================================================================
 # agent-linux (AirymaxOS) CI Pipeline
-# TUI 工作区流水线（3 jobs：依赖源对账 + 宿主判据 + 跨架构类型检查）
+# TUI 工作区流水线（3 jobs：依赖源对账 + 宿主判据 + 跨架构构建）
 # ===========================================================================
 # Authority: docs/docs-linux/70-build-system/03-ci-cd-pipeline.md
 # 判据全部在 ci/gates/tui-check.sh 与 ci/gates/rust-vendor.sh：YAML 只做
@@ -10,7 +10,7 @@
 # （ci/checks/check_workflows.py 规则 14），故本文件是 tui-verify 而非 tui。
 #
 # 顺序即成本：policy 只读工作树、最先失败；build 与 cross 共享同一份
-# 已对账的依赖源。跨架构只做类型检查，真机行为由装机验收承担。
+# 已对账的依赖源。跨架构做真实构建（含链接），真机行为由装机验收承担。
 # ===========================================================================
 
 name: tui-verify
@@ -148,10 +148,11 @@ jobs:
       - name: Dependency inventory
         run: ci/ci.sh rust-sbom verify
 
-  # ─── Job 3: 跨架构类型检查 ────────────────────────────────────────
-  # 两种目标架构各自独立：一种失败不掩盖另一种的结论。
+  # ─── Job 3: 跨架构构建 ────────────────────────────────────────────
+  # 两种目标架构各自独立：一种失败不掩盖另一种的结论。交叉链接器按目标
+  # 装机；缺链器时门禁判错，不以类型检查冒充构建。
   cross:
-    name: Cross-Architecture Type Check
+    name: Cross-Architecture Build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: policy
@@ -168,5 +169,7 @@ jobs:
       - name: Fetch the TUI workspace
         run: ci/ci.sh submodules
 
-      - name: Type-check against the target
+      # 交叉链接器与目标标准库同属“目标工具链”，由 tui-check 的 cross 片
+      # 一并保证；workflow 不写安装命令，保持薄化。
+      - name: Build against the target
         run: ci/ci.sh tui-check --kind cross --target ${{ matrix.target }}
