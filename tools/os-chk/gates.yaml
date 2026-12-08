@@ -101,13 +101,16 @@ gates:
   # 都必须等于 tools/abi-check/contract/uapi_headers.sha256。新增、删除、
   # 改名与任一字节改动都阻断——结构兼容由 tools/abi-check 与
   # tools/sc-tri-compile 断言，本门禁守的是用户态发布物料的字节面。
+  # 执行器走 ci/gates/kernel-uapi.sh 而非直调判定本体 ci/checks/abi_snapshot.py：
+  # 门禁是这条判据的唯一入口，前置校验与退出码契约都在门禁里，注册表绕开
+  # 本体与流水线绕过门禁等价，会把「一个判据两套入口」重新引入。
   - id: OS-BUILD-UAPI-SNAPSHOT
     name: "[SC] UAPI 头文件字节级冻结"
     severity: P0
     category: build
     authority: 30-interfaces/README.md §ABI 稳定；0.0.5 施工图纸 §6.5 K-03
     executor:
-      argv: ["python3", "ci/checks/abi_snapshot.py", "--check"]
+      argv: ["bash", "ci/gates/kernel-uapi.sh", "--check"]
 
   # ── Airymax 定制 checkpatch 扩展规则（OS-TEST-066 / OS-KER-120）──────
   - id: OS-TEST-066

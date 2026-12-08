@@ -27,6 +27,7 @@ import os_chk as oc
 EXECUTOR_SUFFIX = {
     "python3": ".py",
     "perl": ".pl",
+    "bash": ".sh",
 }
 
 GOOD_REGISTRY = """
