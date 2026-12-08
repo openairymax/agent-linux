@@ -1,6 +1,8 @@
+# 相对 URL：随父仓克隆来源解析。AtomGit 侧解析为 SSH，GitHub 侧解析为
+# 镜像仓，任一托管平台都不需要跨平台的传输协议或额外凭据。
 [submodule "kernel"]
 	path = kernel
-	url = git@atomgit.com:openairymax/kernel.git
+	url = ../kernel.git
 	branch = ALK-6.6-dev
 [submodule "memory"]
 	path = memory
