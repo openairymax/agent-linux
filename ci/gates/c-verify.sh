@@ -22,9 +22,10 @@
 # 只编一个模块时不碰另一个：流水线按模块拆成独立作业，一个模块失败不应
 # 掩盖另一个模块的结论，也不该让两者的编译时间串行叠加。
 #
-# --arch 换目标架构构建。交叉产物不能在宿主上执行，故本门禁只判到「编译、
-# 链接成立且 ELF Machine 是目标架构」；运行期判据由目标机验收或 qemu-user
-# 另设门禁承担，不在这里用宿主上的成功冒充目标机上的成功。
+# --arch 换目标架构构建。交叉产物在宿主上经 qemu-user 静态模拟器运行：
+# cloudnative 仍做 agentctl 契约冒烟，其余模块的 CTest 由 CMake 的
+# CROSSCOMPILING_EMULATOR 转发给同一个模拟器。编译链接与落地架构之外，
+# 真机行为仍由目标机验收承担，模拟器通过不等于真机通过。
 #
 # 退出码: 0 通过；1 判定失败；5 参数不满足。
 # ===========================================================================
@@ -114,9 +115,17 @@ group "${MODULE}: 出树构建"
 # 交叉目标只换编译器：sysroot 与启动文件由目标工具链自带，CMake 通过
 # -dumpmachine 自行识别为交叉构建。
 CC_ARGS=()
+RUN=()
 if [ -n "${TRIPLE}" ]; then
     cross_ensure "${TRIPLE}"
-    CC_ARGS=(-DCMAKE_C_COMPILER="$(cross_ld "${TRIPLE}")")
+    cross_emu_ensure "${TRIPLE}"
+    EMU="$(cross_emu "${TRIPLE}")"
+    ROOTFS="$(cross_root "${TRIPLE}")"
+    CC_ARGS=(
+        -DCMAKE_C_COMPILER="$(cross_ld "${TRIPLE}")"
+        "-DCMAKE_CROSSCOMPILING_EMULATOR=${EMU};-L;${ROOTFS}"
+    )
+    RUN=("${EMU}" -L "${ROOTFS}")
 fi
 if ! cmake -S "${ROOT}/${MODULE}" -B "${BUILD}" \
         -DCMAKE_BUILD_TYPE=Release ${HDR_ARGS[@]+"${HDR_ARGS[@]}"} \
@@ -132,9 +141,10 @@ endgroup
 [ "${rc}" -eq 0 ] || die "${MODULE} 构建失败（构建目录 ${BUILD}）"
 say "${MODULE} 构建通过"
 
-# 交叉产物不能在宿主执行，判据到落地架构为止：ELF 头的 Machine 逐文件
-# 比对，数量为 0 说明构建实际没产出目标文件，与架构不符同样判错。内核
-# 头导出的 kobj/ 是宿主工具（fixdep 等），按宿主架构编译，排除在外。
+# 先核对落地架构再跑：ELF 头的 Machine 逐文件比对，数量为 0 说明构建
+# 实际没产出目标文件，与架构不符同样判错。内核头导出的 kobj/ 是宿主工具
+# （fixdep 等），按宿主架构编译，排除在外。核对通过后由 qemu-user 承担
+# 运行判据，模拟器挡不住的问题（时序、真机外设）留给装机验收。
 arch_check()
 {
     local want="$1" f m n=0
@@ -154,14 +164,14 @@ arch_check()
 }
 
 case "${TARCH}" in
-    aarch64) arch_check AArch64; exit 0 ;;
-    riscv64) arch_check RISC-V; exit 0 ;;
+    aarch64) arch_check AArch64 ;;
+    riscv64) arch_check RISC-V ;;
 esac
 
 case "${MODULE}" in
     cloudnative)
         group "cloudnative: agentctl 契约冒烟"
-        out="$("${BUILD}/agentctl/agentctl" 2>&1)" || {
+        out="$("${RUN[@]}" "${BUILD}/agentctl/agentctl" 2>&1)" || {
             endgroup
             die "agentctl 无法运行: ${out}"
         }

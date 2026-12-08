@@ -13,6 +13,9 @@
 # 的 -print-file-name 回读启动文件：回读不到就按表装机再回读一次，而不是
 # 假定安装成功。TUI 与用户态 C 组件共用同一张表，不各自维护一份包名。
 #
+# 同一张表还给出加载器根与 qemu-user 模拟器：交叉产物要在宿主上跑冒烟，
+# 只有模拟器带着正确的 /lib/ld-*.so.1 才算真的跑起来了。
+#
 # 调用约定：先 source ci/lib/log.sh（依赖 die / note），再 source 本文件。
 # ===========================================================================
 
@@ -68,4 +71,39 @@ cross_ensure()
         die "交叉工具链安装失败（${pkgs}）"
     cross_ready "${ld}" ||
         die "交叉工具链不完整：${ld} 解析不到目标启动文件（${pkgs}）"
+}
+
+# 目标架构的动态加载器根：qemu-user 以 -L 指向这里解析 /lib/ld-*.so.1。
+# 与 cross_ld 同批增删。
+cross_root()
+{
+    case "$1" in
+        aarch64-unknown-linux-gnu) printf '/usr/aarch64-linux-gnu\n' ;;
+        riscv64gc-unknown-linux-gnu) printf '/usr/riscv64-linux-gnu\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+# 目标架构的 qemu-user 静态模拟器：交叉产物只有经它才谈得上运行判据。
+cross_emu()
+{
+    case "$1" in
+        aarch64-unknown-linux-gnu) printf 'qemu-aarch64-static\n' ;;
+        riscv64gc-unknown-linux-gnu) printf 'qemu-riscv64-static\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+cross_emu_ensure()
+{
+    local emu
+
+    emu="$(cross_emu "$1")" || die "未登记目标 $1 的模拟器（见 cross_emu）"
+    command -v "${emu}" >/dev/null 2>&1 && return 0
+    # shellcheck source=apt.sh
+    . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/apt.sh"
+    apt_sync && apt_install_min qemu-user-static ||
+        die "模拟器安装失败（包 qemu-user-static）"
+    command -v "${emu}" >/dev/null 2>&1 ||
+        die "模拟器不可用：${emu}"
 }
