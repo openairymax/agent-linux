@@ -25,6 +25,8 @@ name: airy-verify
 on:
   pull_request:
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       # kernel 是 gitlink：子模块指针变化才会出现在这里，路径过滤只能匹配
       # 父仓真实存在的路径，写进 gitlink 内部的 glob 永远不会命中。
       - 'kernel'
@@ -37,6 +39,8 @@ on:
   push:
     branches: [main]
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'kernel'
       - 'ci/gates/kernel-*.sh'
       - 'ci/lib/**'

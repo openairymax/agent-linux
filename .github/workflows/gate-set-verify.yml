@@ -29,6 +29,8 @@ name: gate-set-verify
 on:
   pull_request:
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'ci/**'
       - '.github/workflows/**'
       - 'system'
@@ -36,6 +38,8 @@ on:
   push:
     branches: [main]
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'ci/**'
       - '.github/workflows/**'
       - 'system'

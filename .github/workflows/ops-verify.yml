@@ -22,6 +22,8 @@ name: ops-verify
 on:
   pull_request:
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'system'
       - 'ci/gates/alert-d.sh'
       - 'ci/gates/incident.sh'
@@ -32,6 +34,8 @@ on:
   push:
     branches: [main]
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'system'
       - 'ci/gates/alert-d.sh'
       - 'ci/gates/incident.sh'

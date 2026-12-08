@@ -24,6 +24,8 @@ name: cloudnative-verify
 on:
   pull_request:
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'cloudnative'
       - 'distro'
       - 'ci/gates/crd-schema.sh'
@@ -37,6 +39,8 @@ on:
   push:
     branches: [main]
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'cloudnative'
       - 'distro'
       - 'ci/gates/crd-schema.sh'

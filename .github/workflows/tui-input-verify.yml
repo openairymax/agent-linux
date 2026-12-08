@@ -18,6 +18,8 @@ name: tui-input-verify
 on:
   pull_request:
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'ci/ci.sh'
       - 'ci/lib/**'
       - 'ci/gates/input-matrix.sh'
@@ -28,6 +30,8 @@ on:
   push:
     branches: [main]
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'ci/ci.sh'
       - 'ci/lib/**'
       - 'ci/gates/input-matrix.sh'

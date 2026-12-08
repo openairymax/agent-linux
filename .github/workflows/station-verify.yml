@@ -16,6 +16,8 @@ name: station-verify
 on:
   pull_request:
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'system'
       - 'ci/gates/station-ops.sh'
       - 'ci/lib/**'
@@ -24,6 +26,8 @@ on:
   push:
     branches: [main]
     paths:
+      # 子模块声明决定检出地址，改动必须重跑本线。
+      - '.gitmodules'
       - 'system'
       - 'ci/gates/station-ops.sh'
       - 'ci/lib/**'
