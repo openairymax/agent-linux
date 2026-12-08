@@ -6,6 +6,7 @@
 #
 # 用法:
 #   ci/gates/c-verify.sh --module cloudnative|services|system|tests-linux
+#                        [--arch host|aarch64|riscv64]
 #
 # 这些模块长期只做静态检查：services 与 cloudnative 的 CMake 入口没有作业
 # 执行过，system 与 tests-linux 的 CTest 用例也没被真正跑过。静态检查全绿
@@ -21,6 +22,10 @@
 # 只编一个模块时不碰另一个：流水线按模块拆成独立作业，一个模块失败不应
 # 掩盖另一个模块的结论，也不该让两者的编译时间串行叠加。
 #
+# --arch 换目标架构构建。交叉产物不能在宿主上执行，故本门禁只判到「编译、
+# 链接成立且 ELF Machine 是目标架构」；运行期判据由目标机验收或 qemu-user
+# 另设门禁承担，不在这里用宿主上的成功冒充目标机上的成功。
+#
 # 退出码: 0 通过；1 判定失败；5 参数不满足。
 # ===========================================================================
 set -uo pipefail
@@ -28,18 +33,25 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 # shellcheck source=../lib/log.sh
 . "${ROOT}/ci/lib/log.sh"
+# shellcheck source=../lib/cross.sh
+. "${ROOT}/ci/lib/cross.sh"
 
 usage()
 {
     cat <<'EOF'
 用法: ci/gates/c-verify.sh --module cloudnative|services|system|tests-linux
+                            [--arch host|aarch64|riscv64]
 EOF
 }
 
 MODULE=""
+# 不叫 ARCH：内核 Makefile 从环境读 ARCH 决定 arch/<目标>/Makefile，本门禁
+# 导出同名变量会把 --arch 泄漏给 headers_install，导出一半就失败。
+TARCH=host
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --module) MODULE="${2:-}"; shift 2 ;;
+        --arch) TARCH="${2:-}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) err "未知参数: $1"; usage >&2; exit "${CI_EINVAL}" ;;
     esac
@@ -55,10 +67,20 @@ esac
 [ -d "${ROOT}/${MODULE}" ] || die "模块目录不存在: ${MODULE}"
 need_cmd cmake
 
+case "${TARCH}" in
+    host) TRIPLE="" ;;
+    aarch64) TRIPLE=aarch64-unknown-linux-gnu ;;
+    riscv64) TRIPLE=riscv64gc-unknown-linux-gnu ;;
+    *)
+        err "--arch 只接受 host|aarch64|riscv64"
+        exit "${CI_EINVAL}"
+        ;;
+esac
+
 # 构建目录固定落在源码树之外。这不是风格问题：在源码区生成 CMakeCache、
 # 目标文件与编译数据库，会让下一次 checkout 与成品镜像都带上本地环境的
 # 残留，也让「源码区无构建产物」这条铁律失去可检查性。
-BUILD="${AIRY_C_BUILD_ROOT:-${TMPDIR:-/tmp}/airy-c-verify}/${MODULE}"
+BUILD="${AIRY_C_BUILD_ROOT:-${TMPDIR:-/tmp}/airy-c-verify}/${TARCH}/${MODULE}"
 case "${BUILD}" in
     "${ROOT}"/*) die "构建目录不得位于源码树内: ${BUILD}" ;;
 esac
@@ -89,8 +111,16 @@ case "${MODULE}" in
 esac
 
 group "${MODULE}: 出树构建"
+# 交叉目标只换编译器：sysroot 与启动文件由目标工具链自带，CMake 通过
+# -dumpmachine 自行识别为交叉构建。
+CC_ARGS=()
+if [ -n "${TRIPLE}" ]; then
+    cross_ensure "${TRIPLE}"
+    CC_ARGS=(-DCMAKE_C_COMPILER="$(cross_ld "${TRIPLE}")")
+fi
 if ! cmake -S "${ROOT}/${MODULE}" -B "${BUILD}" \
-        -DCMAKE_BUILD_TYPE=Release ${HDR_ARGS[@]+"${HDR_ARGS[@]}"} >/dev/null; then
+        -DCMAKE_BUILD_TYPE=Release ${HDR_ARGS[@]+"${HDR_ARGS[@]}"} \
+        ${CC_ARGS[@]+"${CC_ARGS[@]}"} >/dev/null; then
     endgroup
     die "${MODULE} 配置失败（构建目录 ${BUILD}）"
 fi
@@ -101,6 +131,32 @@ rc=${PIPESTATUS[0]}
 endgroup
 [ "${rc}" -eq 0 ] || die "${MODULE} 构建失败（构建目录 ${BUILD}）"
 say "${MODULE} 构建通过"
+
+# 交叉产物不能在宿主执行，判据到落地架构为止：ELF 头的 Machine 逐文件
+# 比对，数量为 0 说明构建实际没产出目标文件，与架构不符同样判错。内核
+# 头导出的 kobj/ 是宿主工具（fixdep 等），按宿主架构编译，排除在外。
+arch_check()
+{
+    local want="$1" f m n=0
+
+    need_cmd readelf
+    while IFS= read -r f; do
+        m="$(readelf -h "${f}" 2>/dev/null | sed -n 's/^ *Machine: *//p')"
+        [ -n "${m}" ] || continue
+        n=$((n + 1))
+        case "${m}" in
+            *"${want}"*) ;;
+            *) die "${MODULE} 产物 ${f#"${BUILD}"/} 的架构是 ${m}，期望 ${want}" ;;
+        esac
+    done < <(find "${BUILD}" -path "${BUILD}/kobj" -prune -o -type f -print)
+    [ "${n}" -gt 0 ] || die "${MODULE} 未产出可判定的 ELF 目标文件"
+    say "${MODULE}: ${n} 个 ELF 目标文件均为 ${want}"
+}
+
+case "${TARCH}" in
+    aarch64) arch_check AArch64; exit 0 ;;
+    riscv64) arch_check RISC-V; exit 0 ;;
+esac
 
 case "${MODULE}" in
     cloudnative)

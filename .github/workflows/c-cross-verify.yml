@@ -1,0 +1,69 @@
+# ===========================================================================
+# agent-linux (AirymaxOS) CI Pipeline
+# 用户态 C 组件交叉构建（2 jobs：cloudnative / tests-linux）
+# ===========================================================================
+# Authority: docs/docs-linux/70-build-system/03-ci-cd-pipeline.md
+# 与 c-verify 的分工：c-verify 在宿主上构建并执行（CTest、agentctl 契约冒烟），
+# 本线只证明同一份源码在 aarch64 与 riscv64 上编译、链接成立且落地架构正确。
+# 产物不可在宿主执行，运行期判据由目标机验收承担，不以宿主上的通过代替。
+#
+# 只收纯 C 且不依赖目标第三方库的模块。services 依赖 zlib、system 依赖
+# libbpf，宿主侧没有目标 sysroot，装了宿主库又会在链接期混入宿主字节；
+# 这两个模块的按架构构建由 distro 的 RPM 构建线在目标环境里完成，本线不
+# 复制那套环境，也不以宿主上的成功冒充目标机上的成功。
+# ===========================================================================
+
+name: c-cross-verify
+on:
+  pull_request:
+    paths:
+      - '.gitmodules'
+      - 'cloudnative'
+      - 'tests-linux'
+      # 用户态 C 组件按 UAPI 头编译，契约头随 kernel gitlink 变化。
+      - 'kernel'
+      - 'ci/gates/c-verify.sh'
+      - 'ci/lib/**'
+      - '.github/workflows/c-cross-verify.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.gitmodules'
+      - 'cloudnative'
+      - 'tests-linux'
+      - 'kernel'
+      - 'ci/gates/c-verify.sh'
+      - 'ci/lib/**'
+      - '.github/workflows/c-cross-verify.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: c-cross-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cloudnative:
+    name: cloudnative cross build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { submodules: recursive }
+      - name: Build for aarch64
+        run: ci/ci.sh c-verify --module cloudnative --arch aarch64
+      - name: Build for riscv64
+        run: ci/ci.sh c-verify --module cloudnative --arch riscv64
+
+  tests-linux:
+    name: tests-linux cross build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { submodules: recursive }
+      - name: Build for aarch64
+        run: ci/ci.sh c-verify --module tests-linux --arch aarch64
+      - name: Build for riscv64
+        run: ci/ci.sh c-verify --module tests-linux --arch riscv64

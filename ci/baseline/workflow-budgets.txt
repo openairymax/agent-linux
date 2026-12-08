@@ -28,6 +28,9 @@
 agent-verify.yml                  0     2
 airy-verify.yml                   0     2
 c-verify.yml                      0     4
+# c-cross-verify 与 c-verify 同构：模块各占一个作业，两种目标架构在同一
+# 作业内顺序构建。宿主执行与交叉构建分线，交叉失败不排到宿主判据之前。
+c-cross-verify.yml                0     2
 # cloudnative-verify 按资源面拆作业：CRD 清单与校验、shim 运行时、CNI
 # 网络策略与超节点 OS 各为纯用户态判据，互不共享构建产物，失败可归因到面。
 cloudnative-verify.yml            0     4
