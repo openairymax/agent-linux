@@ -10,6 +10,10 @@
 #   airy-static —— Airymax 文件的 SPDX 归属
 #                  （ci/ci.sh kernel-airy --kind style）
 #
+# airy_defconfig × gcc 这四格是本文件独有的构建：kernel-verify.yml 的矩阵已把
+# 它们排除，避免同一份源码编两遍。缓存键与 kernel-verify 同名，历史缓存继续
+# 生效；两边触发路径的并集覆盖所有会影响该组合的改动。
+#
 # Authority: docs/docs-linux/70-build-system/03-ci-cd-pipeline.md
 # Constraint: 作业数受 ci/baseline/workflow-budgets.txt 的逐文件预算约束（本文件 2）
 # Rules: OS-BUILD-026 / OS-BUILD-028（defconfig 基线 / 每架构 defconfig）
@@ -87,6 +91,12 @@ jobs:
         with: { submodules: recursive }
       - name: Install build dependencies and cross toolchain
         run: ci/ci.sh kernel-deps --kind build --arch ${{ matrix.arch }}
+      # 键名与 kernel-verify 的 airy_defconfig 格一致：该组合的构建搬到这里
+      # 之后，此前累积的 ccache 仍能命中，不因迁移回到冷构建。
+      - uses: hendrikmuhs/ccache-action@5ebbd400eff9e74630f759d94ddd7b6c26299639 # v1
+        with:
+          key: kernel-airy_defconfig-${{ matrix.arch }}-gcc
+          max-size: 800M
       - name: Build airy_defconfig
         run: ci/ci.sh kernel-build --config airy_defconfig --arch ${{ matrix.arch }} --compiler gcc --log "$RUNNER_TEMP/build.log"
       - name: Assert Airymax ownership of the build

@@ -61,7 +61,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 
 | 文件 | 作业 | 触发 | 守什么 |
 |------|------|------|--------|
-| `kernel-verify.yml` | `kernel-build`、`kernel-verify` | `kernel` gitlink、`ci/gates/kernel-*.sh`、`ci/checks/abi_snapshot.py`、`ci/lib/**` 的 PR 与 push | 构建矩阵为 4 配置 × 4 架构 × 2 编译器减 4 个排除格，共 28 格，`max-parallel: 8`；`W=2` 零告警。第二作业跑 checkpatch `--strict`、sparse `C=2`、Coccinelle、UAPI 头文件字节面冻结（K-03，集合与 sha256 两向）、UML 上的 KUnit 与 QEMU 上的 kselftest |
+| `kernel-verify.yml` | `kernel-build`、`kernel-verify` | `kernel` gitlink、`ci/gates/kernel-*.sh`、`ci/checks/abi_snapshot.py`、`ci/lib/**` 的 PR 与 push | 构建矩阵为 24 格（4 配置 × 4 架构 × 2 编译器，去掉 loongarch×clang 四格与 airy_defconfig×gcc 四格——后者由 `airy-verify` 构建并断言归属），`max-parallel: 8`；`W=2` 零告警。第二作业跑 checkpatch `--strict`、sparse `C=2`、Coccinelle、UAPI 头文件字节面冻结（K-03，集合与 sha256 两向）、UML 上的 KUnit 与 QEMU 上的 kselftest |
 | `airy-verify.yml` | `airy-build`、`airy-static` | `kernel` gitlink、`ci/gates/kernel-*.sh`、`ci/lib/**` 的 PR 与 push | `airy_defconfig` 在 x86_64/aarch64/riscv64/loongarch64 上构建；断言 Airymax CONFIG、BTF 内嵌、六个 `built-in.a` 产物、`security/airy/` 与 `kernel/superv/` 的符号不冲突。`airy-static` 只审 SPDX 标识 |
 | `os-chk-verify.yml` | `os-chk-verify`、`oschk-python`、`distro-rules` | `tools/**`、`sdk/**`、`ci/**` 与四个受审 gitlink 的 PR 与 push | `os-chk-verify` 解析 `gates.yaml`，分派已登记的 OS-CHK 执行器，汇总报告并阻断 P0/P1 级结论；`oschk-python` 承载整套 Python 工具链（abi-check、codegen、dsl、farm、flash、rollback 等），一次依赖安装、一次 pytest；`distro-rules` 单跑 distro 静态规则用例。三者互不读对方产物，拆开后改工具不再排队等整机规则面，失败也直接归因到一侧 |
 | `c-verify.yml` | `cloudnative`、`services`、`system`、`tests-linux` | `cloudnative`、`services`、`system`、`tests-linux`、`kernel` gitlink 与 `ci/gates/c-verify.sh`、`ci/lib/**` 的 PR 与 `main` 的 push | 四个用户态 C 模块各自出树 `cmake --build`（源码区不编译，`-Werror` 零告警），`cloudnative` 另跑 `agentctl` 核对 A-IPC magic 与 `[SC] ipc.h` 一致，`services` 另跑 CTest（`dmn_test`）与 config/logger/macro 三个守护的契约、`system` 与 `tests-linux` 各跑自身 CTest（后者另含 UAPI 契约套件） |
@@ -233,7 +233,7 @@ L2/L3 都不改判据，只改「同一份物料要付几次成本」。任何�
 |------|----------|----------|------|
 | `image-build.yml` | `ci/gates/image-*.sh`、`ci/gates/tap-*.sh` | 组装 77 min（内核占 73 min）+ 装机 22 min | 介质、dnf 工具链、闭包池三层 |
 | `release.yml` | `ci/gates/release-*.sh` | 内核四腿约 210 min | 无（ccache 待验证） |
-| `kernel-verify.yml` | `ci/gates/kernel-*.sh` | 28 格矩阵约 123 min | 无 |
+| `kernel-verify.yml` | `ci/gates/kernel-*.sh` | 24 格矩阵（28 格时代冷缓存实测 123 min） | 无 |
 | `airy-verify.yml` | `ci/gates/kernel-airy.sh`、`ci/gates/kernel-build.sh` | 四架构 `airy_defconfig` 约 41 min | 无 |
 | `os-chk-verify.yml` | `ci/gates/lint.sh`（含 QG-01/QG-02 度量棘轮）与各 OS-CHK 门禁、pytest | 约 5 min | apt/pip 由 setup 动作自管 |
 | `nightly.yml` | `tools/nightly/nightly.py --check`、`ci/gates/nightly-helpers.sh` | 全量套件，单 job 上限 360 min | 无 |

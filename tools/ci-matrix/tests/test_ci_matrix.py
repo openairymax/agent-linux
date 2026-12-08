@@ -139,8 +139,8 @@ def test_dims_detect_config_drift():
 # ─── Cells and exclude ─────────────────────────────────────────────────────
 
 
-def test_cell_count_is_twenty_eight():
-    assert len(cm.expand_cells(MANIFEST, ARCHES)) == 28
+def test_cell_count_is_twenty_four():
+    assert len(cm.expand_cells(MANIFEST, ARCHES)) == 24
 
 
 def test_cell_check_detects_expected_drift():
@@ -248,7 +248,7 @@ def test_gate_token_missing_is_rejected():
 def test_summary_all_green(tmp_path, capsys):
     rc = cm.run_summary(MANIFEST, ARCHES, _write(tmp_path, _cells()))
     assert rc == cm.EXIT_PASS
-    assert "PASS (28/28 cells)" in capsys.readouterr().out
+    assert "PASS (24/24 cells)" in capsys.readouterr().out
 
 
 def test_summary_defconfig_failure(tmp_path, capsys):
@@ -336,7 +336,7 @@ def test_cli_check_passes_on_real_repo():
 
 def test_cli_list_expands_matrix(capsys):
     assert cm.main(["--list"]) == cm.EXIT_PASS
-    assert "TOTAL: 28" in capsys.readouterr().out
+    assert "TOTAL: 24" in capsys.readouterr().out
 
 
 def test_cli_missing_manifest_exits_usage(tmp_path):

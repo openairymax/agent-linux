@@ -9,8 +9,9 @@
 # 此前「一堆脚本拼凑」的根因。约束由 ci/checks/check_workflows.py 强制（棘轮）。
 #
 # 两条 job 的分工：
-#   kernel-build   28 格矩阵（4 config × 4 arch × 2 compiler − 4）。每格
-#                  一条 kernel-build.sh，参数由 matrix 注入。
+#   kernel-build   24 格矩阵（4 config × 4 arch × 2 compiler，去掉 loongarch
+#                  × clang 四格，去掉由 airy-verify 承担的 airy_defconfig ×
+#                  gcc 四格）。每格一条 kernel-build.sh，参数由 matrix 注入。
 #   kernel-verify  零漂移三条 + KUnit + 参考构建 + 三种静态检查 + kselftest。
 #                  全部串行是刻意的：KUnit 要求源码树干净，sparse 要求参考
 #                  构建的 .o，kselftest 要求参考构建的 bzImage。依赖关系
@@ -61,7 +62,7 @@ concurrency:
 
 jobs:
   kernel-build:
-    name: Kbuild Matrix (28 configs)
+    name: Kbuild Matrix (24 configs)
     runs-on: ubuntu-24.04
     # 稳态预算 40 分钟（03-ci-cd-pipeline.md §9.4），冷缓存兜底 90 分钟。
     # allmodconfig 的全量模块面（实测约 9.4k 对象）在标准运行器上需要 90 分钟
@@ -78,10 +79,17 @@ jobs:
         arch: [x86_64, arm64, riscv, loongarch]
         compiler: [gcc, clang]
         exclude:
-          # 上游 clang 尚不支持 loongarch，该架构的 4 个配置组合全部排除：
-          # 格数 = 4 配置 × 4 架构 × 2 编译器 − 4 = 28。
+          # 上游 clang 尚不支持 loongarch，该架构的 4 个配置组合全部排除。
           - arch: loongarch
             compiler: clang
+          # airy_defconfig 的 gcc 构建由 airy-verify.yml 承担，并在同一份产物上
+          # 断言 Airymax 归属（kernel-airy --kind assert）。同一格在这里再编一
+          # 遍只是把同一份源码复制两份，且矩阵并发额度被这四格占用。两边触发
+          # 路径的并集覆盖了所有会影响该组合的改动（kernel gitlink、内核门禁、
+          # ci/lib、defconfig 矩阵），因此覆盖范围不变：
+          # 格数 = 4 配置 × 4 架构 × 2 编译器 − 4 − 4 = 24。
+          - config: airy_defconfig
+            compiler: gcc
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { submodules: recursive }
@@ -89,9 +97,10 @@ jobs:
       - name: Install build dependencies and toolchain
         run: ci/ci.sh kernel-deps --kind build --arch ${{ matrix.arch }} --compiler ${{ matrix.compiler }}
 
-      # 缓存预算：GitHub 每仓缓存上限 10G，28 格各 2G 的名义总量 56G 必然被
-      # LRU 淘汰（实测 "No cache found"），因此只给最慢的 airy_defconfig 七格
-      # 建缓存（7×800M≈5.6G），其余格冷构建也在 30 分钟内，不占缓存配额。
+      # 缓存预算：GitHub 每仓缓存上限 10G，24 格各 2G 的名义总量 48G 必然被
+      # LRU 淘汰（实测 "No cache found"），因此只给最慢的 airy_defconfig 三格
+      # 建缓存（clang 三架构，3×800M≈2.4G）；gcc 四格由 airy-verify 用同一
+      # 键名命中缓存，其余格冷构建也在 30 分钟内，不占缓存配额。
       - uses: hendrikmuhs/ccache-action@5ebbd400eff9e74630f759d94ddd7b6c26299639 # v1
         if: matrix.config == 'airy_defconfig'
         with:

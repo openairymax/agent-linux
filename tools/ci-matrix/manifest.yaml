@@ -23,7 +23,7 @@
 #   matrix.configs  Kbuild 配置目标（§3.1）
 #   matrix.compilers 编译器维度（§3.1）
 #   matrix.exclude  不适用的组合；每个条目是维度子集，必须命中真实组合
-#   matrix.expected_cells 展开后的格数（§3.1：28）
+#   matrix.expected_cells 展开后的格数（§3.1：24）
 #   matrix.fail_fast / max_parallel 调度策略（§3.2）
 #   budget.timeout_minutes 矩阵 job 的超时预算（§9.4 冷缓存兜底上限）
 #   budget.max_jobs_per_workflow 管理仓每 workflow 的 job 上限
@@ -51,7 +51,11 @@ matrix:
     # 上游 clang 尚不支持 loongarch，该架构的 4 个配置组合整体排除。
     - arch: loongarch
       compiler: clang
-  expected_cells: 28
+    # airy_defconfig × gcc 由 airy-verify.yml 构建并在同一份产物上断言 Airymax
+    # 归属，本矩阵不再重复构建；覆盖范围由两份 workflow 触发路径的并集保障。
+    - config: airy_defconfig
+      compiler: gcc
+  expected_cells: 24
   fail_fast: false
   max_parallel: 8
 

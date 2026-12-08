@@ -8,8 +8,10 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 
 ## 用途
 
-编译验证矩阵（OS-STD-TOOL-161）把「4 配置 × 4 架构 × 2 编译器 − 4」收敛为
-28 格，是 PR 合并的硬门禁。本工具以 [manifest.yaml](manifest.yaml) 为
+编译验证矩阵（OS-STD-TOOL-161）把「4 配置 × 4 架构 × 2 编译器 − 4 − 4」收敛为
+24 格，是 PR 合并的硬门禁。其中减去的第二组四格是 `airy_defconfig × gcc`：
+该组合由 `airy-verify.yml` 构建并断言 Airymax 归属，本矩阵不重复构建。
+本工具以 [manifest.yaml](manifest.yaml) 为
 **唯一事实源（SSoT）**，静态校验矩阵定义、调度约束、超时预算与门禁语义
 是否与 `.github/workflows/kernel-verify.yml` 逐项一致，并把逐格构建结果按
 失败语义归因、汇聚为 PR 标签。
@@ -24,7 +26,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 
 | 内容 | 出处 |
 |------|------|
-| `OS-STD-TOOL-161`（28 配置矩阵） | `docs/docs-linux/70-build-system/03-ci-cd-pipeline.md` §3.1 |
+| `OS-STD-TOOL-161`（24 格矩阵） | `docs/docs-linux/70-build-system/03-ci-cd-pipeline.md` §3.1 |
 | 矩阵生成与调度（`fail-fast` / `max-parallel`） | 同上 §3.2 |
 | 编译命令与门禁模板 | 同上 §3.3 |
 | `OS-STD-TEST-011`（稳态 ≤60 分钟，冷缓存兜底 ≤90 分钟） | 同上 §9.4 |
@@ -38,7 +40,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 | 2 | 架构维度可解析且非空 | 复用 defconfig 矩阵清单 |
 | 3 | workflow 与矩阵 job 存在并声明 `strategy.matrix` | `OS-STD-TOOL-161` |
 | 4 | 矩阵三维与清单逐项相等 | `OS-STD-TOOL-161` |
-| 5 | 展开格数等于 `expected_cells`（28） | `OS-STD-TOOL-161` |
+| 5 | 展开格数等于 `expected_cells`（24） | `OS-STD-TOOL-161` |
 | 6 | `exclude` 项合法、命中真实组合且与 workflow 一致 | §3.2 |
 | 7 | `fail-fast: false` | §3.2 |
 | 8 | `max-parallel` 等于清单值 | §3.2 |

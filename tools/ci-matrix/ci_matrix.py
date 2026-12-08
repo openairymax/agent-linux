@@ -60,7 +60,7 @@ from manifest_io import find_repo_root, load_manifest
 # ─── Constants ─────────────────────────────────────────────────────────────
 
 DEFAULT_MANIFEST_REL = "tools/ci-matrix/manifest.yaml"
-# §9.4 的稳态预算仍是 60 分钟；冷缓存（ccache 被 LRU 淘汰）下 28 格矩阵的
+# §9.4 的稳态预算仍是 60 分钟；冷缓存（ccache 被 LRU 淘汰）下 24 格矩阵的
 # 最慢格实测 62 分钟，故矩阵 job 的硬上限放宽到 90 分钟作兜底，不涉及其他 job。
 JOB_MIN_CEILING = 90
 DIMS = ("config", "arch", "compiler")
