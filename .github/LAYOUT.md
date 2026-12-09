@@ -14,7 +14,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 ```text
 .github/
 ├── LAYOUT.md                    # 本文件：本层布局与约定
-├── workflows/                   # 8 个工作流；清单与触发矩阵见其 README
+├── workflows/                   # 工作流定义；清单与触发矩阵见其 README
 │   └── README.md                # 触发/作业矩阵的唯一事实来源
 ├── ISSUE_TEMPLATE/              # 缺陷 / 需求 / 设计三类 issue 模板
 └── PULL_REQUEST_TEMPLATE.md     # DCO、子系统前缀、[SC] 声明
@@ -43,7 +43,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 - **后缀**：`-verify` 表示阻断性门禁；`image-build` / `nightly` / `release` 以它
   所负责的生命周期阶段命名。
 - **载荷**：YAML 只做派遣层——checkout → `ci/ci.sh <gate>` → 上传产物。
-- **作业数**：每个工作流 2 个。
+- **作业数**：单条流水线的作业数保持个位数，逐条矩阵见 [`workflows/README.md`](workflows/README.md)。
 - **分支保护**：L1/L3 评审走 GitHub rules（`require_code_owner_reviews`，2 名
   评审人），不砌成 CI 作业。
 - **密钥**：`GPG_PRIVATE_KEY`、`GPG_PASSPHRASE`、`COSIGN_KEY`、`COSIGN_PASSWORD`，
