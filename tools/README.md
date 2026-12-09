@@ -24,6 +24,7 @@ tools/
 │   ├── check_report.py          # Contract-check result type + report contract
 │   ├── manifest_io.py           # Shared CLI preamble: repo-root probe, manifest load, exit policy
 │   └── README.md                # Tool-group documentation
+├── tests/                       # Repo-wide tool-index guard (catalog ↔ commands.tsv ↔ disk)
 ├── governance/                  # Repository-governance CLIs (no build inputs, only worktree state)
 │   ├── validate-ssot.py         # SSoT rule-ID consistency validator
 │   ├── aggregate-subrepo-ci.py  # Leaf-repo CI status aggregator
