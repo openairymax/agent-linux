@@ -27,14 +27,17 @@ agent-linux/          # This management repository (main branch only)
 ├── security/           # submodule → dev/hubs-01
 ├── cognition/          # submodule → dev/hubs-01
 ├── services/           # submodule → dev/hubs-01
-├── system/             # submodule → dev/hubs-01
+├── system/             # submodule → main
 ├── cloudnative/        # submodule → dev/hubs-01
 ├── tests-linux/        # submodule → dev/hubs-01
-└── distro/             # submodule → dev/hubs-01
+└── distro/             # submodule → main
 ```
 
 - **Management repo**: `main` branch only. No feature branches here.
-- **Leaf repos**: active development on `ALK-6.6-dev` (kernel) and `dev/hubs-01` (other leaves).
+- **Leaf repos**: `kernel` on `ALK-6.6-dev`; `system` and `distro` integrate on
+  `main`; the remaining six leaves develop on `dev/hubs-01`. Each declaration
+  must name a branch that actually contains the pinned commit on all three
+  remotes.
 
 ## 3. DCO (Developer's Certificate of Origin)
 
@@ -117,9 +120,11 @@ Changes to `kernel/include/uapi/linux/airymax/` ([SC] layer) require:
 
 ### 5.2 Leaf Repositories
 
-- **Development branch**: `dev/hubs-01` (the `kernel` leaf develops on `ALK-6.6-dev`).
-- Create topic branches from `dev/hubs-01` for your work.
-- Submit PRs targeting `dev/hubs-01`.
+- **Development branch**: `dev/hubs-01` for `memory`, `security`, `cognition`,
+  `services`, `cloudnative`, `tests-linux`; `main` for `system` and `distro`;
+  `ALK-6.6-dev` for `kernel`.
+- Create topic branches from the leaf's development branch.
+- Submit PRs targeting that same branch.
 
 ```bash
 # Clone with submodules

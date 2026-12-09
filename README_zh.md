@@ -35,7 +35,7 @@ cd agent-linux
 git submodule update --init --recursive
 ```
 
-分支：本仓库 `main`；kernel 子模块 `ALK-6.6-dev`；其余八个子模块 `dev/hubs-01`。
+分支：本仓库 `main`；kernel 子模块 `ALK-6.6-dev`；`system` 与 `distro` 子模块 `main`；其余六个子模块 `dev/hubs-01`。
 
 ## 安装 AirymaxOS（ISO）
 

@@ -23,7 +23,7 @@
 [submodule "system"]
 	path = system
 	url = ../system.git
-	branch = dev/hubs-01
+	branch = main
 [submodule "cloudnative"]
 	path = cloudnative
 	url = ../cloudnative.git
