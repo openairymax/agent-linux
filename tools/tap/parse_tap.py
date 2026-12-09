@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 """
-parse-tap.py — 解析 TAP（Test Anything Protocol）输出
+parse_tap.py — 解析 TAP（Test Anything Protocol）输出
 
 由 ci/gates/kernel-kselftest.sh 调用（OS-TEST-013~022：kselftest TAP 解析）。
 读取 ``--input`` 指定的 TAP 文件，统计 ok / not ok 用例数；

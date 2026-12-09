@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 """
-kunit-tap-diff.py — KUnit KTAP 用例数单调性门禁（OS-TEST-012）
+kunit_tap_diff.py — KUnit KTAP 用例数单调性门禁（OS-TEST-012）
 
 解析 ``kunit.py run --raw_output=kunit`` 产出的嵌套 KTAP，与仓库内基线快照
 （默认 ``tools/tap/kunit-tap-baseline.tap``）对比。基线是一份「棘轮」：用例总数

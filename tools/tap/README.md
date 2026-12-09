@@ -8,18 +8,18 @@ KTAP 文本，输出是计数摘要与退出码。它们不运行测试、不构
 
 | 文件 | 判据 | 权威条款 | 调用方 |
 |------|------|----------|--------|
-| `parse-tap.py` | 统计 `ok` / `not ok` 与计划行；`--fail-on-not-ok` 时存在 `not ok` 即失败 | OS-TEST-013~022 | `ci/gates/kernel-kselftest.sh` |
-| `kunit-tap-diff.py` | 叶子用例数只增不减、基线套件不得消失、不得新增 `not ok` | OS-TEST-012 | `ci/gates/kernel-kunit.sh` |
-| `kunit-tap-baseline.tap` | KUnit 基线快照（棘轮），由 `--update` 规范化写入 | OS-TEST-012 | `kunit-tap-diff.py --baseline-file` |
+| `parse_tap.py` | 统计 `ok` / `not ok` 与计划行；`--fail-on-not-ok` 时存在 `not ok` 即失败 | OS-TEST-013~022 | `ci/gates/kernel-kselftest.sh` |
+| `kunit_tap_diff.py` | 叶子用例数只增不减、基线套件不得消失、不得新增 `not ok` | OS-TEST-012 | `ci/gates/kernel-kunit.sh` |
+| `kunit-tap-baseline.tap` | KUnit 基线快照（棘轮），由 `--update` 规范化写入 | OS-TEST-012 | `kunit_tap_diff.py --baseline-file` |
 
 ## 用法
 
 ```bash
 # kselftest：解析 TAP，出现 not ok 即失败
-python3 tools/tap/parse-tap.py --input kselftest.tap --fail-on-not-ok
+python3 tools/tap/parse_tap.py --input kselftest.tap --fail-on-not-ok
 
 # KUnit：与仓库基线比对（默认读 stdin，也可 --current FILE）
-python3 tools/tap/kunit-tap-diff.py \
+python3 tools/tap/kunit_tap_diff.py \
     --baseline-file tools/tap/kunit-tap-baseline.tap --current kunit.tap
 ```
 
@@ -29,7 +29,7 @@ python3 tools/tap/kunit-tap-diff.py \
 `not ok`，三者任一命中即失败。确需下调时必须在同一次变更里显式重写基线：
 
 ```bash
-python3 tools/tap/kunit-tap-diff.py --current kunit.tap --update
+python3 tools/tap/kunit_tap_diff.py --current kunit.tap --update
 ```
 
 `--update` 只保留子测试头与结果行，丢弃栈回溯、bench 计时、版本串等内核噪声，
@@ -40,8 +40,8 @@ python3 tools/tap/kunit-tap-diff.py --current kunit.tap --update
 
 | 脚本 | 0 | 1 | 2 |
 |------|---|---|---|
-| `parse-tap.py` | 解析成功且无 `not ok` | 存在 `not ok`（仅在 `--fail-on-not-ok` 时） | 输入不可读 |
-| `kunit-tap-diff.py` | 通过（用例数持平或增长） | 门禁失败 | 输入为空、基线缺失或不可解析 |
+| `parse_tap.py` | 解析成功且无 `not ok` | 存在 `not ok`（仅在 `--fail-on-not-ok` 时） | 输入不可读 |
+| `kunit_tap_diff.py` | 通过（用例数持平或增长） | 门禁失败 | 输入为空、基线缺失或不可解析 |
 
 ## 新增工具
 

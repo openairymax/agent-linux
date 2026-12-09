@@ -21,8 +21,8 @@ copyright	governance/check-copyright.py	仓库文件版权头检查
 leaf-ci	governance/aggregate-subrepo-ci.py	聚合各子仓 CI 状态
 
 # -- 测试证据（TAP / KTAP） ----------------------------------------------
-tap	tap/parse-tap.py	kselftest TAP 解析，not ok 即失败
-ktap	tap/kunit-tap-diff.py	KUnit KTAP 用例数棘轮门禁
+tap	tap/parse_tap.py	kselftest TAP 解析，not ok 即失败
+ktap	tap/kunit_tap_diff.py	KUnit KTAP 用例数棘轮门禁
 
 # -- CI 契约（清单 ↔ 工作流静态一致性） ----------------------------------
 chk	os-chk/os_chk.py	统一门禁编排器（gates.yaml 注册表）
