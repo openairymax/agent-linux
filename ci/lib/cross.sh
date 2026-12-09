@@ -94,7 +94,7 @@ cross_emu()
     esac
 }
 
-cross_emu_ensure()
+cross_emu_need()
 {
     local emu
 

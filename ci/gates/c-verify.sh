@@ -118,7 +118,7 @@ CC_ARGS=()
 RUN=()
 if [ -n "${TRIPLE}" ]; then
     cross_ensure "${TRIPLE}"
-    cross_emu_ensure "${TRIPLE}"
+    cross_emu_need "${TRIPLE}"
     EMU="$(cross_emu "${TRIPLE}")"
     ROOTFS="$(cross_root "${TRIPLE}")"
     CC_ARGS=(
