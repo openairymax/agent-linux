@@ -58,14 +58,14 @@ ci/
 ### 2.1 `ci/tools/` 取证工具清单
 
 `ci/tools/` 只放「被某条门禁调用、且产物是证据而不是判据本身」的取证工具。
-三件各有唯一消费方，新增一件必须同时登记消费方，否则读者无从判断它为什么
+三件各有明确消费方，新增一件必须同时登记消费方，否则读者无从判断它为什么
 在这里：
 
 | 工具 | 消费方 | 作用 |
 |------|--------|------|
 | `execstack_regress.py` | `gates/wx-policy.sh`、`tests/test_wx_policy.sh` | 复现 W^X 例外清单的栈执行取证 |
-| `tui_field_collect.sh` | `gates/tui-field.sh`、`tests/test_tui_field.sh`、`tui-verify.yml` | 目标机取证记录采集 |
-| `wx-table-gen.py` | `gates/wx-policy.sh`、`tools/os-chk/gates.yaml` | 例外清单到内核只读表的生成器（路径已冻结，见 §4） |
+| `tui_field_collect.sh` | `tests/test_tui_field.sh`、`tui-verify.yml`、`../distro/ci/run-field.sh`、`../distro/ci/run-image-ci.sh` | 目标机取证记录采集 |
+| `wx-table-gen.py` | `tools/os-chk/gates.yaml` | 例外清单到内核只读表的生成器（路径已冻结，见 §4） |
 
 共享桩（假 oras 等）落 `tests/lib/`，它服务的是夹具而不是门禁，因此不进
 `ci/tools/`。
