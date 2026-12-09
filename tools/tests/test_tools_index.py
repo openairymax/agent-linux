@@ -32,7 +32,7 @@ import re
 import subprocess
 from pathlib import Path
 
-TOOLS = Path(__file__).resolve().parents[2]
+TOOLS = Path(__file__).resolve().parents[1]
 README = TOOLS / "README.md"
 TABLE = TOOLS / "commands.tsv"
 AIRY = TOOLS / "airy"

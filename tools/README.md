@@ -248,7 +248,7 @@ tools/airy <命令> --help     # 参数语义仍由各工具自己解释
 gate 按绝对路径调用，`tools/airy` 的引入不改变任何既有调用方。
 
 新增工具时在 `commands.tsv` 增加一行并更新本文件的工具表，
-`os-chk/tests/test_tools_index.py` 会双向校验二者与磁盘的一致性。
+`tests/test_tools_index.py` 会双向校验二者与磁盘的一致性。
 `osaccrt/` 是验收执行器的模块集合，没有单一命令行入口，故不在表中。
 
 目录保持一层（`governance/`、`tap/`、`release-engineering/` 是已有的分组例外）：分组若靠目录层级表达，
@@ -283,7 +283,7 @@ gate 按绝对路径调用，`tools/airy` 的引入不改变任何既有调用�
 5. 目录名不带产品前缀。产品名属于命令与发行制品（`airy-flash-<ver>.pyz`），
    目录只写主题（`flash/`）：同一份代码换一个入口名时，目录不该跟着改。
 
-`os-chk/tests/test_tools_index.py` 把这张表与磁盘双向钉死：每个工具目录必须
+`tests/test_tools_index.py` 把这张表与磁盘双向钉死：每个工具目录必须
 在表内出现、目录名必须是 kebab-case、根级文件不得超出四项。
 
 ## Usage

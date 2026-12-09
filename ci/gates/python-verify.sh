@@ -103,6 +103,9 @@ case "${KIND}" in
         done
         # system 子仓只有用例没有依赖清单。
         TESTS+=(system/tests/)
+        # 全仓工具清单守卫（README 聚合表与 commands.tsv 双向校验）无自有
+        # 依赖，随本组一次 pytest 执行。
+        TESTS+=(tools/tests/)
         CHECK=(python3 tools/os-chk/os_chk.py --check)
         HINT="OS-CHK 统一门禁（P0/P1 阻断）：python3 tools/os-chk/os_chk.py --verbose"
         ;;

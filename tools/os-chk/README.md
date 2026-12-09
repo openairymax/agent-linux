@@ -182,7 +182,7 @@ python3 tools/os-chk/os_chk.py --json report.json     # 输出 JSON 报告
 
 ```bash
 pip install -r tools/os-chk/requirements-dev.txt
-python3 -m pytest tools/os-chk/tests/ -q
+python3 -m pytest tools/os-chk/tests/ tools/tests/ -q
 ```
 
 ## 许可证
