@@ -26,7 +26,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 | `OS-BUILD-027`（`KCONFIG_ALLCONFIG` 可求解） | 同上 §7 |
 | `OS-BUILD-028`（每支持架构必须有 airy_defconfig） | 同上 §7.1 / §10 |
 | `OS-KER-025`（`obj-$(CONFIG_*)` 引用须有 config 声明） | 同上 §10 |
-| 编译验证矩阵 / 管理仓 2-job 上限 | `docs/docs-linux/70-build-system/03-ci-cd-pipeline.md` |
+| 编译验证矩阵 / 管理仓作业数上限 | `docs/docs-linux/70-build-system/03-ci-cd-pipeline.md` §2.6 |
 
 ## 检查项
 

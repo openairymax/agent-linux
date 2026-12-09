@@ -319,7 +319,8 @@ rule-ID patterns, including range forms (`OS-TEST-001~012`) and suffix variants
 - Python tools follow PEP 8 (enforced by `ruff`); shell helpers pass `shellcheck`.
 - Tools that consume CI secrets (`COSIGN_KEY`, `GPG_*`, `DNF_REPO_HOST`) must
   read them from the environment and never log or echo them.
-- Keep the management-repo 2-job-per-workflow cap when wiring a tool into CI.
+- Keep the single-digit job-count convention (registered in
+  `ci/baseline/workflow-budgets.txt`) when wiring a tool into CI.
 
 ## License
 
