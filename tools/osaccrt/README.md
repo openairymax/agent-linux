@@ -41,7 +41,7 @@ tools/osaccrt/
 ├── osaccrt_bootchain.py  # 冷启动关键链判定（NFR-P-005 boot.service）
 ├── specs/nfr.toml        # 阈值表（唯一事实源，源码随发布）
 ├── requirements-dev.txt  # 测试依赖（pytest）
-└── tests/                # pytest 套件（16 个模块，含 test_v01_judge.py 全链基线）
+└── tests/                # pytest 套件（16 个模块，含 test_osaccrt_judge_contract.py 全链基线）
 ```
 
 ## 六步规程与代码入口
@@ -178,7 +178,7 @@ outcome = runner.run(plan)
 python3 -m pytest tools/osaccrt/tests/ -q
 ```
 
-`tests/test_v01_judge.py` 固定四条路径的验收基线：PASS 首包前链头为空、
+`tests/test_osaccrt_judge_contract.py` 固定四条路径的验收基线：PASS 首包前链头为空、
 FAIL→PASS 单链续接、FAIL→WAIVED 双签与复核记录随包封口、准备步→BLOCKED
 不入通过率。`os-chk-verify.yml` 在监听 `tools/osaccrt/**` 的同时执行本
 目录 pytest，作为 L0 门禁。
