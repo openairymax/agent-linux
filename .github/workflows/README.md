@@ -322,6 +322,11 @@ L2/L3 都不改判据，只改「同一份物料要付几次成本」。任何�
 上升。本仓流水线当前为 1–4 个作业，新增或拆分后的上限是 5，登记在
 `ci/baseline/workflow-budgets.txt` 且只许下调。
 
+同一门禁可以出现在多条流水线的不同子集里：`gate-set` 全集在
+`gate-set-verify`，`image-build` 组装前取 QG-02/05/06/07/10，
+`os-chk-verify` 的静态面取 QG-07/10。子集差异来自触发时机与所需前置产物，
+判据实现仍只有 `ci/gates/gate-set.sh` 一处；新增调用方只改 `--only`，不改判据。
+
 | 模块 | 归属 | 依据 |
 |------|------|------|
 | kernel | `kernel-verify`、`airy-verify`、`os-chk-verify` | 上游基线与自研目录分开审：前者查整棵内核树，后者只查 `security/airy` 等自研代码 |
