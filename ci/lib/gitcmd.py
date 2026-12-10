@@ -1,3 +1,7 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
+# SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
+# ===========================================================================
 # AirymaxOS CI 共享设施：git 调用包装
 #
 # 多个检查器都要在仓库或子模块里取一条 git 命令的输出，并区分「命令执行失败」
