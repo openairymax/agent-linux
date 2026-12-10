@@ -20,13 +20,13 @@
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.cli import parser
+from lib.gitcmd import git
 
 DECLARED = 50
 CAP = 300
@@ -34,16 +34,6 @@ TOLERANCE = 20
 SHORT = 7
 NA = 3
 EINVAL = 5
-
-
-def git(root: Path, *args: str) -> str | None:
-    """取一条 git 命令的标准输出；失败返回 None，由调用方落退出码。"""
-    try:
-        done = subprocess.run(("git", "-C", str(root), *args),
-                              check=True, capture_output=True, text=True)
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return done.stdout
 
 
 def revs(root: Path, opt) -> list[str] | None:

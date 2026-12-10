@@ -41,13 +41,13 @@ from __future__ import annotations
 import fnmatch
 import itertools
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib import cli
+from lib.gitcmd import git
 
 ROOT = Path(__file__).resolve().parents[2]
 CANDIDATES = (
@@ -115,16 +115,6 @@ def read_plan(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     for task, pats in cards.items():
         merge(wps, stem(task), pats)
     return cards, wps
-
-
-def git(root: Path, *args: str) -> str | None:
-    """git 调用的统一包装；失败返回 None，由调用点决定退 3 还是 5。"""
-    try:
-        done = subprocess.run(("git", "-C", str(root)) + args, check=True,
-                              capture_output=True, text=True)
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return done.stdout
 
 
 def records(text: str) -> list[tuple[str, str]]:

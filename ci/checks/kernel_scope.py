@@ -29,16 +29,15 @@
 # ===========================================================================
 from __future__ import annotations
 
-import fnmatch
 import re
-import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lib import cli
+from lib.cli import parser
+from lib.gitcmd import git
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY = Path("ci") / "policy" / "kernel-scope.toml"
@@ -47,10 +46,8 @@ CONFIG = re.compile(r"^\+CONFIG_")
 
 
 def hit(path: str, pat: str) -> bool:
-    """单个路径是否落在白名单内：目录前缀或通配。"""
-    if pat.endswith("/"):
-        return path.startswith(pat)
-    return fnmatch.fnmatch(path, pat)
+    """单个路径是否落在白名单内：精确文件或目录前缀。"""
+    return path.startswith(pat) if pat.endswith("/") else path == pat
 
 
 def strip(pat: str) -> str:
@@ -58,29 +55,40 @@ def strip(pat: str) -> str:
     return pat[len("kernel/"):] if pat.startswith("kernel/") else pat
 
 
+def need(cond: bool, msg: str) -> None:
+    """条件不成立即抛 ValueError，把校验写成平铺的断言。"""
+    if not cond:
+        raise ValueError(msg)
+
+
+def legal(base) -> bool:
+    """基线是否是可以直接交给 git 的单条引用。"""
+    return isinstance(base, str) and REV.match(base) is not None \
+        and ".." not in base
+
+
+def grants(items) -> list[dict]:
+    """校验授权表：每项必须带 path 与出处。"""
+    need(isinstance(items, list), "grant 须为表数组")
+    for item in items:
+        need(isinstance(item, dict), "grant 每项须为表")
+        need(isinstance(item.get("path"), str), "grant 每项须含 path")
+        need(isinstance(item.get("source"), str), "grant 每项须含 source")
+    return [{"path": strip(item["path"]), "source": item["source"]}
+            for item in items]
+
+
 def read(path: Path) -> dict:
     """读策略文件并校验结构；不合法时抛 ValueError。"""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    if data.get("schema") != 1:
-        raise ValueError("schema 须为 1")
-    base = data.get("base")
+    need(data.get("schema") == 1, "schema 须为 1")
+    need(legal(data.get("base")), "base 须为单条提交引用")
     allow = data.get("allow")
-    grant = data.get("grant")
-    if not isinstance(base, str) or not REV.match(base) or ".." in base:
-        raise ValueError("base 须为单条提交引用")
-    if not isinstance(allow, list) or not allow:
-        raise ValueError("allow 须为非空数组")
-    if not isinstance(grant, list):
-        raise ValueError("grant 须为表数组")
-    for item in grant:
-        if not isinstance(item, dict) or not isinstance(item.get("path"), str) \
-                or not isinstance(item.get("source"), str):
-            raise ValueError("grant 每项须含 path 与 source")
+    need(isinstance(allow, list) and allow, "allow 须为非空数组")
     return {
-        "base": base,
+        "base": data["base"],
         "allow": [strip(pat) for pat in allow],
-        "grant": [{"path": strip(item["path"]), "source": item["source"]}
-                  for item in grant],
+        "grant": grants(data.get("grant")),
     }
 
 
@@ -94,16 +102,6 @@ def policy_of(opt) -> tuple[dict | None, int]:
     except (OSError, ValueError) as exc:
         return None, fail(f"策略文件不可解析: {path}: {exc}", 5)
     return table, 0
-
-
-def git(root: Path, *args: str) -> str | None:
-    """git 调用的统一包装；失败返回 None，由调用点决定退 3 还是 5。"""
-    try:
-        done = subprocess.run(("git", "-C", str(root)) + args, check=True,
-                              capture_output=True, text=True)
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return done.stdout
 
 
 def diff(kernel: Path, base: str) -> list[str] | None:
@@ -145,7 +143,7 @@ def fail(msg: str, code: int) -> int:
 
 def parse(argv: list[str]):
     """参数面：内核目录、基线、策略文件与仓库根。"""
-    ap = cli.parser(
+    ap = parser(
         "ci/checks/kernel_scope.py",
         "用法: ci/checks/kernel_scope.py [--kernel DIR] [--base REF] "
         "[--policy FILE] [--root DIR]",
@@ -157,20 +155,25 @@ def parse(argv: list[str]):
     return ap.parse_args(argv)
 
 
-def main(argv: list[str]) -> int:
-    opt = parse(argv)
+def ctx(opt):
+    """解析出 (内核目录, 基线, 策略表)；前置条件不成立时返回 (None, 退出码)。"""
     table, code = policy_of(opt)
     if table is None:
-        return code
+        return None, code
     kernel = opt.kernel or Path("kernel")
     kernel = kernel if kernel.is_absolute() else opt.root / kernel
     if not kernel.is_dir() or git(kernel, "rev-parse", "--git-dir") is None:
-        return fail(f"kernel-scope: 子模块未检出: {kernel}，不适用", 3)
+        return None, fail(f"kernel-scope: 子模块未检出: {kernel}，不适用", 3)
     base = opt.base or table["base"]
-    if not REV.match(base) or ".." in base:
-        return fail(f"kernel-scope: 基线不是合法引用: {base}", 5)
+    if not legal(base):
+        return None, fail(f"kernel-scope: 基线不是合法引用: {base}", 5)
     if git(kernel, "cat-file", "-e", f"{base}^{{commit}}") is None:
-        return fail(f"kernel-scope: 基线提交不可达: {base}，不适用", 3)
+        return None, fail(f"kernel-scope: 基线提交不可达: {base}，不适用", 3)
+    return (kernel, base, table), 0
+
+
+def audit(kernel: Path, base: str, table: dict) -> int:
+    """取 diff、归类、打印明细并给出退出码。"""
     files = diff(kernel, base)
     adds = configs(kernel, base)
     if files is None or adds is None:
@@ -183,6 +186,11 @@ def main(argv: list[str]) -> int:
     print(f"kernel-scope: {len(files)} 个改动文件，允许集命中 {nallow}，"
           f"授权集命中 {ngrant}，新增 CONFIG_ {len(adds)}，越界 {len(bad)}")
     return 1 if bad or adds else 0
+
+
+def main(argv: list[str]) -> int:
+    got, code = ctx(parse(argv))
+    return code if got is None else audit(*got)
 
 
 if __name__ == "__main__":
