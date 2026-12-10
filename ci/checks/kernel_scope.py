@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
+# SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
+# ===========================================================================
+# ci/checks/kernel_scope.py — kernel/ 改动范围与 CONFIG_ 新增的双断言（AC-A5）
+#
+# AC-A5 要求 0.0.5 的 kernel/ 改动只出现在 K-01／K-02 声明的文件集内，且
+# diff 无新增 CONFIG_*。此前这条判据只写在任务方案里，评审靠手工 diff 审计；
+# 手工审计不可重复，也无法在 CI 里留下证据，因此落成本检查器。
+#
+# 白名单为什么含授权集：
+#   K-01／K-02 的卡片文件集是「本版任务声明会碰的 kernel/ 路径」。但
+#   §17.24.9 另行裁定了 ARL-H 显示启用修复（4 个文件），§17.24.8 判定修正 1
+#   追加 intel_pch.c。这些改动不属于任何卡片，却已被任务方案逐文件授权。
+#   若白名单只收卡片集，本门禁会把已授权的修复判成越界；若直接放行 i915/
+#   整片目录，又会把未授权改动一起放过。故拆成 allow（卡片）与 grant
+#   （逐文件 + 出处）两张表，命中哪张在汇总行里分开计数。
+#
+# 退出码 3 的语义：基线提交在子模块里不可达（浅克隆、历史被裁剪）或子模块
+# 根本没检出时，本判据无从比较。「不适用」不是通过——退 3 并打印原因，调用
+# 方必须把它与 0 区分对待。
+#
+# 用法: python3 ci/checks/kernel_scope.py [--kernel DIR] [--base REF] [--policy FILE] [--root DIR]
+# 退出码: 0 全部合规；1 有越界文件或新增 CONFIG_*；3 子模块或基线不可达；
+#         5 参数、策略文件或仓库不满足。
+#
+# Author: Liren Wang <wangliren@spharx.cn>
+# Version: 0.0.5
+# ===========================================================================
+from __future__ import annotations
+
+import fnmatch
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from lib import cli
+
+ROOT = Path(__file__).resolve().parents[2]
+POLICY = Path("ci") / "policy" / "kernel-scope.toml"
+REV = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._/-]*$")
+CONFIG = re.compile(r"^\+CONFIG_")
+
+
+def hit(path: str, pat: str) -> bool:
+    """单个路径是否落在白名单内：目录前缀或通配。"""
+    if pat.endswith("/"):
+        return path.startswith(pat)
+    return fnmatch.fnmatch(path, pat)
+
+
+def strip(pat: str) -> str:
+    """剥掉卡片里的 `kernel/` 前缀；diff 给的是子模块内相对路径。"""
+    return pat[len("kernel/"):] if pat.startswith("kernel/") else pat
+
+
+def read(path: Path) -> dict:
+    """读策略文件并校验结构；不合法时抛 ValueError。"""
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    if data.get("schema") != 1:
+        raise ValueError("schema 须为 1")
+    base = data.get("base")
+    allow = data.get("allow")
+    grant = data.get("grant")
+    if not isinstance(base, str) or not REV.match(base) or ".." in base:
+        raise ValueError("base 须为单条提交引用")
+    if not isinstance(allow, list) or not allow:
+        raise ValueError("allow 须为非空数组")
+    if not isinstance(grant, list):
+        raise ValueError("grant 须为表数组")
+    for item in grant:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str) \
+                or not isinstance(item.get("source"), str):
+            raise ValueError("grant 每项须含 path 与 source")
+    return {
+        "base": base,
+        "allow": [strip(pat) for pat in allow],
+        "grant": [{"path": strip(item["path"]), "source": item["source"]}
+                  for item in grant],
+    }
+
+
+def policy_of(opt) -> tuple[dict | None, int]:
+    """读策略；缺失或不可解析时表为 None，由调用点退 5。"""
+    path = opt.policy or opt.root / POLICY
+    if not path.is_file():
+        return None, fail(f"策略文件不存在: {path}", 5)
+    try:
+        table = read(path)
+    except (OSError, ValueError) as exc:
+        return None, fail(f"策略文件不可解析: {path}: {exc}", 5)
+    return table, 0
+
+
+def git(root: Path, *args: str) -> str | None:
+    """git 调用的统一包装；失败返回 None，由调用点决定退 3 还是 5。"""
+    try:
+        done = subprocess.run(("git", "-C", str(root)) + args, check=True,
+                              capture_output=True, text=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return done.stdout
+
+
+def diff(kernel: Path, base: str) -> list[str] | None:
+    """基线到 HEAD 的改动文件；范围不可读返回 None。"""
+    text = git(kernel, "diff", "--name-only", "--no-renames", f"{base}..HEAD")
+    return None if text is None else [line.strip() for line in text.splitlines()
+                                      if line.strip()]
+
+
+def configs(kernel: Path, base: str) -> list[str] | None:
+    """diff 里新增的 CONFIG_* 行；`+++` 文件头不以 +CONFIG_ 开头，天然排除。"""
+    text = git(kernel, "diff", "--no-renames", f"{base}..HEAD")
+    if text is None:
+        return None
+    return [line for line in text.splitlines() if CONFIG.match(line)]
+
+
+def judge(files: list[str], allow: list[str], grant: list[dict]) -> tuple[list[str], int, int]:
+    """逐文件归类；返回 (越界明细, 允许集命中数, 授权集命中数)。"""
+    paths = [item["path"] for item in grant]
+    bad: list[str] = []
+    nallow = 0
+    ngrant = 0
+    for path in files:
+        if any(hit(path, pat) for pat in allow):
+            nallow += 1
+        elif any(hit(path, pat) for pat in paths):
+            ngrant += 1
+        else:
+            bad.append(f"{path}（命中: 无）")
+    return bad, nallow, ngrant
+
+
+def fail(msg: str, code: int) -> int:
+    """打印原因并回传退出码。"""
+    print(msg, file=sys.stderr)
+    return code
+
+
+def parse(argv: list[str]):
+    """参数面：内核目录、基线、策略文件与仓库根。"""
+    ap = cli.parser(
+        "ci/checks/kernel_scope.py",
+        "用法: ci/checks/kernel_scope.py [--kernel DIR] [--base REF] "
+        "[--policy FILE] [--root DIR]",
+        "kernel/ 改动范围与 CONFIG_ 新增的双断言。")
+    ap.add_argument("--kernel", type=Path)
+    ap.add_argument("--base")
+    ap.add_argument("--policy", type=Path)
+    ap.add_argument("--root", type=Path, default=ROOT)
+    return ap.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    opt = parse(argv)
+    table, code = policy_of(opt)
+    if table is None:
+        return code
+    kernel = opt.kernel or Path("kernel")
+    kernel = kernel if kernel.is_absolute() else opt.root / kernel
+    if not kernel.is_dir() or git(kernel, "rev-parse", "--git-dir") is None:
+        return fail(f"kernel-scope: 子模块未检出: {kernel}，不适用", 3)
+    base = opt.base or table["base"]
+    if not REV.match(base) or ".." in base:
+        return fail(f"kernel-scope: 基线不是合法引用: {base}", 5)
+    if git(kernel, "cat-file", "-e", f"{base}^{{commit}}") is None:
+        return fail(f"kernel-scope: 基线提交不可达: {base}，不适用", 3)
+    files = diff(kernel, base)
+    adds = configs(kernel, base)
+    if files is None or adds is None:
+        return fail(f"kernel-scope: 无法读取 {base}..HEAD 的 diff", 5)
+    bad, nallow, ngrant = judge(files, table["allow"], table["grant"])
+    for line in bad:
+        print(f"kernel-scope: 越界 {line}", file=sys.stderr)
+    for line in adds:
+        print(f"kernel-scope: 新增 CONFIG_ {line[1:]}", file=sys.stderr)
+    print(f"kernel-scope: {len(files)} 个改动文件，允许集命中 {nallow}，"
+          f"授权集命中 {ngrant}，新增 CONFIG_ {len(adds)}，越界 {len(bad)}")
+    return 1 if bad or adds else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
+# SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
+# ===========================================================================
+# ci/policy/kernel-scope.toml — kernel/ 改动范围门禁的白名单（AC-A5）
+#
+# 归属：这是 CI 判据的策略数据，不是发行锁文件。distro/lockfile/ 记录的是
+# 镜像组装时逐字节冻结的物料，生命周期跟着发行走；本文件只被
+# ci/checks/kernel_scope.py 读取，随门禁一起评审，因此放 ci/policy/。
+#
+# 为什么有 allow 与 grant 两张表：
+#   allow  0.0.5 的 K-01／K-02 卡片声明的文件集，逐文件抄自任务方案 §6 的
+#          卡片「产出物」列。路径保留卡片里的 `kernel/` 前缀，判定时由检查器
+#          剥掉，因为 `git -C kernel diff` 给出的是子模块内相对路径。
+#   grant  ARL-H 显示启用修复的文件集。它不属于 K-01／K-02，但已由任务方案
+#          逐文件裁定；每条单独记出处，避免读者误以为它在卡片声明里。
+#
+# K-02 还声明了两个父仓文件（ci/tools/wx-table-gen.py、
+# distro/lockfile/wx-exceptions.toml）。本门禁只看 kernel/ 子模块的 diff，
+# 父仓改动不在输入面，故不列入。
+#
+# 基线 548b8a75c659 是 0.0.5 抬基线前的提交；`--base` 可覆盖，但默认值必须
+# 在这里留档，否则「和谁比」会随 HEAD 漂移。kernel-verify 作业以
+# fetch-depth: 2 取子模块，恰好覆盖「基线 = 当前 HEAD^」；基线再往深处移时
+# 门禁会退 3（不适用），提醒同步加深检出，而不是静默放过。
+# ===========================================================================
+schema = 1
+base = "548b8a75c6593d57ab2e5c58e851f5633fec0aa9"
+
+# K-01-01..K-01-09（任务方案 §6，K-01 卡片）：控制面事件发射点与既有通道写
+# fops。九张卡声明的产出物相同。
+allow = [
+    "kernel/kernel/syscalls/airy_syscalls.c",
+    "kernel/kernel/corekern/ipc/airy_ipc_trace.c",
+    "kernel/kernel/corekern/airy/airy_trace.c",
+    "kernel/kernel/corekern/sched/stc_dispatch.c",
+    "kernel/security/airy/airy_cap_sysctl.c",
+    "kernel/security/airy/airy_policy.c",
+    # K-02-02..K-02-03（任务方案 §6，K-02 卡片）
+    "kernel/security/airy/airy_superv_lsm.c",
+    "kernel/include/airymax/airy_policy.h",
+    "kernel/security/airy/airy_wx_table.c",
+]
+
+# ARL-H 显示启用修复（E1 冷启动取证后的裁定）。
+[[grant]]
+path = "kernel/drivers/gpu/drm/i915/i915_pci.c"
+source = "§17.24.9（新增 arl_info）"
+
+[[grant]]
+path = "kernel/include/drm/i915_pciids.h"
+source = "§17.24.9（新增 arl_info）"
+
+[[grant]]
+path = "kernel/drivers/gpu/drm/i915/display/intel_vbt_defs.h"
+source = "§17.24.9（VBT 2.8 补 efp_index）"
+
+[[grant]]
+path = "kernel/drivers/gpu/drm/i915/display/intel_bios.c"
+source = "§17.24.9（VBT 2.8 补 efp_index）"
+
+[[grant]]
+path = "kernel/drivers/gpu/drm/i915/soc/intel_pch.c"
+source = "§17.24.8 判定修正 1（intel_detect_pch 直置 PCH_MTP）"

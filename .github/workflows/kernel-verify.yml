@@ -38,6 +38,8 @@ on:
       - '.github/workflows/kernel-verify.yml'
       - 'ci/gates/kernel-*.sh'
       - 'ci/checks/abi_snapshot.py'
+      - 'ci/checks/kernel_scope.py'
+      - 'ci/policy/**'
       - 'ci/lib/**'
   push:
     branches: [main]
@@ -51,6 +53,8 @@ on:
       - '.github/workflows/kernel-verify.yml'
       - 'ci/gates/kernel-*.sh'
       - 'ci/checks/abi_snapshot.py'
+      - 'ci/checks/kernel_scope.py'
+      - 'ci/policy/**'
       - 'ci/lib/**'
 
 # 最小权限：矩阵只读内核源码与工具，构建产物走 artifact，不碰仓库写接口。
@@ -132,13 +136,19 @@ jobs:
       KSFT_INSTALL: ${{ github.workspace }}/kselftest-install
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+        with: { submodules: recursive, fetch-depth: 2 }
 
       - name: Install analysis and runtime test tools
         run: ci/ci.sh kernel-deps --kind verify
 
+      # 范围判据（AC-A5）：kernel/ 改动只能落在 K-01／K-02 声明集与
+      # §17.24.9／§17.24.8 授权集内，且不得新增 CONFIG_*。白名单与基线在
+      # ci/policy/kernel-scope.toml，只看 diff，不产出构建对象，放在最前面。
+      - name: Kernel change scope (AC-A5)
+        run: ci/ci.sh kernel-scope
+
       # 观测面契约：注册时序、只读属性、Kbuild 清单与配置开关。静态判定，
-      # 不产出构建对象，因此放在最前面，契约不成立时尽快失败。
+      # 不产出构建对象，因此紧跟范围判据，契约不成立时尽快失败。
       - name: Observation surface contract
         run: ci/ci.sh kernel-obs
 
