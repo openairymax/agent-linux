@@ -306,10 +306,12 @@ rm -rf "${FX}/ci/gates"
 reset
 doc
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
-# 不带夹具：同名夹具本身就是规则 20 认可的调用方，会掩盖「无人调用」。
-mkdir -p "${FX}/ci/gates"
+# 同名夹具不是调用方：规则 21 要求每个门禁都有夹具，若夹具也算执行入口，
+# 规则 20 就对每个门禁恒真，孤儿永远判不出来。
+mkdir -p "${FX}/ci/gates" "${FX}/ci/tests"
 printf '#!/bin/sh\n# 用法: ci/gates/orphan.sh\n' \
     >"${FX}/ci/gates/orphan.sh"
+: >"${FX}/ci/tests/test_orphan.sh"
 out=$(run)
 check "规则 20：无调用方且未登记" 1 "$?" "${out}" "无调用方"
 
