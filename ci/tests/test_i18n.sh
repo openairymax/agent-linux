@@ -28,13 +28,12 @@ bad() { printf 'FAIL %s\n' "$*"; fails=$((fails + 1)); }
 mkfix()
 {
     rm -rf "${FX}"
-    mkdir -p "${FX}/services/tools/error-msg" \
-        "${FX}/services/common/tests" \
+    mkdir -p "${FX}/services/common/tests" \
         "${FX}/services/common/include/airy" \
         "${FX}/services/po" \
         "${FX}/kernel/include/uapi/linux/airymax"
-    cp "${ROOT}/services/tools/error-msg/error_msg.py" \
-        "${FX}/services/tools/error-msg/"
+    cp "${ROOT}/services/po/error_msg.py" \
+        "${FX}/services/po/"
     cp "${ROOT}/services/common/error_msg_table.c" \
         "${ROOT}/services/common/error_msg.c" \
         "${ROOT}/services/common/error_msg_int.h" \

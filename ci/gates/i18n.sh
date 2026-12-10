@@ -36,7 +36,7 @@ gate_boot
 opts_dir "$@"
 TMP="$(mktemp -d)" || die "无法创建临时目录"
 
-GEN="${TREE}/services/tools/error-msg/error_msg.py"
+GEN="${TREE}/services/po/error_msg.py"
 SERVICE="${TREE}/services"
 HEADER="${TREE}/kernel/include/uapi/linux/airymax/error.h"
 TABLE="${TREE}/services/common/error_msg_table.c"
