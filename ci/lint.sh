@@ -6,7 +6,7 @@
 #
 # 用法: ci/lint.sh [--no-distro | --no-distro-tests]
 #
-# 检查二十一件事：
+# 检查二十二件事：
 #   1. workflow 薄化与命名约束（ci/checks/check_workflows.py）；
 #   2. ci/ 与 tools/ 下每个 shell 脚本可被 bash -n 解析；
 #   3. 函数名不超过 15 字节（ci/checks/name_lint.py，N001，覆盖 shell 与 python）；
@@ -29,7 +29,8 @@
 #  18. 文档契约一致性（ci/ci.sh doc-contract，modmap.toml 与 modmap.rs 同源）；
 #  19. 提交范围与施工图纸产出物的对账（ci/gates/wp-scope.sh，§2.1／§4.1）；
 #  20. 双通路依赖隔离（ci/gates/tui-dock-isolation.sh，§2.2 铁律①）；
-#  21. 提交信息卫生（ci/checks/commit_msg.py，本机路径与措辞判据）。
+#  21. 提交信息卫生（ci/checks/commit_msg.py，本机路径与措辞判据）；
+#  22. 施工账本可复现与债号稳定（ci/gates/ledger-check.sh，DOC-01）。
 #
 # 第 19 项只在开发机上可判：册子在 docs-closed，单仓检出看不到。门禁因此
 # 会退 3（不适用），下面的分支把 3 与「通过」分开——跳过必须说出来。
@@ -283,6 +284,18 @@ if bash "${ROOT}/ci/ci.sh" docs-links; then
     say "通过"
 else
     err "文档悬空链接未通过（ci/ci.sh docs-links）"
+    rc=1
+fi
+endgroup
+
+group "施工账本可复现"
+# 账本区块由种子生成，手改过的账本会让「进度」失去事实源，债号增删更会让
+# 闭合关系悄悄断掉。单仓检出无文档树时门禁自身退 0 并打印不适用，与上一项
+# 同口径；判据本体由 ci/tests/test_ledger_check.sh 用夹具覆盖。
+if bash "${ROOT}/ci/ci.sh" ledger-check; then
+    say "通过"
+else
+    err "施工账本漂移或债号不稳定（ci/ci.sh ledger-check）"
     rc=1
 fi
 endgroup

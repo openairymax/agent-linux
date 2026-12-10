@@ -64,7 +64,7 @@ stub()
     local rc="$1" msg="$2" dir="$3"
 
     mkdir -p "${dir}/10-references/generators"
-    cat >"${dir}/10-references/generators/bp_004_gen.py" <<EOF
+    cat >"${dir}/10-references/generators/bp_005_gen.py" <<EOF
 import sys
 print("argv:" + " ".join(sys.argv[1:]))
 print("${msg}")

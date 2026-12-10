@@ -82,9 +82,12 @@
    ``refs/heads/v0.0.4``，判负为「无此分支」（run 42335415156 即如此，
    代价是整轮组装在第一步就落空）。命名空间是调用方的已知事实，必须由
    调用方写明，而不是让门禁去猜。
-20. 每个 ``ci/gates/*.sh`` 都必须有调用方：workflow 或 ``ci/lint.sh`` 里的
-   ``ci/ci.sh <gate>``、同名的 ``ci/tests/test_<gate>.sh``，或在
-   ``ci/baseline/gate-owners.tsv`` 登记。反向同样成立：登记的每个名字都要
+20. 每个 ``ci/gates/*.sh`` 都必须有执行入口：workflow、``ci/lint.sh`` 或
+   其它门禁里的 ``ci/ci.sh <gate>``、直接 ``bash .../ci/gates/<gate>.sh``，
+   或在 ``ci/baseline/gate-owners.tsv`` 登记。同名的
+   ``ci/tests/test_<gate>.sh`` 只是回归夹具，不算执行入口——第 21 条要求
+   每个门禁都有夹具，若夹具也算调用方，这条规则就对所有门禁恒真。
+   反向同样成立：登记的每个名字都要
    有对应的 ``ci/gates/<name>.sh``，且每行列数恰好为 3，否则改名之后登记
    悬空，读者仍以为它有人执行。缺了这条，门禁会静默漂成无人执行的文档：
    当前树里 alk-size、system-inventory、session-switch 与 closure-pool 四个
@@ -170,6 +173,14 @@ JOB_HEAD = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
 
 # 门禁引用：ci/ci.sh 后面紧跟的门禁名（``--list``、``-h`` 等选项不算）。
 GATE_REF = re.compile(r"ci/ci\.sh[\"']?\s+([a-z][a-z0-9-]*)")
+# 直接执行：``bash .../ci/gates/<name>.sh``。只认 bash/sh 命令位的调用，
+# 赋值与注释里出现的路径不是执行者。
+GATE_RUN = re.compile(
+    r"(?:^|[;&|]|\b(?:if|then|do|else))\s*(?:bash|sh)\s+[^#\n]*?ci/gates/([a-z0-9-]+)\.sh",
+    re.MULTILINE)
+# 编排表条目：gate-set.sh 的 STEPS 由 ``bash ci/ci.sh "${argv[@]}"`` 执行，
+# 门禁名只出现在表里，须按表格式识别；否则真实执行者会被判成孤儿。
+SET_SPEC = re.compile(r"^\s*'QG-\d+\|([a-z0-9-]+)(?:\s|')", re.MULTILINE)
 GATE_USAGE = re.compile(r"^# 用法:", re.MULTILINE)
 
 # 供应链：uses: 只认 40 位提交 SHA，且要带 ``# <版本>`` 溯源注释。
@@ -489,15 +500,20 @@ def test_gate(path: Path) -> str:
 
 
 def gate_callers() -> set[str]:
-    """有自动调用方的门禁名：workflow 与 lint.sh 的 ci/ci.sh 调用，同名回归脚本。
+    """有执行入口的门禁名：workflow、lint.sh 与其它门禁里的真实调用。
 
     注释里提到的名字不算调用：本判据要回答的是「谁真的执行它」，而不是
-    「谁在文中提过它」。
+    「谁在文中提过它」。同名夹具也不算——它是第 21 条的回归覆盖；若把
+    夹具当调用方，第 20 条就对每个有夹具的门禁恒真，孤儿永远判不出来。
     """
     out: set[str] = set()
     for job in (*WORKFLOWS.glob("*.yml"), LINT):
         out.update(GATE_REF.findall(code_lines(job.read_text())))
-    out.update(test_gate(p) for p in TESTS.glob("test_*.sh"))
+    for gate in CIGATES.glob("*.sh"):
+        text = code_lines(gate.read_text())
+        out.update(GATE_REF.findall(text))
+        out.update(GATE_RUN.findall(text))
+        out.update(SET_SPEC.findall(text))
     return out
 
 

@@ -23,3 +23,6 @@ system-inventory	manual	R-02（0.0.4 装机后完整性）：需装机完成的�
 session-switch	manual	U-10（0.0.5 中文会话切换）：需真实 GPU 与 D-Bus 才能切 VT，计划由 tui-e2e 接线；功能尚未落地，当前只能真机执行
 closure-pool	manual	播种机入口（0.0.4 闭包交付）：需宿主机自带 dnf/createrepo_c 与国内镜像出口（托管 runner 到国内镜像仅 16–22 KiB/s）；调用形态记录在 ci/gates/pool-seed.sh 头注释
 gate-evidence	manual	EV-02（0.0.5 发行证据）：需取回指定提交一次成功门禁轮次的制品，并要求仓库读令牌；发行轮在发行机执行，不随每次推送运行
+hw-matrix	manual	HW-01/HW-02（V-10 硬件能力矩阵）：判据读目标机 sysfs/procfs 的显示、无线、音频、输入、背光节点；托管 runner 没有这五类硬件，流水线只能对抓取下来的证据树复算，取证在实机执行
+disk-layout	manual	DISK-01（分区布局）：需装机后 / 与 /data 的真实分区快照（airy-disk --json status）；runner 上没有受测机器，快照只能在目标机取证后离线复算
+module-signature	manual	V-16/KM-01（模块签名与污染位）：需解包后的安装树 usr/lib/modules（或目标机根）；流水线只产出 ISO 与 RPM 闭包，不展开安装树，故只能在实机或取证机执行
