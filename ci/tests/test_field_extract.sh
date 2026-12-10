@@ -4,12 +4,13 @@
 # ===========================================================================
 # ci/tests/test_field_extract.sh — TUI 实机取证还原的回归
 #
-# 断言十类情形：正常记录与原始帧被还原成 .field 与 raw/；同一行在日志里
+# 断言十三类情形：正常记录与原始帧被还原成 .field 与 raw/；同一行在日志里
 # 出现多次只处理一次；base64 损坏必须判负并指到行；验收剖面下缺少四格中
 # 任一格必须判负并指出架构/用例；分块帧能按 rid 重组；转发副本被截断时
 # 不连累直写副本；console 抹掉换行导致两条记录粘在同一行时按令牌拆开；
 # 空正文的原始帧仍按记录还原，不与「缺少路径行」混淆；直读面审计按记录
-# 还原；审计缺 AIRYMAX- 判定行必须判负。
+# 还原；审计缺判定行必须判负；验收剖面下审计是必需项，缺席或未 pass 必须
+# 判负。
 #
 # 用法: bash ci/tests/test_field_extract.sh
 # 退出码: 0 全部通过；1 有断言失败。
@@ -262,6 +263,45 @@ mkdir -p "${leg11}"
 } >"${leg11}/boot.log"
 check "审计缺判定行判负" 1 "审计记录缺少判定行" \
     --dir "${tmp}/out/leg11" --out "${tmp}/restore11"
+
+# cells ARCH —— 造齐四格记录，供验收剖面的审计断言使用。
+cells()
+{
+    local arch="$1" case_
+    for case_ in probe-stale render-slow tty-small display-zh; do
+        printf 'AIRYMAX-FIELD|%s\n' \
+            "$(enc "${arch}-${case_}.field" "$(mkfield "${arch}" "${case_}" pass)")"
+    done
+}
+
+leg12="${tmp}/out/leg12/run-usb-1"
+mkdir -p "${leg12}"
+{
+    cells x86_64
+    printf 'AIRYMAX-FIELD|%s\n' "$(enc raw/x86_64-syscalls.audit \
+        'AIRYMAX-TUI-AUDIT verdict=pass opens=12 self=2')"
+} >"${leg12}/boot.log"
+check "验收剖面审计通过" 0 "字段记录已还原" \
+    --dir "${tmp}/out/leg12" --out "${tmp}/restore12" --require
+
+leg13="${tmp}/out/leg13/run-usb-1"
+mkdir -p "${leg13}"
+{
+    cells x86_64
+    printf 'AIRYMAX-FIELD|%s\n' "$(enc raw/x86_64-syscalls.audit \
+        "$(printf '%s\n' 'AIRYMAX-TUI-AUDIT violation path=/sys/class/drm' \
+            'AIRYMAX-TUI-AUDIT verdict=fail opens=9 violations=1')")"
+} >"${leg13}/boot.log"
+check "审计未通过必须判负" 1 "直读面审计未通过 x86_64" \
+    --dir "${tmp}/out/leg13" --out "${tmp}/restore13" --require
+
+leg14="${tmp}/out/leg14/run-usb-1"
+mkdir -p "${leg14}"
+{
+    cells x86_64
+} >"${leg14}/boot.log"
+check "验收剖面缺审计必须判负" 1 "缺少直读面审计 x86_64" \
+    --dir "${tmp}/out/leg14" --out "${tmp}/restore14" --require
 
 if [ "${fails}" -ne 0 ]; then
     printf '%d 条断言失败\n' "${fails}"

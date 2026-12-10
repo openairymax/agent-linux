@@ -12,25 +12,29 @@
 # 每块单独可解码，本门禁按 rid 重组到 --out：
 #   <arch>-<case>.field   由采集器生成，带 AIRYMAX-TUI-FIELD/1 标记
 #   raw/<arch>-<case>.frame
-#   raw/<arch>-syscalls.audit  TUI 直读面的 syscall 审计（旁证，可缺席）
+#   raw/<arch>-syscalls.audit  TUI 直读面的 syscall 审计（验收剖面下必需）
 #
 # 分块的必要性来自 console 的长度限制：数 KB 的单行经 journal 转发时会
 # 被内核拆成多条记录，拆出的尾行丢掉前缀后无法还原。短块远低于该上限，
 # 且缺块能精确指到 rid 与序号。
 #
 # 旧单行格式 AIRYMAX-FIELD|<base64(路径 + 换行 + 内容)> 仍然接受，便于用
-# 既有验收产物复跑本门禁。
+# 既有验收产物复跑本门禁；验收剖面除外——审计是必需项，修复前没有审计的
+# 产物不能用 --require 复跑。
 #
 # 同一条记录在日志里出现两次：脚本 stdout 经 journal 转发（行首带
 # 「[时间] 标识[pid]: 」前缀），con_serial 直写（行首即令牌）。转发副本
 # 可能被截断，因此带前缀的行解码或落盘失败只记注记，行首即令牌的行才
 # 判负。同一行重复出现只处理一次。
 #
+# 审计不按用例计，也不参与四格覆盖，但它是判据而不是旁证：采集端每轮都发
+# 一条，缺 strace 时发 verdict=skip 而不是空。验收剖面（--require）下每个
+# 出现过的架构都必须有审计且 verdict=pass——没有证据不等于通过。
+#
 # 判负项：无前缀的行 base64 解不开、缺路径行、架构或用例越出发布集合、
-# 记录缺标记、记录内 case/arch 与文件名不符、审计记录没有 AIRYMAX- 判定行、
-# 分块缺块或越界。--require
-# （或 ACCEPTANCE=1）还要求每个出现过的架构覆盖全部四格且 result=pass；
-# 没有任何记录同样判负。
+# 记录缺标记、记录内 case/arch 与文件名不符、审计记录没有判定行、分块缺块
+# 或越界。--require（或 ACCEPTANCE=1）还要求每个出现过的架构覆盖全部四格
+# 且 result=pass，并附一条 verdict=pass 的审计；没有任何记录同样判负。
 #
 # 目录不存在按「该腿未运行」处理，退出 0，与 tap-extract 一致：装机失败
 # 由上一段判红，本段不该因为缺少同一条腿的产物再报一次无关失败。
@@ -59,6 +63,8 @@ FIELDS=0
 FRAMES=0
 AUDITS=0
 ARCHS=""
+AUDITED=""
+AVERD=""
 STRICT=1
 
 usage()
@@ -171,21 +177,36 @@ land()
     esac
 }
 
+# audit_verdict ARCH —— 取该架构审计的结论词；没有记录时为空。
+audit_verdict()
+{
+    local pair
+    for pair in ${AVERD}; do
+        case "${pair}" in
+            "${1}="*) printf '%s' "${pair#*=}"; return 0 ;;
+        esac
+    done
+}
+
 # land_audit LOG NO PATH BODY —— 落盘直读面审计并校验判定行。
 #
-# 审计是四格之外的旁证：采集端每次都发一条，缺 strace 时内容是
-# verdict=skip 而不是空。旧验收产物没有这一条，故只做「有则核」，
-# 不参与 --require 的四格判据。
+# 审计不按用例计，也不参与 --require 的四格覆盖：它是每个架构一条的判据，
+# 由验收段单独核对是否存在且 verdict=pass。判定词由工具给出（pass/fail/
+# empty/skip），本门禁只核形态与结论，不重算工具的判据。
 land_audit()
 {
-    local log="$1" no="$2" path="$3" body="$4" dest="${OUT}/$3"
+    local log="$1" no="$2" path="$3" body="$4" dest="${OUT}/$3" vd
 
-    printf '%s\n' "${body}" | grep -q '^AIRYMAX-' ||
+    vd="$(printf '%s\n' "${body}" |
+        sed -n 's/^AIRYMAX-TUI-AUDIT verdict=\([a-z]*\).*/\1/p' | tail -n 1)"
+    [ -n "${vd}" ] ||
         { judge "${log}:${no}: 审计记录缺少判定行: ${path}"; return 0; }
     mkdir -p "$(dirname "${dest}")" &&
         printf '%s\n' "${body}" >"${dest}" ||
         { judge "${log}:${no}: 无法写入: ${path}"; return 0; }
     AUDITS=$((AUDITS + 1))
+    AUDITED="${AUDITED} ${ARCH}"
+    AVERD="${AVERD} ${ARCH}=${vd}"
 }
 
 # restore LOG NO BARE ENC —— 解码一条旧单行记录并落盘。
@@ -443,9 +464,15 @@ if [ "${REQUIRE}" -eq 1 ]; then
             [ -f "${file}" ] && grep -qx 'result=pass' "${file}" ||
                 bad "缺少实机用例 ${arch}/${want}（result=pass）"
         done
+        has_word "${arch}" "${AUDITED}" ||
+            { bad "缺少直读面审计 ${arch}（raw/${arch}-syscalls.audit）"
+              continue; }
+        vd="$(audit_verdict "${arch}")"
+        [ "${vd}" = "pass" ] ||
+            bad "直读面审计未通过 ${arch}（verdict=${vd}）"
     done
 fi
 
 [ "${FAILS}" -eq 0 ] || exit 1
-say "字段记录已还原到 ${OUT}（字段 ${FIELDS} 条，帧 ${FRAMES} 条）"
+say "字段记录已还原到 ${OUT}（字段 ${FIELDS} 条，帧 ${FRAMES} 条，审计 ${AUDITS} 条）"
 exit 0
