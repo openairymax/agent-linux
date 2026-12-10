@@ -67,6 +67,7 @@ ci/
 |------|--------|------|
 | `execstack_regress.py` | `gates/wx-policy.sh`、`tests/test_wx_policy.sh` | 复现 W^X 例外清单的栈执行取证 |
 | `tui_field_collect.sh` | `tests/test_tui_field.sh`、`tui-verify.yml`、`../distro/ci/run-field.sh`、`../distro/ci/run-image-ci.sh` | 目标机取证记录采集 |
+| `tui_sys_audit.sh` | `tests/test_tui_sys_audit.sh`、`../distro/ci/run-field.sh`、`../distro/ci/run-image-ci.sh` | TUI 直读面运行时取证（AC-A7） |
 | `wx-table-gen.py` | `tools/os-chk/gates.yaml` | 例外清单到内核只读表的生成器（路径已冻结，见 §4） |
 
 共享桩（假 oras 等）落 `tests/lib/`，它服务的是夹具而不是门禁，因此不进
