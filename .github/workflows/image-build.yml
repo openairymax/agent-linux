@@ -155,6 +155,14 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     steps:
+      # 两个输入的含义互斥：探针轮按 t 键选会话，验收 ISO 走自动登录，
+      # 同一份 ISO 不能同时满足二者。并置时验收腿会拿到一份不自动登录的
+      # 介质、在 3600 秒装机上限里空转，探针轮的取证步又会被验收口径
+      # 覆盖；判据本身就是「同一轮不做两件事」，故在烧任何时间之前判负。
+      - name: Reject conflicting probe inputs
+        if: ${{ inputs.session_probe && inputs.acceptance }}
+        run: echo "session_probe 与 acceptance 互斥：探针按 t 键选会话，验收 ISO 自动登录" >&2; exit 1
+
       # 子模块按需取：递归 checkout 要把九棵树全拉下来，其中 kernel 1.5G，
       # 而组装只有「不复用 Release 内核包」时才读它，其余六棵在组装链里
       # 没有读点。这份下载不影响产物字节，只把每轮固定开销抬高几分钟（W-1）。
@@ -655,7 +663,7 @@ jobs:
       # 把产物落到独立目录，后续 TUI 取证步读不到 install-uefi 即按「该腿
       # 未运行」退出，不会拿会话日志去要求桌面字段。
       - name: Install and cold boot (UEFI, CD-ROM)
-        if: ${{ !cancelled() && (matrix.legs == 'all' || matrix.legs == 'cdrom') && (!inputs.session_probe || matrix.arch == 'x86_64') }}
+        if: ${{ !cancelled() && (matrix.legs == 'all' || matrix.legs == 'cdrom') && (!inputs.session_probe || matrix.probe == 'yes') }}
         timeout-minutes: ${{ matrix.leg_timeout }}
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
@@ -664,7 +672,7 @@ jobs:
       # 会话结论只回答交互是否生效，不构成发行依据：日志单独上传，按 run
       # 取用时与桌面验收的产物互不混淆。
       - name: Upload session probe log
-        if: always() && inputs.session_probe && matrix.arch == 'x86_64'
+        if: always() && inputs.session_probe && matrix.probe == 'yes'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: airymaxos-session-probe-${{ matrix.arch }}
@@ -673,31 +681,35 @@ jobs:
           if-no-files-found: warn
 
       - name: Annotate boot failures (USB)
-        if: failure() && (matrix.legs == 'all' || matrix.legs == 'usb')
+        if: failure() && (matrix.legs == 'all' || matrix.legs == 'usb') && !inputs.session_probe
         run: ci/ci.sh boot-annotate --dir "$RUNNER_TEMP/install-usb"
 
       - name: Annotate boot failures (BIOS)
-        if: failure() && matrix.legs == 'all'
+        if: failure() && matrix.legs == 'all' && !inputs.session_probe
         run: ci/ci.sh boot-annotate --dir "$RUNNER_TEMP/install-bios"
 
+      # 探针轮的启动日志落在 install-probe，注记必须读同一份，否则真失败时
+      # 界面上一句说明都没有。
       - name: Annotate boot failures (UEFI)
-        if: failure() && (matrix.legs == 'all' || matrix.legs == 'cdrom')
-        run: ci/ci.sh boot-annotate --dir "$RUNNER_TEMP/install-uefi"
+        if: failure() && (matrix.legs == 'all' || matrix.legs == 'cdrom') && (!inputs.session_probe || matrix.probe == 'yes')
+        run: ci/ci.sh boot-annotate --dir "$RUNNER_TEMP/${{ inputs.session_probe && 'install-probe' || 'install-uefi' }}"
 
+      # 冒烟 TAP 与字段记录都来自桌面验收腿；探针轮没有这两类产物，
+      # 逐条空跑只会制造「步骤成功」的假象。
       - name: Extract smoke TAP (USB)
-        if: always() && (matrix.legs == 'all' || matrix.legs == 'usb')
+        if: always() && (matrix.legs == 'all' || matrix.legs == 'usb') && !inputs.session_probe
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh tap-extract --dir "$RUNNER_TEMP/install-usb"
 
       - name: Extract smoke TAP (BIOS)
-        if: always() && matrix.legs == 'all'
+        if: always() && matrix.legs == 'all' && !inputs.session_probe
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh tap-extract --dir "$RUNNER_TEMP/install-bios"
 
       - name: Extract smoke TAP (UEFI)
-        if: always() && (matrix.legs == 'all' || matrix.legs == 'cdrom')
+        if: always() && (matrix.legs == 'all' || matrix.legs == 'cdrom') && !inputs.session_probe
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh tap-extract --dir "$RUNNER_TEMP/install-uefi"
@@ -705,19 +717,19 @@ jobs:
       # 字段记录与 TAP 同层提取：同一份 boot.log、同一条腿、同一个验收剖面。
       # --require 由 ACCEPTANCE 归一，缺格只让本步红，不改动冒烟判定。
       - name: Extract TUI field evidence (USB)
-        if: always() && (matrix.legs == 'all' || matrix.legs == 'usb')
+        if: always() && (matrix.legs == 'all' || matrix.legs == 'usb') && !inputs.session_probe
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh field-extract --dir "$RUNNER_TEMP/install-usb" --out "$RUNNER_TEMP/field-usb"
 
       - name: Extract TUI field evidence (BIOS)
-        if: always() && matrix.legs == 'all'
+        if: always() && matrix.legs == 'all' && !inputs.session_probe
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh field-extract --dir "$RUNNER_TEMP/install-bios" --out "$RUNNER_TEMP/field-bios"
 
       - name: Extract TUI field evidence (UEFI)
-        if: always() && (matrix.legs == 'all' || matrix.legs == 'cdrom')
+        if: always() && (matrix.legs == 'all' || matrix.legs == 'cdrom') && !inputs.session_probe
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh field-extract --dir "$RUNNER_TEMP/install-uefi" --out "$RUNNER_TEMP/field-uefi"
