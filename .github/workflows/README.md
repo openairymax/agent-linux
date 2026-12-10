@@ -101,6 +101,11 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
   跳过内核、ISO 与装机腿，用于把用户态改动装到已装机机器上做升级验证；
   该轮只取容器镜像这一件介质，两条架构腿并行，产物名带架构；
   该轮不进入发行位，`release-005 --static` 的路径断言照样在交付前跑一遍。
+- `session_probe: true` — 只跑 x86_64 一条装机腿，冷启动时注入 `t` 键，
+  断言 `AIRYMAX-SESSION choice=tui` 与 `AIRYMAX-SESSION-STATE mode=tui`
+  同时出现：前者证明按键生效，后者证明 TUI 真的起来了。该轮不做桌面
+  验收、不收集验收四件套、不进入发行位，产物为
+  `airymaxos-session-probe-<arch>`。
 
 `release.yml` 的参数含义：
 

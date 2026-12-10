@@ -104,6 +104,12 @@ on:
         description: '只产出系统与发行 RPM 制品（跳过内核、ISO 与装机验收，供实机升级验证）'
         type: boolean
         default: false
+      # 会话探针只回答「按键后选了哪个会话、会话是否真的起来」，不做桌面
+      # 验收；它因此不进入发行位，publish 步骤全部排除该模式。
+      session_probe:
+        description: '装机后按 t 键选择 TUI 会话，收取会话选择证据（不做桌面验收、不发布）'
+        type: boolean
+        default: false
 
 concurrency:
   group: image-build
@@ -554,8 +560,10 @@ jobs:
     # 矩阵下一次失败就丢掉了另一架构的全部装机证据，只能再付一整轮重跑。
     # !cancelled() 只排除用户中断/超时；缺少本 leg 镜像时仍在下载制品处
     # 判负，失败点是真实的、不是被跳过。
-    # rpms_only 轮没有 ISO，装机腿无从开跑。
-    if: ${{ !cancelled() && !inputs.rpms_only }}
+    # rpms_only 轮没有 ISO，装机腿无从开跑。会话探针只用 x86_64 一条腿：
+    # 它验证的是引导期交互与串口结论，架构间共用同一份会话选择实现，
+    # 探针轮不必占满两条架构的运行位。
+    if: ${{ !cancelled() && !inputs.rpms_only && (!inputs.session_probe || matrix.arch == 'x86_64') }}
     timeout-minutes: 360
     # 写权限按 job 收口：只有本 job 需要写发布页（通道清单回写）与写 ghcr
     # （ISO 载荷），assemble 保持顶层的只读，不必因为装配而放宽。
@@ -596,7 +604,7 @@ jobs:
       # 通路完全无关。0.0.3 的实机装机失败正是前者错位、后者照常通过。这条
       # 腿放在双固件全量之前，介质布局缺陷在此就地暴露，不必等两个固件都跑完。
       - name: Install and cold boot (UEFI, USB media)
-        if: ${{ !cancelled() && (matrix.legs == 'all' || matrix.legs == 'usb') }}
+        if: ${{ !cancelled() && (matrix.legs == 'all' || matrix.legs == 'usb') && !inputs.session_probe }}
         timeout-minutes: ${{ matrix.leg_timeout }}
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
@@ -622,18 +630,33 @@ jobs:
       # aarch64 没有 legacy BIOS 固件，BIOS 腿只在 x86_64 腿存在：这条腿在
       # 另一条矩阵腿上不是「跳过了一次检查」，而是该架构根本不存在这条通路。
       - name: Install and cold boot (BIOS, CD-ROM)
-        if: ${{ !cancelled() && matrix.legs == 'all' }}
+        if: ${{ !cancelled() && matrix.legs == 'all' && !inputs.session_probe }}
         timeout-minutes: ${{ matrix.leg_timeout }}
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh accept --iso "$AIRYMAX_ISO" --out "$RUNNER_TEMP/install-bios" --arch "${{ matrix.arch }}" --firmware bios --media cdrom --runs 1 --install-timeout ${{ matrix.install_timeout }} --boot-timeout ${{ matrix.boot_timeout }}
 
+      # 会话探针复用本步而不是再加一条装机腿：探针与桌面验收的差别只在冷
+      # 启动时注入一个按键、以及由哪个标记判过，装机前置完全相同。探针轮
+      # 把产物落到独立目录，后续 TUI 取证步读不到 install-uefi 即按「该腿
+      # 未运行」退出，不会拿会话日志去要求桌面字段。
       - name: Install and cold boot (UEFI, CD-ROM)
         if: ${{ !cancelled() && (matrix.legs == 'all' || matrix.legs == 'cdrom') }}
         timeout-minutes: ${{ matrix.leg_timeout }}
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
-        run: ci/ci.sh accept --iso "$AIRYMAX_ISO" --out "$RUNNER_TEMP/install-uefi" --arch "${{ matrix.arch }}" --firmware uefi --media cdrom --runs 1 --install-timeout ${{ matrix.install_timeout }} --boot-timeout ${{ matrix.boot_timeout }}
+        run: ci/ci.sh accept --iso "$AIRYMAX_ISO" --out "$RUNNER_TEMP/${{ inputs.session_probe && 'install-probe' || 'install-uefi' }}" --arch "${{ matrix.arch }}" --firmware uefi --media cdrom --runs 1 --install-timeout ${{ matrix.install_timeout }} --boot-timeout ${{ matrix.boot_timeout }} ${{ inputs.session_probe && '--boot-keys t' || '' }}
+
+      # 会话结论只回答交互是否生效，不构成发行依据：日志单独上传，按 run
+      # 取用时与桌面验收的产物互不混淆。
+      - name: Upload session probe log
+        if: always() && inputs.session_probe
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: airymaxos-session-probe-${{ matrix.arch }}
+          path: ${{ runner.temp }}/install-probe
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Annotate boot failures (USB)
         if: failure() && (matrix.legs == 'all' || matrix.legs == 'usb')
@@ -709,12 +732,12 @@ jobs:
       # 资产名时，哪一份生效取决于完成顺序，发行物就不再由矩阵声明决定。
       # aarch64 的发行位因此落在 usb 实例；cdrom 实例只收装机证据。
       - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1
-        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
+        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes' && !inputs.session_probe
 
       # 幂等判据是「同 tag 同摘要」，重建同版本发行物必然摘要不同，故覆盖只
       # 能由输入显式开启：默认仍拒绝替换，避免把一次误触当成发行。
       - name: Publish ISO to ghcr.io
-        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
+        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes' && !inputs.session_probe
         env:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -726,7 +749,7 @@ jobs:
       # 自镜像自带的 image-ci-manifest.txt（随制品一起下载），因此证明里的值
       # 与装机后 /etc/airymaxos-build 逐字相同——这是「装机可反查」的全部依据。
       - name: Build ISO provenance attestation
-        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
+        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes' && !inputs.session_probe
         env:
           TAG: ${{ inputs.release_tag }}
         run: ci/ci.sh attest build --out "$RUNNER_TEMP/image" --tag "$TAG" --arch "${{ matrix.arch }}"
@@ -734,7 +757,7 @@ jobs:
       # 推后回读比对摘要、buildId 与字节，任一处不符即红：证明本身也要能被
       # 验证，否则它只是另一段自述。
       - name: Publish ISO provenance attestation
-        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
+        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes' && !inputs.session_probe
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.release_tag }}
@@ -744,7 +767,7 @@ jobs:
       # 不等即不产出（生成器退 1，本步红）。放在发布之后是因为账本由
       # iso-publish 写出——提前生成等于给未经账本自证的字节发摘要。
       - name: Download release rpms
-        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
+        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes' && !inputs.session_probe
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: airymaxos-release-rpms-${{ matrix.arch }}
@@ -755,13 +778,13 @@ jobs:
       # 目录、noarch 归属）之后才见差集，静态核对照常全绿直到装机才暴露。
       # 输入与发版页同源——刚下载的两包，判据仍只由 release-005 持有。
       - name: Verify release rpm paths
-        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
+        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes' && !inputs.session_probe
         env:
           TAG: ${{ inputs.release_tag }}
         run: ci/ci.sh release-005 --static --rpm "$RUNNER_TEMP/relch" --tag "$TAG"
 
       - name: Generate release channel manifest
-        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
+        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes' && !inputs.session_probe
         env:
           TAG: ${{ inputs.release_tag }}
         run: ci/ci.sh release-channel --out "$RUNNER_TEMP/image" --rpm-dir "$RUNNER_TEMP/relch" --version "${TAG#v}" --arch "${{ matrix.arch }}"
@@ -773,7 +796,7 @@ jobs:
       # ISO 已是重建后的字节，两侧各自都能自证，却没有一处把它们对起来。门禁
       # 写前按客户端解析器复验版本同源，写后按资产 id 取回比对字节。
       - name: Publish release channel manifest
-        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes'
+        if: success() && inputs.release_tag != '' && !inputs.acceptance && matrix.publish == 'yes' && !inputs.session_probe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.release_tag }}
@@ -785,7 +808,7 @@ jobs:
       # 三条腿各给一个 --dir：腿目录缺失（前腿失败、后续腿被跳过）本身
       # 就是证据的一部分，按四件套全缺登记，不影响其余腿入包。
       - name: Collect acceptance evidence
-        if: always() && matrix.legs == 'all'
+        if: always() && matrix.legs == 'all' && !inputs.session_probe
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh evidence --out "$RUNNER_TEMP/evidence" --dir "$RUNNER_TEMP/install-usb" --dir "$RUNNER_TEMP/install-bios" --dir "$RUNNER_TEMP/install-uefi" --extra "$RUNNER_TEMP/image/desktop/iso/iso-oci.txt" --extra "$RUNNER_TEMP/image/${{ matrix.channel }}"
