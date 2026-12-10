@@ -30,6 +30,7 @@ tools/
 │   ├── aggregate-subrepo-ci.py  # Leaf-repo CI status aggregator
 │   ├── check-copyright.py       # Copyright/SPDX header gate
 │   ├── codeowners.py            # MAINTAINERS → CODEOWNERS projection (`--check` drift gate)
+│   ├── requirements-dev.txt     # Test dependency (pytest)
 │   ├── tests/                   # pytest suite (CODEOWNERS 投影契约)
 │   └── README.md                # Tool-group documentation
 ├── tap/                         # TAP toolchain (kselftest + KUnit evidence)
@@ -65,6 +66,7 @@ tools/
 │   ├── dsl_codegen.py           # IR → pure C decision table header
 │   ├── templates/               # Jinja2 decision-table template
 │   ├── examples/                # .adl contract source + committed generated header
+│   ├── requirements-dev.txt     # Test toolchain (codegen deps + pytest)
 │   ├── tests/                   # pytest suite (lexer/parser/semantics/codegen/compile)
 │   ├── Makefile                 # Local DSL compiler driver
 │   └── README.md                # Tool contract and usage

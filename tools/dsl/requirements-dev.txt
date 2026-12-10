@@ -1,0 +1,4 @@
+# tools/dsl/requirements-dev.txt — 测试工具链依赖（CI 与本地开发）
+# 用例经 conftest 复用 tools/codegen 的渲染环境，依赖取其清单，
+# 避免两处各自钉版本后在升级时失配。
+-r ../codegen/requirements-dev.txt
