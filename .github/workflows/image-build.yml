@@ -521,11 +521,16 @@ jobs:
           # channel 是该项装配出的通道清单名（x86_64 沿用 0.0.5 装机端写死
           # 的 channel.json），publish 决定该项是否占用发行位：每条架构只能
           # 有一个实例发布，否则同一 tag 上两份 ISO / 两种清单各执一词。
+          # probe 标记本项在会话探针轮是否真的有活干：矩阵取值在 job 级不可
+          # 见，只能落在步级条件上。探针轮只跑 x86_64 一条腿，其余实例的
+          # 装机与取证步骤必须一并跳过——否则它们会带着空证据包正常收尾，
+          # 界面上是一颗绿点，实际什么都没跑。
           - arch: x86_64
             runner: ubuntu-24.04
             legs: all
             channel: channel.json
             publish: 'yes'
+            probe: 'yes'
             leg_timeout: 80
             install_timeout: 3600
             boot_timeout: 900
@@ -542,6 +547,7 @@ jobs:
             leg_dir: install-usb
             channel: channel-aarch64.json
             publish: 'yes'
+            probe: 'no'
             leg_timeout: 240
             install_timeout: 9000
             boot_timeout: 2400
@@ -551,6 +557,7 @@ jobs:
             leg_dir: install-uefi
             channel: channel-aarch64.json
             publish: 'no'
+            probe: 'no'
             leg_timeout: 240
             install_timeout: 9000
             boot_timeout: 2400
@@ -563,7 +570,8 @@ jobs:
     # rpms_only 轮没有 ISO，装机腿无从开跑。会话探针只用 x86_64 一条腿：
     # 它验证的是引导期交互与串口结论，架构间共用同一份会话选择实现，
     # 探针轮不必占满两条架构的运行位；矩阵取值在 job 级不可见，因此这条
-    # 约束落在那条腿自己的条件里，其余实例空跑取证步骤后正常收尾。
+    # 约束落在步级条件（matrix.probe）上，无活可干的实例只走 checkout，
+    # 不再下载镜像、装 qemu 或上传空证据包。
     if: ${{ !cancelled() && !inputs.rpms_only }}
     timeout-minutes: 360
     # 写权限按 job 收口：只有本 job 需要写发布页（通道清单回写）与写 ghcr
@@ -582,23 +590,28 @@ jobs:
       # 整轮产物拿不到通道且失败点在最后一步。取法与组装段同一份清单，
       # 漏列会被 submodules.sh 的空目录校验拦在起步。
       - name: Checkout submodules
+        if: ${{ !inputs.session_probe || matrix.probe == 'yes' }}
         run: ci/ci.sh submodules
 
       - name: Free runner disk
+        if: ${{ !inputs.session_probe || matrix.probe == 'yes' }}
         run: ci/ci.sh free-disk
 
       # qemu 与 /dev/kvm 权限同属装机前置：分开两步只会让缺权限在装机跑了
       # 半小时后以超时形式暴露。
       - name: Install QEMU, UEFI firmware, enable KVM
+        if: ${{ !inputs.session_probe || matrix.probe == 'yes' }}
         run: ci/ci.sh qemu-setup --firmware both --arch "${{ matrix.arch }}"
 
       - name: Download image artifact
+        if: ${{ !inputs.session_probe || matrix.probe == 'yes' }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: airymaxos-image-${{ matrix.arch }}
           path: ${{ runner.temp }}/image
 
       - name: Verify ISO checksum
+        if: ${{ !inputs.session_probe || matrix.probe == 'yes' }}
         run: ci/ci.sh iso-checksum --dir "$RUNNER_TEMP/image"
 
       # 真机安装介质是 U 盘：固件按 MBR/GPT 找到 ESP，与 -cdrom 的 El Torito
@@ -710,8 +723,9 @@ jobs:
         run: ci/ci.sh field-extract --dir "$RUNNER_TEMP/install-uefi" --out "$RUNNER_TEMP/field-uefi"
 
       # 按矩阵项分名，避免单腿实例在合并阶段与三腿实例同名冲突。
+      # 探针轮不产字段记录：它验的是引导期交互，产物只有 session-probe 一项。
       - name: Upload TUI field evidence
-        if: always()
+        if: always() && !inputs.session_probe
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: airymaxos-tui-field-${{ matrix.arch }}${{ matrix.legs != 'all' && format('-{0}', matrix.legs) || '' }}
@@ -817,15 +831,17 @@ jobs:
       # 单腿实例只收自己那条腿：另外两条腿在本实例里根本没有跑，按「整腿
       # 全缺」登记会让验收剖面把没跑的腿误判成缺件。
       - name: Collect acceptance evidence (single leg)
-        if: always() && matrix.legs != 'all'
+        if: always() && matrix.legs != 'all' && (!inputs.session_probe || matrix.probe == 'yes')
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
         run: ci/ci.sh evidence --out "$RUNNER_TEMP/evidence" --dir "$RUNNER_TEMP/${{ matrix.leg_dir }}" --extra "$RUNNER_TEMP/image/desktop/iso/iso-oci.txt" --extra "$RUNNER_TEMP/image/${{ matrix.channel }}"
 
       # 证据制品按矩阵项分名：同名上传会在合并阶段 409，先完成的那项拿到
       # 的名字反过来决定另一项能否写进去。三腿同实例的一项保持原名。
+      # 探针轮没有验收证据可收，上传一只空包只会让「有制品」与「有证据」
+      # 混淆。
       - name: Upload acceptance evidence
-        if: always()
+        if: always() && !inputs.session_probe
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: airymaxos-acceptance-${{ matrix.arch }}${{ matrix.legs != 'all' && format('-{0}', matrix.legs) || '' }}
