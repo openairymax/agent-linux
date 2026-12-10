@@ -12,6 +12,7 @@
 # 每块单独可解码，本门禁按 rid 重组到 --out：
 #   <arch>-<case>.field   由采集器生成，带 AIRYMAX-TUI-FIELD/1 标记
 #   raw/<arch>-<case>.frame
+#   raw/<arch>-syscalls.audit  TUI 直读面的 syscall 审计（旁证，可缺席）
 #
 # 分块的必要性来自 console 的长度限制：数 KB 的单行经 journal 转发时会
 # 被内核拆成多条记录，拆出的尾行丢掉前缀后无法还原。短块远低于该上限，
@@ -26,7 +27,8 @@
 # 判负。同一行重复出现只处理一次。
 #
 # 判负项：无前缀的行 base64 解不开、缺路径行、架构或用例越出发布集合、
-# 记录缺标记、记录内 case/arch 与文件名不符、分块缺块或越界。--require
+# 记录缺标记、记录内 case/arch 与文件名不符、审计记录没有 AIRYMAX- 判定行、
+# 分块缺块或越界。--require
 # （或 ACCEPTANCE=1）还要求每个出现过的架构覆盖全部四格且 result=pass；
 # 没有任何记录同样判负。
 #
@@ -55,6 +57,7 @@ OUT=""
 REQUIRE=0
 FIELDS=0
 FRAMES=0
+AUDITS=0
 ARCHS=""
 STRICT=1
 
@@ -103,6 +106,9 @@ split_path()
             KIND="field"
             ARCH="${1%%-*}"
             PCASE="${1#*-}"; PCASE="${PCASE%.field}" ;;
+        raw/x86_64-syscalls.audit|raw/aarch64-syscalls.audit)
+            KIND="audit"
+            ARCH="${1#raw/}"; ARCH="${ARCH%%-*}" ;;
         *) return 1 ;;
     esac
     return 0
@@ -142,6 +148,10 @@ land()
     esac
     split_path "${path}" ||
         { judge "${log}:${no}: 路径越界: ${path}"; return 0; }
+    if [ "${KIND}" = "audit" ]; then
+        land_audit "${log}" "${no}" "${path}" "${body}"
+        return 0
+    fi
     has_word "${PCASE}" "${CASES}" ||
         { judge "${log}:${no}: 用例越界: ${path}"; return 0; }
     dest="${OUT}/${path}"
@@ -159,6 +169,23 @@ land()
         *" ${ARCH} "*) ;;
         *) ARCHS="${ARCHS} ${ARCH}" ;;
     esac
+}
+
+# land_audit LOG NO PATH BODY —— 落盘直读面审计并校验判定行。
+#
+# 审计是四格之外的旁证：采集端每次都发一条，缺 strace 时内容是
+# verdict=skip 而不是空。旧验收产物没有这一条，故只做「有则核」，
+# 不参与 --require 的四格判据。
+land_audit()
+{
+    local log="$1" no="$2" path="$3" body="$4" dest="${OUT}/$3"
+
+    printf '%s\n' "${body}" | grep -q '^AIRYMAX-' ||
+        { judge "${log}:${no}: 审计记录缺少判定行: ${path}"; return 0; }
+    mkdir -p "$(dirname "${dest}")" &&
+        printf '%s\n' "${body}" >"${dest}" ||
+        { judge "${log}:${no}: 无法写入: ${path}"; return 0; }
+    AUDITS=$((AUDITS + 1))
 }
 
 # restore LOG NO BARE ENC —— 解码一条旧单行记录并落盘。
@@ -391,6 +418,7 @@ for log in "${logs[@]}"; do
         }' "${log}" >"${tmp}"
     nf0=${FIELDS}
     nm0=${FRAMES}
+    na0=${AUDITS}
     while IFS=$'\t' read -r kind no bare rest; do
         [ -n "${rest}" ] || continue
         case "${kind}" in
@@ -399,7 +427,7 @@ for log in "${logs[@]}"; do
         esac
     done <"${tmp}"
     assemble "${log}"
-    say "${log} → ${OUT}（字段 $((FIELDS - nf0)) 条，帧 $((FRAMES - nm0)) 条）"
+    say "${log} → ${OUT}（字段 $((FIELDS - nf0)) 条，帧 $((FRAMES - nm0)) 条，审计 $((AUDITS - na0)) 条）"
 done
 
 if [ "${REQUIRE}" -eq 1 ]; then

@@ -4,11 +4,12 @@
 # ===========================================================================
 # ci/tests/test_field_extract.sh — TUI 实机取证还原的回归
 #
-# 断言八类情形：正常记录与原始帧被还原成 .field 与 raw/；同一行在日志里
+# 断言十类情形：正常记录与原始帧被还原成 .field 与 raw/；同一行在日志里
 # 出现多次只处理一次；base64 损坏必须判负并指到行；验收剖面下缺少四格中
 # 任一格必须判负并指出架构/用例；分块帧能按 rid 重组；转发副本被截断时
 # 不连累直写副本；console 抹掉换行导致两条记录粘在同一行时按令牌拆开；
-# 空正文的原始帧仍按记录还原，不与「缺少路径行」混淆。
+# 空正文的原始帧仍按记录还原，不与「缺少路径行」混淆；直读面审计按记录
+# 还原；审计缺 AIRYMAX- 判定行必须判负。
 #
 # 用法: bash ci/tests/test_field_extract.sh
 # 退出码: 0 全部通过；1 有断言失败。
@@ -237,6 +238,30 @@ elif [ -n "$(cat "${tmp}/restore9/raw/x86_64-tty-small.frame")" ]; then
     fail "空帧内容不为空" \
         "$(cat "${tmp}/restore9/raw/x86_64-tty-small.frame")"
 fi
+
+leg10="${tmp}/out/leg10/run-usb-1"
+mkdir -p "${leg10}"
+{
+    chunked b10c0de1 \
+        "raw/x86_64-syscalls.audit"$'\n'"AIRYMAX-TUI-AUDIT verdict=pass opens=0"
+    chunked b10c0de2 \
+        "x86_64-probe-stale.field"$'\n'"$(mkfield x86_64 probe-stale pass)"
+} >"${leg10}/boot.log"
+check "直读审计按记录还原" 0 "审计 1 条" \
+    --dir "${tmp}/out/leg10" --out "${tmp}/restore10"
+if ! grep -qx 'AIRYMAX-TUI-AUDIT verdict=pass opens=0' \
+        "${tmp}/restore10/raw/x86_64-syscalls.audit" 2>/dev/null; then
+    fail "审计未落盘" "$(ls -R "${tmp}/restore10" 2>/dev/null)"
+fi
+
+leg11="${tmp}/out/leg11/run-usb-1"
+mkdir -p "${leg11}"
+{
+    chunked b10c0de3 \
+        "raw/x86_64-syscalls.audit"$'\n'"no verdict line"
+} >"${leg11}/boot.log"
+check "审计缺判定行判负" 1 "审计记录缺少判定行" \
+    --dir "${tmp}/out/leg11" --out "${tmp}/restore11"
 
 if [ "${fails}" -ne 0 ]; then
     printf '%d 条断言失败\n' "${fails}"
