@@ -139,13 +139,25 @@ embed_before()
 }
 
 # 步数自洽：重编号时只要漏掉一行，装机日志里的阶段号就会与总步数不一致，
-# 现场按步号判断进度就会错位。所有 airy_step 的总数必须只有一个取值。
+# 现场按步号判断进度就会错位。总数唯一的约束按 %post 段成立，不跨段比较：
+# 装机有引导装载与系统收尾两个独立段，各自从 1 编号，段间总数本就不同
+# （BIOS 两步、EFI 三步 vs 收尾十步），跨段取并集会把合法剖面判负。
 chk_steps()
 {
-    local f n hits
+    local f multi hits
 
-    n=$(awk '$1 == "airy_step" { print $3 }' "$1" | sort -u | wc -l)
-    [ "${n}" -eq 1 ] || bad "$(basename "$1") 的 airy_step 总数不唯一"
+    multi=$(awk '
+        $1 == "%post" { seg++ }
+        $1 == "airy_step" {
+            key = seg SUBSEP $3
+            if (!(key in seen)) { seen[key] = 1; cnt[seg]++ }
+        }
+        END {
+            for (s in cnt)
+                if (cnt[s] > 1) printf "段%s=%d种 ", s, cnt[s]
+        }' "$1")
+    [ -z "${multi}" ] ||
+        bad "$(basename "$1") 的 airy_step 总数不唯一 ${multi}"
     hits=$(awk '$1 == "airy_step" && $4 == "rtc" && $2 != $3 { print $2"/"$3 }' \
         "$1")
     [ -z "${hits}" ] ||
