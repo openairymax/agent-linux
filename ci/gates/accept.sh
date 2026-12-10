@@ -7,8 +7,11 @@
 # 用法: ci/gates/accept.sh --iso FILE --out DIR [--acceptance]
 #                          [--arch x86_64|aarch64]
 #                          [--firmware both|bios] [--runs N]
-#                          [--media cdrom|usb]
+#                          [--media cdrom|usb] [--boot-keys KEYS]
 #                          [--install-timeout SECS] [--boot-timeout SECS]
+#
+# --boot-keys 让冷启动腿在 guest 内按键，用于验证引导期会话选择：此时期望
+# 标记换成会话选择行与 TUI 就绪行，因为 TUI 路径按设计不启动桌面。
 #
 # --arch 决定宿主上的模拟器与固件（qemu-system-<arch>、OVMF/AAVMF），缺省
 # x86_64。跨架构没有 KVM，装机入口会自动回落到 TCG；调用方要相应放宽
@@ -53,6 +56,7 @@ RUNS=1
 INSTALL_TIMEOUT=3600
 BOOT_TIMEOUT=900
 ARCH="x86_64"
+KEYS=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -63,6 +67,7 @@ while [ "$#" -gt 0 ]; do
         --media)           MEDIA="${2:-}"; shift 2 ;;
         --runs)            RUNS="${2:-}"; shift 2 ;;
         --arch)            ARCH="${2:-}"; shift 2 ;;
+        --boot-keys)       KEYS="${2:-}"; shift 2 ;;
         --install-timeout) INSTALL_TIMEOUT="${2:-}"; shift 2 ;;
         --boot-timeout)    BOOT_TIMEOUT="${2:-}"; shift 2 ;;
         -h|--help)
@@ -79,10 +84,15 @@ done
 
 markers=(AIRYMAX-DESKTOP-READY AIRYMAX-NET-READY)
 [ "$(airy_profile)" -eq 1 ] && markers=(AIRYMAX-SMOKE-PASS)
+# 按键腿的落点是 TUI 会话：选择结论与 TUI 就绪两条行合起来才能证明「键
+# 生效」且「会话真的起来」，单看选择行无法区分选了但没起来。
+[ -z "${KEYS}" ] || markers=("AIRYMAX-SESSION choice=tui" "AIRYMAX-SESSION-STATE mode=tui")
 marker_args=()
 for m in "${markers[@]}"; do
     marker_args+=(--boot-marker "${m}")
 done
+key_args=()
+[ -z "${KEYS}" ] || key_args=(--boot-keys "${KEYS}")
 
 mkdir -p "${OUT}"
 
@@ -93,7 +103,7 @@ progress_start "${OUT}"
 trap progress_stop EXIT
 "${RUNNER}" --iso "${ISO}" --out "${OUT}" --arch "${ARCH}" \
     --runs "${RUNS}" --firmware "${FIRMWARE}" --media "${MEDIA}" \
-    "${marker_args[@]}" \
+    "${marker_args[@]}" "${key_args[@]}" \
     --install-timeout "${INSTALL_TIMEOUT}" --boot-timeout "${BOOT_TIMEOUT}" \
     | tee "${OUT}/tap.txt"
 rc=$?
