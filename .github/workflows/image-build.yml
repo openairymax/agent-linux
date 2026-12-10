@@ -562,8 +562,9 @@ jobs:
     # 判负，失败点是真实的、不是被跳过。
     # rpms_only 轮没有 ISO，装机腿无从开跑。会话探针只用 x86_64 一条腿：
     # 它验证的是引导期交互与串口结论，架构间共用同一份会话选择实现，
-    # 探针轮不必占满两条架构的运行位。
-    if: ${{ !cancelled() && !inputs.rpms_only && (!inputs.session_probe || matrix.arch == 'x86_64') }}
+    # 探针轮不必占满两条架构的运行位；矩阵取值在 job 级不可见，因此这条
+    # 约束落在那条腿自己的条件里，其余实例空跑取证步骤后正常收尾。
+    if: ${{ !cancelled() && !inputs.rpms_only }}
     timeout-minutes: 360
     # 写权限按 job 收口：只有本 job 需要写发布页（通道清单回写）与写 ghcr
     # （ISO 载荷），assemble 保持顶层的只读，不必因为装配而放宽。
@@ -641,7 +642,7 @@ jobs:
       # 把产物落到独立目录，后续 TUI 取证步读不到 install-uefi 即按「该腿
       # 未运行」退出，不会拿会话日志去要求桌面字段。
       - name: Install and cold boot (UEFI, CD-ROM)
-        if: ${{ !cancelled() && (matrix.legs == 'all' || matrix.legs == 'cdrom') }}
+        if: ${{ !cancelled() && (matrix.legs == 'all' || matrix.legs == 'cdrom') && (!inputs.session_probe || matrix.arch == 'x86_64') }}
         timeout-minutes: ${{ matrix.leg_timeout }}
         env:
           ACCEPTANCE: ${{ inputs.acceptance }}
@@ -650,7 +651,7 @@ jobs:
       # 会话结论只回答交互是否生效，不构成发行依据：日志单独上传，按 run
       # 取用时与桌面验收的产物互不混淆。
       - name: Upload session probe log
-        if: always() && inputs.session_probe
+        if: always() && inputs.session_probe && matrix.arch == 'x86_64'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: airymaxos-session-probe-${{ matrix.arch }}
