@@ -16,11 +16,11 @@
 #   S003 `unreachable!()`    只允许出现在测试上下文（tests/ 目录或文件末尾的
 #                            `#[cfg(test)]` 模块）。产品代码里的不可达断言等价
 #                            于「这条分支我没实现」，正是禁桩要拦的形态。
-#   S004 `unsafe`            一律判负。工作区置 `unsafe_code = "forbid"`，
-#                            任何一处都同时是构建失败；这里提前给出位置，并
-#                            指向豁免的唯一出口（`// SAFETY:` 注释 + 登记
-#                            system/tui/UNSAFE.md），而不是让构建报错成为唯一
-#                            提示。
+#   S004 `unsafe`            工作区置 `unsafe_code = "forbid"`，豁免只有一条路：
+#                            文件登记在扫描根下的 `UNSAFE.md` 并写明理由，且每处
+#                            `unsafe` 紧邻 `// SAFETY:` 注释。两条都满足才放行，
+#                            缺一条即判负并指出缺的是哪条——只让构建报错成为
+#                            唯一提示，等于把「为什么允许」丢在提交历史里。
 #   S005 恒 `Ok(())`         函数体规范化后只剩 `Ok(())`（或 `return Ok(())`）
 #                            即判负。判定范围限产品代码：测试脚手架里的空断言
 #                            辅助函数不承载功能语义。
@@ -57,6 +57,35 @@ TODO = re.compile(r"\btodo!")
 UNIMPL = re.compile(r"\bunimplemented!")
 UNREACH = re.compile(r"\bunreachable!")
 UNSAFE = re.compile(r"\bunsafe\b")
+
+# 豁免登记册的文件名，放在扫描根下；每行一个文件，反引号里写相对路径，
+# 路径之后必须还有理由，只登记不写理由等于没登记。
+LEDGER = "UNSAFE.md"
+LISTED = re.compile(r"`([^`]+\.rs)`")
+
+# `// SAFETY:` 说明行；向上找几行之内都算紧邻。
+SAFETY = re.compile(r"^//\s*SAFETY:")
+NEAR = 6
+
+
+def ledger(base: Path) -> set[str]:
+    """登记册里的豁免文件，路径相对登记册所在目录。"""
+    path = base / LEDGER
+    if not path.is_file():
+        return set()
+    out = set()
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        hit = LISTED.search(line)
+        if hit and line[hit.end():].strip(" \t|—:-"):
+            out.add(hit.group(1).lstrip("./"))
+    return out
+
+
+def justified(raw: str, no: int) -> bool:
+    """第 no 行（1 起）的 unsafe 上方 NEAR 行内是否有 SAFETY 说明。"""
+    lines = raw.splitlines()
+    return any(SAFETY.match(lines[k].strip())
+               for k in range(max(0, no - 1 - NEAR), no - 1))
 
 
 def hide(out: list[str], start: int, end: int) -> None:
@@ -198,7 +227,18 @@ def okbody(clean: str, defs) -> list[int]:
     return held
 
 
-def macros(path: Path, clean: str, cut) -> list[str]:
+def unsafe_note(no: int, text: str, raw: str, allowed: bool) -> str | None:
+    """S004 的一条结论：合格返回 None，否则给出缺哪一条。"""
+    if not UNSAFE.search(text):
+        return None
+    if allowed and justified(raw, no):
+        return None
+    if not allowed:
+        return "unsafe 需 // SAFETY: 注释并登记 system/tui/UNSAFE.md"
+    return "unsafe 缺少紧邻的 // SAFETY: 注释"
+
+
+def macros(path: Path, clean: str, cut, raw: str, allowed: bool) -> list[str]:
     """S001–S004 的逐行判定。"""
     test = "tests" in path.parts
     # split_tests 截到 `#[cfg(test)]` 之前，len(cut) 即产品区的最后一行号；
@@ -213,18 +253,18 @@ def macros(path: Path, clean: str, cut) -> list[str]:
             held.append(f"{path}:{no}: S002 unimplemented! 是桩，须实现或删除")
         if UNREACH.search(text) and not test and no <= tail:
             held.append(f"{path}:{no}: S003 产品代码的 unreachable!，须实现该分支")
-        if UNSAFE.search(text):
-            held.append(f"{path}:{no}: S004 unsafe 需 // SAFETY: 注释并登记 "
-                        "system/tui/UNSAFE.md")
+        why = unsafe_note(no, text, raw, allowed)
+        if why:
+            held.append(f"{path}:{no}: S004 {why}")
     return held
 
 
-def judge(path: Path) -> list[str]:
+def judge(path: Path, base: Path, allowed: set[str]) -> list[str]:
     raw = path.read_text(encoding="utf-8", errors="replace")
     lines = raw.splitlines()
     clean = blank(raw)
     cut = rs_src.split_tests(lines)
-    held = macros(path, clean, cut)
+    held = macros(path, clean, cut, raw, path.relative_to(base).as_posix() in allowed)
     if "tests" not in path.parts:
         held += [f"{path}:{no}: S005 函数体恒 Ok(())，是桩"
                  for no in okbody(clean, rs_src.defs(cut))]
@@ -236,10 +276,11 @@ def main(argv: list[str]) -> int:
     files = 0
     issues = bad
     for base in bases:
+        allowed = ledger(base)
         for path in scan_src.sources(base, (".rs",), scan_src.DEEP):
             files += 1
             try:
-                found = judge(path)
+                found = judge(path, base, allowed)
             except OSError as exc:
                 print(f"{path}: {exc}", file=sys.stderr)
                 issues += 1

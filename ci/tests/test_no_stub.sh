@@ -6,7 +6,8 @@
 #
 # 真实树上零命中是常态，判据只能靠负例驱动：逐条造出 todo!()、unimplemented!()、
 # 产品代码的 unreachable!()、unsafe 与恒 Ok(()) 的函数，断言每条都判负；再造出
-# 注释、字符串、测试上下文与 vendor/ 里的同名形态，断言不误判。
+# 注释、字符串、测试上下文与 vendor/ 里的同名形态，断言不误判。unsafe 的豁免另有
+# 三条：登记且带 SAFETY 说明放行，缺登记、缺说明各判负。
 #
 # 用法: bash ci/tests/test_no_stub.sh
 # 退出码: 0 全部通过；1 有断言失败。
@@ -128,6 +129,44 @@ fresh
 printf 'pub fn boom() {\n    unsafe { std::ptr::null::<u8>(); }\n}\n' >"${tmp}/src/a.rs"
 out="$(run "${tmp}/src")"
 check "unsafe 判拒绝" 1 "$?" "${out}" "S004"
+
+# 豁免要两条同时成立：登记册里有这个文件，且每处 unsafe 上方有 SAFETY 说明。
+# 少任何一条都判负，且消息要指出缺的是哪条——两条都缺时按「未登记」报，
+# 因为它才是必须先补的那条。
+fresh
+cat >"${tmp}/src/UNSAFE.md" <<'EOF'
+# unsafe 豁免登记
+
+| 文件 | 理由 |
+|---|---|
+| `a.rs` | 计数分配器原样转交系统分配器 |
+EOF
+cat >"${tmp}/src/a.rs" <<'EOF'
+// SAFETY: 原样转交系统分配器，不改变指针与布局语义。
+unsafe impl Send for Counter {}
+EOF
+out="$(run "${tmp}/src")"
+check "登记且带 SAFETY 的 unsafe 放行" 0 "$?" "${out}" "0 issue(s)"
+
+fresh
+cat >"${tmp}/src/UNSAFE.md" <<'EOF'
+# unsafe 豁免登记
+
+| 文件 | 理由 |
+|---|---|
+| `a.rs` | 计数分配器原样转交系统分配器 |
+EOF
+printf 'unsafe impl Send for Counter {}\n' >"${tmp}/src/a.rs"
+out="$(run "${tmp}/src")"
+check "登记但缺 SAFETY 判拒绝" 1 "$?" "${out}" "// SAFETY:"
+
+fresh
+cat >"${tmp}/src/a.rs" <<'EOF'
+// SAFETY: 原样转交系统分配器，不改变指针与布局语义。
+unsafe impl Send for Counter {}
+EOF
+out="$(run "${tmp}/src")"
+check "带 SAFETY 但未登记判拒绝" 1 "$?" "${out}" "UNSAFE.md"
 
 fresh
 printf 'pub fn tick() -> Result<(), ()> {\n    Ok(())\n}\n' >"${tmp}/src/a.rs"
