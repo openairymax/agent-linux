@@ -28,7 +28,7 @@ distro-lint	static	转调 distro/ci/run-lint.sh 用 python 标准库检查 spec/
 ebpf-probe	build	以 -g -O2 -target bpf 编译探针，断言 .BTF 段、体积<64KB 与 tracepoint 成员顺序
 free-disk	host	在托管 runner 上 sudo 删除镜像/缓存并 chmod /dev/kvm
 fw-preflight	host	在 docker 会话里解包四架构内核模块包与固件清单比对覆盖
-ime-corpus	build	cargo test --offline 用 boot-ime 真实词典（data/words.tsv）跑 3000 句独立语料，断言首屏 9 候选命中率≥95%、首选≥84% 不倒退、p99≤50ms
+ime-corpus	build	cargo test --offline 起真实守护进程加载 boot-ime 真实词典（data/words.tsv）跑 3000 句独立语料，断言首屏 9 候选命中率≥95%、首选≥84% 不倒退、p99≤50ms、崩溃 0
 input-matrix	build	cargo test 驱动键盘/语音/API/批处理四通道各成功与失败路径
 ipc-reconcile	build	cmake 构建 airy-reconcile 后 ctest 与坏输入=3、用法错=2
 iso-publish	host	切块后经 oras 推送 ghcr 并按 annotation 三元组判幂等
