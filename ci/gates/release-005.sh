@@ -15,7 +15,7 @@
 # 发版脚本与 CI 判据分叉，同一版在两侧得到不同结论。因此本 gate 的全部
 # 判据都来自 §9 的 QG 与 §15 的 AC，逐条对应、不复写。
 #
-# 判据四组：
+# 判据六组：
 #   版本一致性：distro/release/os-release 的 VERSION_ID 与 release.spec 的
 #     airy_version 同源，且基线为 0.0.5；给 --tag 时 tag 去前缀、去 -rcN 后
 #     必须同一基线。两侧各说各话时，产物名与包内版本会一直漂到装机才暴露。
@@ -34,6 +34,12 @@
 #     入口必须是真实二进制（-rwx），不能是软链——软链会让 %{_bindir} 出现
 #     「同一条目两种形态」，%check 的 test -L 断言随之误判。systemctl 由
 #     systemd 提供，不在发行包内，推导时排除。
+#   归属册：缺口账上不许再留「0.0.5」，即每条缺口都已落成已实现或移出。
+#     判据本身只有一份实现（ci/ci.sh completeness --release），此处只取结论，
+#     不另判一遍。归属册住在 docs-closed、只随开发机存在，源码树单
+#     检出时它不在场：缺席按「本项不构成发版结论」写明并放行，与 completeness
+#     自身的口径一致——把缺席读成通过，等于让「开放项 > 0」的拦截只在有人
+#     把册子带进来的机器上成立，而发版机上恰恰最容易漏带。
 #   门禁全集：默认（发版口径）按 §10「发版只跑既有门禁的全集并归档输出」
 #     逐个执行 ci/ci.sh，日志落 --out；tui-field 用 --evidence 指向的实机
 #     读数，夹具不计入。--static 只核对仓库事实，明确不构成发版结论。
@@ -375,6 +381,28 @@ src_check()
     endgroup
 }
 
+# complete_check —— 归属册的发布口径。册子在才判，判据只有 completeness
+# 那一份实现；不在场时写明「不构成结论」，不冒充通过也不冒充失败。
+complete_check()
+{
+    local doc="${ROOT}/../docs/docs-closed/agent-linux-dev/10-references/completeness-audit.md"
+    local rc=0
+
+    group "归属册发布口径"
+    if [ ! -f "${doc}" ]; then
+        note "归属册未检出（docs-closed 仅开发机持有），本项不构成发版结论"
+    else
+        bash "${ROOT}/ci/ci.sh" completeness --release --doc "${doc}" \
+            >"${OUT}/completeness.log" 2>&1 || rc=$?
+        if [ "${rc}" -eq 0 ]; then
+            say "通过（日志 ${OUT}/completeness.log）"
+        else
+            fail "归属册仍有未落项 rc=${rc}（日志 ${OUT}/completeness.log）"
+        fi
+    fi
+    endgroup
+}
+
 gate_run()
 {
     local g rc
@@ -408,6 +436,7 @@ fi
 ver_check
 supply_check
 asset_check
+complete_check
 gate_need
 src_check
 rpm_check

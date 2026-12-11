@@ -57,10 +57,11 @@ check()
     esac
 }
 
-# tree —— 重建一棵「四件套齐备且版本同源」的最小仓库。
+# tree —— 重建一棵「四件套齐备且版本同源」的最小仓库。归属册不随源码树，
+# 一并清掉，免得前一例造出来的册子污染后一例的缺席分支。
 tree()
 {
-    rm -rf "${FX}" "${tmp}/rpm"
+    rm -rf "${FX}" "${tmp}/rpm" "${tmp}/docs"
     mkdir -p "${FX}/ci/gates" "${FX}/ci/lib" "${FX}/distro/release" \
         "${FX}/distro/specs" "${FX}/system/tui/.cargo" "${FX}/system/tui/vendor" \
         "${FX}/system/tui/crates/boot-ime/data" \
@@ -261,6 +262,20 @@ tree
 printf '{"components": [{}, {}, {}]}\n' >"${tmp}/sbom.json"
 out="$(run --static --sbom "${tmp}/sbom.json")"
 check "SBOM 组件数不等判拒绝" 1 "$?" "${out}" "与 Cargo.lock 条目 2 不等"
+
+# 归属册住在 docs-closed，源码树单检出时它不在场。缺席必须写明「不构成结论」，
+# 否则同一条 gate 在开发机与发版机上对同一棵树给出两种沉默。
+tree
+out="$(run --static)"
+check "归属册缺席写明不构成结论" 0 "$?" "${out}" "归属册未检出"
+
+# 册子在就必须真判：completeness 的退出码原样上报，不能被 note 分支吞掉。
+tree
+mkdir -p "${tmp}/docs/docs-closed/agent-linux-dev/10-references"
+: >"${tmp}/docs/docs-closed/agent-linux-dev/10-references/completeness-audit.md"
+printf '#!/bin/sh\nexit 1\n' >"${FX}/ci/ci.sh"
+out="$(run --static)"
+check "归属册仍有开放项判拒绝" 1 "$?" "${out}" "归属册仍有未落项"
 
 tree
 out="$(run)"
