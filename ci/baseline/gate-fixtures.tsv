@@ -63,4 +63,4 @@ tests-linux	build	headers_install 导出头后出树 cmake+ctest 编译并执行
 token-obs	build	编译 UAPI 导出侧与 -Werror CLI，断言 20 键字段面与三条失败路径
 tool-pack	build	用 tar/gzip/pyz 打 SDK 与烧录工具两遍比对字节确定性并做 --version 对账
 tui-check	build	cargo fmt/clippy/test/cross/build --offline --locked 并核对 rust-toolchain 钉版
-tui-frame	build	cargo 跑 frame_budget 与 benches，断言 p99≤33ms、常驻堆≤64KiB
+tui-frame	build	cargo 跑 frame_budget、伪终端整帧管线、frame-alloc 计数分配器与 benches，断言整帧 p99≤33ms、常驻堆≤64KiB、稳态零分配
