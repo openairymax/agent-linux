@@ -23,6 +23,11 @@
 # 子模块清单只有 .gitmodules 一个来源，不在此复制 9 个路径——复制就会在
 # 新增子仓时静默漏检。
 #
+# 顶层目录的形态也在此判：除 .gitmodules 声明的子仓外，其余目录都是随本仓
+# 版本化的普通目录。此前没有任何判据看形态，`sdk/` 因此长期悬在「独立仓」
+# 与「普通目录」之间——它有自己的 README 与四语言子目录，却既无 .git 也无
+# 子模块登记，读者无从判断该不该单独维护、许可与维护者沿哪一份。
+#
 # 退出码: 0 全部通过；1 任一断言失败。
 # ===========================================================================
 set -euo pipefail
@@ -154,13 +159,38 @@ owners_sync()
     say "CODEOWNERS 与 MAINTAINERS 同步"
 }
 
+# dir_boundary —— 带 .git 的顶层目录必须是子仓。未登记时 CI 只把子模块指针
+# 更新到 .gitmodules 里那几条，嵌套仓会被读成空目录，本地却有内容；这类
+# 「半独立」目录既拿不到子仓的治理文件，也不受本仓治理文件覆盖。判据读工作
+# 树、名单仍从 .gitmodules 派生，不另维护一份。
+dir_boundary()
+{
+    local -a subs
+    local d sub declared n=0
+
+    mapfile -t subs < <(sub_paths)
+    [ "${#subs[@]}" -gt 0 ] || die ".gitmodules 未声明任何子模块"
+    while IFS= read -r d; do
+        [ -e "${d}/.git" ] || continue
+        declared=0
+        for sub in "${subs[@]}"; do
+            [ "${d}" = "${sub}" ] && declared=1
+        done
+        [ "${declared}" -eq 1 ] ||
+            die "顶层目录 ${d} 带 .git 却未在 .gitmodules 登记"
+        n=$((n + 1))
+    done < <(find . -mindepth 1 -maxdepth 1 -type d -not -name '.git' \
+             -printf '%f\n' | sort)
+    say "顶层目录形态合规（带 .git 的子仓 ${n} 个，其余为普通目录）"
+}
+
 usage()
 {
     cat <<'EOF'
 用法: ci/gates/mgmt-files.sh [--only 检查项]
 
-检查项: sub-dirs sub-state sc-headers sc-unique gov-files owners-sync
-        no-prefix
+检查项: sub-dirs sub-state dir-boundary sc-headers sc-unique gov-files
+        owners-sync no-prefix
 EOF
 }
 
@@ -169,6 +199,7 @@ run_one()
     case "$1" in
         sub-dirs) sub_dirs ;;
         sub-state) sub_state ;;
+        dir-boundary) dir_boundary ;;
         sc-headers) sc_headers ;;
         sc-unique) sc_unique ;;
         gov-files) gov_files ;;
@@ -193,6 +224,7 @@ main()
     fi
     sub_dirs
     sub_state
+    dir_boundary
     sc_headers
     sc_unique
     gov_files

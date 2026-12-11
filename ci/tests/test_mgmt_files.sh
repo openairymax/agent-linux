@@ -65,7 +65,7 @@ check()
 tree()
 {
     rm -rf "${FX}/.gitmodules" "${FX}/README.md" "${FX}/README_zh.md" \
-        "${FX}/MAINTAINERS"
+        "${FX}/MAINTAINERS" "${FX}/sdk" "${FX}/kernel"
     cat >"${FX}/.gitmodules" <<'EOF'
 [submodule "kernel"]
 	path = kernel
@@ -140,6 +140,18 @@ tree
 : >"${FX}/.gitmodules"
 out="$(run --only no-prefix)"
 check "空 .gitmodules 判拒绝" 1 "$?" "${out}" "未声明任何子模块"
+
+# 顶层目录只有两种形态：.gitmodules 声明的子仓，或随本仓版本化的普通目录。
+# 第三种（带 .git 却未登记）在 CI 里会被读成空目录，本地却有内容。
+tree
+mkdir -p "${FX}/kernel/.git" "${FX}/sdk"
+out="$(run --only dir-boundary)"
+check "声明的子仓与普通目录并存放行" 0 "$?" "${out}" "顶层目录形态合规"
+
+tree
+mkdir -p "${FX}/sdk/.git"
+out="$(run --only dir-boundary)"
+check "未登记的子仓目录判拒绝" 1 "$?" "${out}" "带 .git 却未在 .gitmodules 登记"
 
 out="$(run --only bogus)"
 check "未知检查项退 5" 5 "$?" "${out}" "未知检查项: bogus"
