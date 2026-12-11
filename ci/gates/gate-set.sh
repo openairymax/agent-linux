@@ -47,6 +47,7 @@ STEPS=(
     'QG-05|quality-metrics'
     'QG-06|tui-dock-isolation'
     'QG-07|doc-contract'
+    'QG-07|path-contract'
     'QG-08|tui-frame'
     'QG-09|ime-corpus'
     'QG-10|tri-state'

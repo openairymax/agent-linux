@@ -101,6 +101,11 @@ jobs:
       - name: Assert the contract books match the code
         run: ci/ci.sh contract-conform
 
+      # 契约消费面不直读系统节点：运行时那一半要 root 与在跑的机器，这里
+      # 用静态判据把同一条约定提前到合并前。
+      - name: Assert the contract surface stays on the contracts
+        run: ci/ci.sh path-contract
+
   # ─── Job 2: 宿主判据 ──────────────────────────────────────────────
   # 格式、静态检查、单元测试共用一次检出与一份目标目录，避免三份重复
   # 预热；先格式后静态再测试，最便宜的判据最先失败。
