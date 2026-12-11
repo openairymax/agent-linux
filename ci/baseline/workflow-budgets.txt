@@ -37,7 +37,7 @@ cloudnative-verify.yml            0     4
 # cognition-verify 按功能面各设一条判据：Thinkdual 的评分与策略热更新、
 # 认知数据流的三相循环与补偿重试，两条判据的构建入口不同，失败可归因。
 cognition-verify.yml              0     2
-# gate-set-verify 单作业跑九门编排器：拆开会把「同一棵树」退化成九次独立
+# gate-set-verify 单作业跑十门编排器：拆开会把「同一棵树」退化成十次独立
 # 检出，正是这条流水线要消除的形态。
 gate-set-verify.yml               0     1
 image-build.yml                   0     2

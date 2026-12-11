@@ -54,7 +54,7 @@ check()
     esac
 }
 
-# zip —— 造一份制品：ARG 为 ok 时九门齐备，其余按变体删减或改判定。
+# zip —— 造一份制品：ARG 为 ok 时十门齐备，其余按变体删减或改判定。
 zip()
 {
     local mode="${1:-ok}"
@@ -67,8 +67,8 @@ import sys
 import zipfile
 
 stage, out, mode = sys.argv[1], sys.argv[2], sys.argv[3]
-ids = ["QG-01", "QG-02", "QG-04", "QG-05", "QG-06",
-       "QG-07", "QG-08", "QG-09", "QG-10"]
+ids = ["QG-01", "QG-02", "QG-03", "QG-04", "QG-05",
+       "QG-06", "QG-07", "QG-08", "QG-09", "QG-10"]
 rows = []
 for gid in ids:
     rc, verdict = "0", "通过"
@@ -165,7 +165,7 @@ zip
 export SHA
 
 out="$(MODE=ok ZIP="${tmp}/a.zip" run)"
-check "九门齐备判通过" 0 "$?" "${out}" "门禁证据齐备"
+check "十门齐备判通过" 0 "$?" "${out}" "门禁证据齐备"
 [ -f "${tmp}/out/provenance.txt" ] && ok "出处落盘" || bad "缺 provenance.txt"
 grep -q "run: 777" "${tmp}/out/provenance.txt" 2>/dev/null &&
     ok "出处含运行号" || bad "出处缺运行号"

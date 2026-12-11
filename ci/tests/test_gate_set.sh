@@ -4,7 +4,7 @@
 # ===========================================================================
 # ci/tests/test_gate_set.sh — gate-set 编排门禁的分支回归
 #
-# gate-set 的价值全在「九门是否都被调用、日志是否真的落盘、退出码是否按
+# gate-set 的价值全在「十门是否都被调用、日志是否真的落盘、退出码是否按
 # 最差合并」三件事上。真实门禁跑一轮要几十分钟，不适合当夹具；这里用一棵
 # 假仓根，把每个分支的退出码分别注入，逐条钉死摘要与退出码。
 #
@@ -74,9 +74,10 @@ count_is()
 }
 
 run
-assert "全集全绿退 0" 0 "判 9 门"
-count_is "九份日志落盘" 9 "$(ls "${OUT}"/*/gate.log 2>/dev/null | wc -l)"
-count_is "摘要九行" 9 "$(rows)"
+assert "全集全绿退 0" 0 "判 10 门"
+count_is "十份日志落盘" 10 "$(ls "${OUT}"/*/gate.log 2>/dev/null | wc -l)"
+count_is "摘要十行" 10 "$(rows)"
+count_is "QG-03 在全集内" 1 "$(grep -c '^QG-03' "${OUT}/summary.tsv")"
 conf="$(grep '^QG-05' "${OUT}/summary.tsv")"
 case "${conf}" in
 *'lang-lock + quality-metrics'*) printf 'ok   QG-05 合并两条判据\n' ;;
@@ -116,7 +117,7 @@ run --bogus
 assert "未知参数退 5" 5 "未知参数"
 
 run --card-range "base..tip"
-assert "卡范围透传" 0 "判 9 门"
+assert "卡范围透传" 0 "判 10 门"
 count_is "QG-04 收到范围" 1 "$(grep -cF -- '--range base..tip' "${OUT}/QG-04/gate.log")"
 
 FAKE_SILENT=1 run

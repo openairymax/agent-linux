@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/gates/gate-set.sh — 九门全集单轮复跑与逐门日志归档（EV-02）
+# ci/gates/gate-set.sh — 十门全集单轮复跑与逐门日志归档（EV-02）
 #
-# 问题：九条质量门散落在多条流水线里，各自在不同的树、不同的参数下被调用。
-# 发行证据要的是「同一棵树、同一轮、九份 gate.log」；把九条流水线各自的
-# 绿点拼起来，既证明不了同一轮，也无法在一门失败时读出其余八门的结论。
+# 问题：十条质量门散落在多条流水线里，各自在不同的树、不同的参数下被调用。
+# 发行证据要的是「同一棵树、同一轮、十份 gate.log」；把十条流水线各自的
+# 绿点拼起来，既证明不了同一轮，也无法在一门失败时读出其余九门的结论。
 #
 # 做法：按 QG 编号固定一张表，逐门调用 ci/ci.sh <gate>，把该门（含其多个
 # 子判据）的输出追加到 ${OUT}/<QG>/gate.log，末尾写 ${OUT}/summary.tsv。
@@ -37,11 +37,13 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 # shellcheck source=../lib/log.sh
 . "${SELF}/ci/lib/log.sh"
 
-# 九门与施工图 §9 的 QG 表一一对应。QG-05 由两条判据组成（语言政策与
-# 代码度量），同编号下顺序执行、合并结论。
+# 十门与施工图 §9 的 QG 表一一对应。QG-05 由两条判据组成（语言政策与
+# 代码度量），同编号下顺序执行、合并结论。QG-03 此前只在 ci/lint.sh 与
+# 发版自证里被调用，全集复跑缺它，「十门单轮全绿」就少了一条死代码判据。
 STEPS=(
     'QG-01|tui-check --kind build'
     'QG-02|no-stub'
+    'QG-03|dead-code'
     'QG-04|card-budget'
     'QG-05|lang-lock'
     'QG-05|quality-metrics'
@@ -52,7 +54,7 @@ STEPS=(
     'QG-09|ime-corpus'
     'QG-10|tri-state'
 )
-readonly IDS=(QG-01 QG-02 QG-04 QG-05 QG-06 QG-07 QG-08 QG-09 QG-10)
+readonly IDS=(QG-01 QG-02 QG-03 QG-04 QG-05 QG-06 QG-07 QG-08 QG-09 QG-10)
 
 usage()
 {
