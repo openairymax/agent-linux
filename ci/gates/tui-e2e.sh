@@ -19,6 +19,11 @@
 # （airy-tui-exec）与语音网关（asr-gateway）各有一组同形线上用例，boot-tui
 # 对 exec.sock 的消费侧另有一组（crates/boot-tui/tests/exec）。
 #
+# 输入法客户端一侧的崩溃恢复在 crates/boot-tui/src/input/ime.rs 的单元用例：
+# 真起一个 boot-ime 进程再对它发 SIGKILL，断连后按 seq 重放未提交键。跨包
+# 拿不到 CARGO_BIN_EXE_boot-ime，本门禁先建出二进制，再用 AIRY_IME_BIN 把它
+# 交给测试进程——不这么做用例只能跳过，而跳过不构成判据。
+#
 # 必须跑真实二进制：切换的次序（写 desired → 停旧确认 → 起新 → 等就绪 →
 # 写 mode → 落 journal → 失败回滚）就是被测对象本身；在测试里另写一遍编排
 # 只能证明测试自己会演戏，证明不了「不重启机器就能双向切换」。
@@ -61,6 +66,23 @@ if ! cargo_run test -p boot-ime --test daemon -- --test-threads=1; then
 fi
 endgroup
 say "输入法守护通过：未知帧与超长帧只关该连接，断连重连按 seq 恢复"
+
+# 输入法客户端：boot-tui 侧对真守护的崩溃恢复。用例要真的杀掉一个 boot-ime
+# 进程，跨包拿不到 CARGO_BIN_EXE_boot-ime，故先建二进制再用 AIRY_IME_BIN 指
+# 给测试进程。二进制落点与 ci/lib/tui_gate.sh 的 cargo_run 同源——TMPDIR 下的
+# 独立目标目录，两边不能各推一套路径，否则测试会去别的目录找二进制。
+group "tui: ime client"
+if ! cargo_run build -p boot-ime --bin boot-ime; then
+    endgroup
+    die "输入法守护二进制未构建"
+fi
+export AIRY_IME_BIN="${TMPDIR:-/tmp}/airy-tui-target/debug/boot-ime"
+if ! cargo_run test -p boot-tui --lib -- input::ime --test-threads=1; then
+    endgroup
+    die "输入法客户端崩溃恢复用例未通过"
+fi
+endgroup
+say "输入法客户端通过：守护被 SIGKILL 后落 recovering，重连按 seq 重放不漏不重"
 
 # 执行面守护：客户端只发动作名与追踪号，实参由守护侧注册表查出来。用例在
 # 真实套接字上验证未知动作、注入形状的动作名、坏 JSON、坏追踪号与超长帧
