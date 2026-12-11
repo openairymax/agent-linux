@@ -314,11 +314,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ci/ci.sh channel-fetch --tag "${{ steps.meta.outputs.tag }}" --repo "${{ github.repository }}" --dir .
 
-      # aarch64 的发行位是 0.0.6 起才有的：更早的版本只有 x86_64 装配出 ISO，
-      # 没有 channel-aarch64.json 可选。--optional 只把「没有任何成功轮次提供
-      # 这份清单」记成可接受，取到了却过不了客户端校验仍判失败。重放 0.0.5
-      # 因此不会因为缺 aarch64 清单而断，而真正发布过 aarch64 的轮次也不会
-      # 把缺件当成「本版没发」。
+      # aarch64 的发行位从 0.0.5 起才有：本版装配两架构 ISO，重放 0.0.5 时
+      # 必须取到这份清单；更早的 tag 只装配了 x86_64。--optional 只把「没有任何
+      # 成功轮次提供这份清单」记成可接受，取到了却过不了客户端校验仍判失败，
+      # 故重放早于 0.0.5 的 tag 不会因缺件而断。
       - name: Fetch aarch64 release channel manifest
         if: steps.meta.outputs.pre_rel == 'false'
         env:
