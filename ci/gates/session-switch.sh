@@ -14,8 +14,9 @@
 # 每个用例的通过条件都取自 §14.15 的表，判据一律用实测值与实测值比较：
 # GUI 的 VT 号从 loginctl 的 TTY 列取（F-52），不写死 ttyN。
 #
-# S-5（忙碌拒绝）依赖 TUI 会话状态机 A-04；该卡未落盘时本脚本以 skip 记录
-# 而不是伪造通过。A-04 交付后在此处补上「长任务在途 → rc=busy」的断言。
+# S-5（忙碌拒绝）用「锁文件 + 存活持锁进程」构造在途事务：用户侧与 root
+# 侧两条入口都必须回 rc=3 且打印 state=busy，且拒绝路径不得改写状态页。
+# 这里不真发起一次切换，既不会拖动 GUI 就绪窗口，也不改写 mode/desired。
 #
 # 退出码: 0 全部通过；1 有判据失败；5 参数或环境不满足。
 # ===========================================================================
@@ -239,6 +240,46 @@ case_s4()
     ok 4 注销回落
 }
 
+# S-5：切换在途时第二次请求必须被限定拒绝，而不是排队或双写。
+#
+# 在途事务用「锁文件 + 一个存活进程」构造：判据只问「锁在且持锁者存活
+# 时，两条入口是否都回 rc=3」。清场后再读一次状态页，确认拒绝没有留下
+# 副作用；持锁进程由本脚本杀掉，锁文件也由本脚本删除，不借道被测程序。
+case_s5()
+{
+    local holder out rc before after
+
+    wait_idle 150 || { bad 5 忙碌拒绝 "上一事务未落定"; return; }
+    mkdir -p "${DIR}"
+    before="$(mode)"
+    sleep 60 &
+    holder=$!
+    printf '%s\n' "${holder}" > "${DIR}/.switching"
+
+    out=$(runuser -u amuser -- "${BIN}" tui 2>&1)
+    rc=$?
+    if [ "${rc}" -ne 3 ] || ! printf '%s' "${out}" | grep -q 'state=busy'; then
+        kill "${holder}" 2>/dev/null
+        rm -f "${DIR}/.switching"
+        bad 5 忙碌拒绝 "用户侧 rc=${rc} out=${out}"
+        return
+    fi
+
+    out=$("${BIN}" --switch tui 2>&1)
+    rc=$?
+    kill "${holder}" 2>/dev/null
+    rm -f "${DIR}/.switching"
+    if [ "${rc}" -ne 3 ] || ! printf '%s' "${out}" | grep -q 'state=busy'; then
+        bad 5 忙碌拒绝 "root 侧 rc=${rc} out=${out}"
+        return
+    fi
+
+    after="$(mode)"
+    [ "${before}" = "${after}" ] ||
+        { bad 5 忙碌拒绝 "拒绝路径改写了实际态 ${before}→${after}"; return; }
+    ok 5 忙碌拒绝
+}
+
 case_s6()
 {
     local conf=/etc/lightdm/lightdm.conf.d/50-airymax.conf
@@ -335,11 +376,11 @@ main()
     [ "$(id -u)" -eq 0 ] || { err "需要 root"; exit "${EINVAL}"; }
     [ -x "${BIN}" ] || { err "缺 ${BIN}"; exit "${EINVAL}"; }
     need_cmd systemctl journalctl loginctl fgconsole ps runuser
-    echo "S-5 忙碌拒绝: skip（依赖 A-04 会话状态机）"
     case_s1
     case_s2
     case_s3
     case_s4
+    case_s5
     case_s6
     case_s7
     case_s8
