@@ -148,6 +148,36 @@ EOF
 out="$(run "${tmp}/src")"
 check "登记且带 SAFETY 的 unsafe 放行" 0 "$?" "${out}" "0 issue(s)"
 
+# 登记册按文件就近生效：子树里的册子只管这一段子树，条目相对册子所在目录。
+# 整仓扫描时各子树各带各的册子，靠的就是这条，而不是把路径挤进一份总册。
+fresh
+mkdir -p "${tmp}/src/sub"
+cat >"${tmp}/src/sub/UNSAFE.md" <<'EOF'
+| 文件 | 理由 |
+|---|---|
+| `a.rs` | 子树内的计数分配器同样原样转交系统分配器 |
+EOF
+cat >"${tmp}/src/sub/a.rs" <<'EOF'
+// SAFETY: 原样转交系统分配器，不改变指针与布局语义。
+unsafe impl Send for Counter {}
+EOF
+out="$(run "${tmp}/src")"
+check "子树册子登记后放行" 0 "$?" "${out}" "0 issue(s)"
+
+# 上溯以扫描根为界：根之外的册子不得给根内文件背书，否则「换个根就换结论」。
+fresh
+cat >"${tmp}/UNSAFE.md" <<'EOF'
+| 文件 | 理由 |
+|---|---|
+| `src/a.rs` | 写在扫描根之外，不该生效 |
+EOF
+cat >"${tmp}/src/a.rs" <<'EOF'
+// SAFETY: 原样转交系统分配器，不改变指针与布局语义。
+unsafe impl Send for Counter {}
+EOF
+out="$(run "${tmp}/src")"
+check "扫描根外的册子不生效" 1 "$?" "${out}" "UNSAFE.md"
+
 fresh
 cat >"${tmp}/src/UNSAFE.md" <<'EOF'
 # unsafe 豁免登记

@@ -17,10 +17,10 @@
 #                            `#[cfg(test)]` 模块）。产品代码里的不可达断言等价
 #                            于「这条分支我没实现」，正是禁桩要拦的形态。
 #   S004 `unsafe`            工作区置 `unsafe_code = "forbid"`，豁免只有一条路：
-#                            文件登记在扫描根下的 `UNSAFE.md` 并写明理由，且每处
-#                            `unsafe` 紧邻 `// SAFETY:` 注释。两条都满足才放行，
-#                            缺一条即判负并指出缺的是哪条——只让构建报错成为
-#                            唯一提示，等于把「为什么允许」丢在提交历史里。
+#                            文件登记在 `UNSAFE.md` 并写明理由，且每处 `unsafe`
+#                            紧邻 `// SAFETY:` 注释。两条都满足才放行，缺一条即
+#                            判负并指出缺的是哪条——只让构建报错成为唯一提示，
+#                            等于把「为什么允许」丢在提交历史里。
 #   S005 恒 `Ok(())`         函数体规范化后只剩 `Ok(())`（或 `return Ok(())`）
 #                            即判负。判定范围限产品代码：测试脚手架里的空断言
 #                            辅助函数不承载功能语义。
@@ -30,9 +30,14 @@
 # 不变，故行号与原文一致。`'a` 这类生命周期不按字符字面量处理。
 #
 # 遍历口径见 ci/lib/scan_src.py：本脚本必须看进 tests/，故用 DEEP 跳过集；
-# vendor/ 与 target/ 一律不扫——前者是第三方快照，后者是构建产物。
+# vendor/ 与 target/ 一律不扫——前者是第三方快照，后者是构建产物。kernel/
+# 同为第三方快照（ALK 分支的上游 Linux 树），其 Rust 代码不由本项目定标，
+# 静态判据由 kernel-verify 承担，故并列排除。
 #
-# 用法: python3 ci/checks/no_stub.py [根...]（缺省 system/tui）
+# 扫描根默认是整仓：零桩是铁律，铁律不能只对一个 crate 生效。此前缺省只扫
+# system/tui，sdk/ 的 FFI 绑定就不在判定面内，`unsafe` 与桩件都能豁免于判据。
+#
+# 用法: python3 ci/checks/no_stub.py [根...]（缺省整仓）
 # 退出码: 0 通过；1 有命中或根不存在；门禁脚本对参数错误另退 5。
 #
 # Author: Liren Wang <wangliren@spharx.cn>
@@ -52,14 +57,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import rs_src, scan_src
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-DEFAULT = ("system/tui",)
+DEFAULT = (".",)
+# 零桩的跳过集在 DEEP 之上再加 kernel/：那是 ALK 分支的上游 Linux 快照，
+# 其 Rust 代码的 unsafe 与不可达断言由主线自己的规范定标。
+NOSCAN = frozenset(scan_src.DEEP) | {"kernel"}
 TODO = re.compile(r"\btodo!")
 UNIMPL = re.compile(r"\bunimplemented!")
 UNREACH = re.compile(r"\bunreachable!")
 UNSAFE = re.compile(r"\bunsafe\b")
 
-# 豁免登记册的文件名，放在扫描根下；每行一个文件，反引号里写相对路径，
-# 路径之后必须还有理由，只登记不写理由等于没登记。
+# 豁免登记册的文件名。登记册按文件就近生效：从文件所在目录逐级上溯到扫描根，
+# 遇到的第一份 UNSAFE.md 管这一段子树，登记条目相对该册所在目录写。整仓扫描时
+# 各子树（system/tui、sdk/rust…）因此各带各的册子，不必挤在一处，也不会因为
+# 换扫描根就整批失配。
 LEDGER = "UNSAFE.md"
 LISTED = re.compile(r"`([^`]+\.rs)`")
 
@@ -68,9 +78,9 @@ SAFETY = re.compile(r"^//\s*SAFETY:")
 NEAR = 6
 
 
-def ledger(base: Path) -> set[str]:
-    """登记册里的豁免文件，路径相对登记册所在目录。"""
-    path = base / LEDGER
+def register(directory: Path) -> set[str]:
+    """某目录下登记册里的豁免文件，路径相对该目录。"""
+    path = directory / LEDGER
     if not path.is_file():
         return set()
     out = set()
@@ -79,6 +89,19 @@ def ledger(base: Path) -> set[str]:
         if hit and line[hit.end():].strip(" \t|—:-"):
             out.add(hit.group(1).lstrip("./"))
     return out
+
+
+def allowed(path: Path, base: Path, seen: dict[Path, set[str]]) -> bool:
+    """文件是否登记在就近的豁免册里；上溯以扫描根为界。"""
+    directory = path.parent
+    while True:
+        if directory not in seen:
+            seen[directory] = register(directory)
+        if path.relative_to(directory).as_posix() in seen[directory]:
+            return True
+        if directory == base or base not in directory.parents:
+            return False
+        directory = directory.parent
 
 
 def justified(raw: str, no: int) -> bool:
@@ -234,7 +257,7 @@ def unsafe_note(no: int, text: str, raw: str, allowed: bool) -> str | None:
     if allowed and justified(raw, no):
         return None
     if not allowed:
-        return "unsafe 需 // SAFETY: 注释并登记 system/tui/UNSAFE.md"
+        return "unsafe 需 // SAFETY: 注释并登记就近的 UNSAFE.md"
     return "unsafe 缺少紧邻的 // SAFETY: 注释"
 
 
@@ -259,12 +282,12 @@ def macros(path: Path, clean: str, cut, raw: str, allowed: bool) -> list[str]:
     return held
 
 
-def judge(path: Path, base: Path, allowed: set[str]) -> list[str]:
+def judge(path: Path, base: Path, exempt: bool) -> list[str]:
     raw = path.read_text(encoding="utf-8", errors="replace")
     lines = raw.splitlines()
     clean = blank(raw)
     cut = rs_src.split_tests(lines)
-    held = macros(path, clean, cut, raw, path.relative_to(base).as_posix() in allowed)
+    held = macros(path, clean, cut, raw, exempt)
     if "tests" not in path.parts:
         held += [f"{path}:{no}: S005 函数体恒 Ok(())，是桩"
                  for no in okbody(clean, rs_src.defs(cut))]
@@ -276,11 +299,11 @@ def main(argv: list[str]) -> int:
     files = 0
     issues = bad
     for base in bases:
-        allowed = ledger(base)
-        for path in scan_src.sources(base, (".rs",), scan_src.DEEP):
+        seen: dict[Path, set[str]] = {}
+        for path in scan_src.sources(base, (".rs",), NOSCAN):
             files += 1
             try:
-                found = judge(path, base, allowed)
+                found = judge(path, base, allowed(path, base, seen))
             except OSError as exc:
                 print(f"{path}: {exc}", file=sys.stderr)
                 issues += 1

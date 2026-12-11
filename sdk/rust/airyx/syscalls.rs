@@ -103,10 +103,16 @@ pub const AIRY_SYSCALLS: &[AirySyscallSpec] = &[
 
 // ─── FFI 原型与安全封装 ─────────────────────────────────────────────────
 mod ffi {
+    // SAFETY: 这些原型只声明符号、没有函数体，本模块内不调用任何一条；
+    // 调用契约写在同名公开封装的 # Safety 段落里。
     unsafe extern "C" {
+        // SAFETY: 内核 UAPI 原型声明，无函数体可执行，契约见同名公开封装。
         pub unsafe fn airy_sys_call(cap: u32, msg: *const core::ffi::c_void) -> i32;
+        // SAFETY: 内核 UAPI 原型声明，无函数体可执行，契约见同名公开封装。
         pub unsafe fn airy_sys_rovol_ctl(op: u32, pid: u32, arg: u64) -> i32;
+        // SAFETY: 内核 UAPI 原型声明，无函数体可执行，契约见同名公开封装。
         pub unsafe fn airy_sys_sched_ctl(op: u32, cgroup_path: *const core::ffi::c_char, policy: *const core::ffi::c_char) -> i32;
+        // SAFETY: 内核 UAPI 原型声明，无函数体可执行，契约见同名公开封装。
         pub unsafe fn airy_sys_clt_notify(task_id: i32, phase: u32) -> i32;
     }
 }
@@ -115,6 +121,8 @@ mod ffi {
 ///
 /// # Safety
 /// 调用者须满足内核对 `airy_sys_call` 的前置条件；指针参数须指向有效内存。
+// SAFETY: 上面 # Safety 段就是放行理由——本函数不校验参数，指针有效性与
+// 内核前置条件由调用者承担，与 UAPI 契约一致。
 pub unsafe fn airy_sys_call(cap: u32, msg: *const core::ffi::c_void) -> i32 {
     // SAFETY: 由调用者按上述契约保证参数有效。
     unsafe { ffi::airy_sys_call(cap, msg) }
@@ -124,6 +132,8 @@ pub unsafe fn airy_sys_call(cap: u32, msg: *const core::ffi::c_void) -> i32 {
 ///
 /// # Safety
 /// 调用者须满足内核对 `airy_sys_rovol_ctl` 的前置条件；指针参数须指向有效内存。
+// SAFETY: 上面 # Safety 段就是放行理由——本函数不校验参数，指针有效性与
+// 内核前置条件由调用者承担，与 UAPI 契约一致。
 pub unsafe fn airy_sys_rovol_ctl(op: u32, pid: u32, arg: u64) -> i32 {
     // SAFETY: 由调用者按上述契约保证参数有效。
     unsafe { ffi::airy_sys_rovol_ctl(op, pid, arg) }
@@ -133,6 +143,8 @@ pub unsafe fn airy_sys_rovol_ctl(op: u32, pid: u32, arg: u64) -> i32 {
 ///
 /// # Safety
 /// 调用者须满足内核对 `airy_sys_sched_ctl` 的前置条件；指针参数须指向有效内存。
+// SAFETY: 上面 # Safety 段就是放行理由——本函数不校验参数，指针有效性与
+// 内核前置条件由调用者承担，与 UAPI 契约一致。
 pub unsafe fn airy_sys_sched_ctl(op: u32, cgroup_path: *const core::ffi::c_char, policy: *const core::ffi::c_char) -> i32 {
     // SAFETY: 由调用者按上述契约保证参数有效。
     unsafe { ffi::airy_sys_sched_ctl(op, cgroup_path, policy) }
@@ -142,6 +154,8 @@ pub unsafe fn airy_sys_sched_ctl(op: u32, cgroup_path: *const core::ffi::c_char,
 ///
 /// # Safety
 /// 调用者须满足内核对 `airy_sys_clt_notify` 的前置条件；指针参数须指向有效内存。
+// SAFETY: 上面 # Safety 段就是放行理由——本函数不校验参数，指针有效性与
+// 内核前置条件由调用者承担，与 UAPI 契约一致。
 pub unsafe fn airy_sys_clt_notify(task_id: i32, phase: u32) -> i32 {
     // SAFETY: 由调用者按上述契约保证参数有效。
     unsafe { ffi::airy_sys_clt_notify(task_id, phase) }
