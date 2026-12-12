@@ -82,7 +82,7 @@ subrepos:
   - path: cognition
     skeleton: standard
     license: dual
-    build_entry: Kbuild
+    build_entry: CMakeLists.txt
   - path: cloudnative
     skeleton: standard
     license: dual
