@@ -118,7 +118,9 @@ import sys
 from pathlib import Path
 
 data, empty, sysdir, conf = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
-sys.path[:0] = [sysdir + "/ops", sysdir + "/services", sysdir + "/services/daemons"]
+sys.path[:0] = [sysdir + "/tests/ops", sysdir + "/ops", sysdir + "/services",
+                sysdir + "/services/daemons"]
+import station_support
 from devstation import panel, render
 from devstation.config import load as conf_load
 from devstation.model import PANELS
@@ -131,8 +133,10 @@ for item in PANELS:
     assert sec.ready, "%s 未就绪: %s" % (item.value, sec.reason)
 print("panels=8 ok")
 
-mon = snap.section("monitor").rows[0]
-assert mon["daemon"] == "airymaxmon" and mon["cpu_pct"] == 12.5, mon
+mon = snap.section("monitor").rows
+assert mon and mon[0]["daemon"] == "macro_d", mon
+readings = {key: mon[0][key] for key in station_support.DAEMON}
+assert readings == station_support.DAEMON, mon
 logs = snap.section("logs").rows
 assert any(row["level"] == "ERROR" for row in logs), logs
 agents = snap.section("agents").rows
