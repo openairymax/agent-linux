@@ -66,10 +66,10 @@ UNIMPL = re.compile(r"\bunimplemented!")
 UNREACH = re.compile(r"\bunreachable!")
 UNSAFE = re.compile(r"\bunsafe\b")
 
-# 豁免登记册的文件名。登记册按文件就近生效：从文件所在目录逐级上溯到扫描根，
-# 遇到的第一份 UNSAFE.md 管这一段子树，登记条目相对该册所在目录写。整仓扫描时
-# 各子树（system/tui、sdk/rust…）因此各带各的册子，不必挤在一处，也不会因为
-# 换扫描根就整批失配。
+# 豁免登记册的文件名。登记册按文件就近生效：从文件所在目录逐级上溯到仓根，
+# 遇到的第一份 UNSAFE.md 管这一段子树，登记条目相对该册所在目录写。各子树
+# （system/tui、sdk/rust…）因此各带各的册子，不必挤在一处；上溯界取仓根而非
+# 扫描根，同一棵树换扫描根不会整批失配。
 LEDGER = "UNSAFE.md"
 LISTED = re.compile(r"`([^`]+\.rs)`")
 
@@ -91,15 +91,20 @@ def register(directory: Path) -> set[str]:
     return out
 
 
-def allowed(path: Path, base: Path, seen: dict[Path, set[str]]) -> bool:
-    """文件是否登记在就近的豁免册里；上溯以扫描根为界。"""
+def allowed(path: Path, top: Path, seen: dict[Path, set[str]]) -> bool:
+    """文件是否登记在就近的豁免册里；上溯以仓根为界。
+
+    册子可以挂在扫描根之上（crates/ 下的登记写在 system/tui/UNSAFE.md）。
+    上溯若以扫描根为界，同一棵树换个扫描根就整批失配：整仓扫放行、子树扫
+    判负。界取仓根，与扫描根怎么取值无关。
+    """
     directory = path.parent
     while True:
         if directory not in seen:
             seen[directory] = register(directory)
         if path.relative_to(directory).as_posix() in seen[directory]:
             return True
-        if directory == base or base not in directory.parents:
+        if directory == top or top not in directory.parents:
             return False
         directory = directory.parent
 
@@ -303,7 +308,7 @@ def main(argv: list[str]) -> int:
         for path in scan_src.sources(base, (".rs",), NOSCAN):
             files += 1
             try:
-                found = judge(path, base, allowed(path, base, seen))
+                found = judge(path, base, allowed(path, ROOT, seen))
             except OSError as exc:
                 print(f"{path}: {exc}", file=sys.stderr)
                 issues += 1

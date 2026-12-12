@@ -164,7 +164,8 @@ EOF
 out="$(run "${tmp}/src")"
 check "子树册子登记后放行" 0 "$?" "${out}" "0 issue(s)"
 
-# 上溯以扫描根为界：根之外的册子不得给根内文件背书，否则「换个根就换结论」。
+# 上溯以仓根为界：仓外的册子不给仓内文件背书，否则谁都能在树外放一张
+# 总册把整仓的 unsafe 一次性放行。
 fresh
 cat >"${tmp}/UNSAFE.md" <<'EOF'
 | 文件 | 理由 |
@@ -176,7 +177,7 @@ cat >"${tmp}/src/a.rs" <<'EOF'
 unsafe impl Send for Counter {}
 EOF
 out="$(run "${tmp}/src")"
-check "扫描根外的册子不生效" 1 "$?" "${out}" "UNSAFE.md"
+check "仓外的册子不生效" 1 "$?" "${out}" "UNSAFE.md"
 
 fresh
 cat >"${tmp}/src/UNSAFE.md" <<'EOF'
