@@ -14,7 +14,8 @@
 #
 # 检出按作业定向，不递归：只取本模块编译与 CTest 读到的子仓（模块目录、
 # kernel 的 UAPI 头、distro 的规格与桌面脚本）。多拉的子仓不参与判据，
-# 只让作业多等一次克隆。
+# 只让作业多等一次克隆。取子仓由 ci/ci.sh submodules --read 承担：名字不在
+# .gitmodules 里就在克隆之前失败，取到的目录非空才算就绪。
 # ===========================================================================
 
 name: c-cross-verify
@@ -27,6 +28,9 @@ on:
       # 用户态 C 组件按 UAPI 头编译，契约头随 kernel gitlink 变化。
       - 'kernel'
       - 'ci/gates/c-verify.sh'
+      # 检出与派遣两条入口都在父仓：改它们等于改本线的前置条件。
+      - 'ci/gates/submodules.sh'
+      - 'ci/ci.sh'
       - 'ci/lib/**'
       - '.github/workflows/c-cross-verify.yml'
   push:
@@ -37,6 +41,9 @@ on:
       - 'tests-linux'
       - 'kernel'
       - 'ci/gates/c-verify.sh'
+      # 检出与派遣两条入口都在父仓：改它们等于改本线的前置条件。
+      - 'ci/gates/submodules.sh'
+      - 'ci/ci.sh'
       - 'ci/lib/**'
       - '.github/workflows/c-cross-verify.yml'
 
@@ -55,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Checkout submodules read by this module
-        run: git submodule update --init --depth 1 cloudnative kernel distro
+        run: ci/ci.sh submodules --read cloudnative kernel distro
       - name: Build for aarch64
         run: ci/ci.sh c-verify --module cloudnative --arch aarch64
       - name: Build for riscv64
@@ -68,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Checkout submodules read by this module
-        run: git submodule update --init --depth 1 tests-linux kernel distro
+        run: ci/ci.sh submodules --read tests-linux kernel distro
       - name: Build for aarch64
         run: ci/ci.sh c-verify --module tests-linux --arch aarch64
       - name: Build for riscv64

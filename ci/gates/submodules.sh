@@ -4,13 +4,19 @@
 # ===========================================================================
 # ci/gates/submodules.sh — 只取本轮真正会被读到的子模块
 #
-# 用法: ci/gates/submodules.sh [--assemble]
+# 用法: ci/gates/submodules.sh [--assemble | --read <子仓>...]
 #
 # 递归 checkout 会把九个子模块全部拉下来，其中 kernel 一棵树就有 1.5G。
 # 默认集合是 distro 与 system：装机腿、通道回写与门禁脚本的读点都落在
 # 这两棵树上；memory / security / cognition / services / cloudnative /
 # tests-linux 在这些路径上没有读点。这些下载不影响产物，只把每一轮的
 # 固定开销抬高几分钟，而固定开销正是 assemble 超时的主要成分（W-1）。
+#
+# --read 是定向流水线的读点集合：c-verify / c-cross-verify / cloudnative-verify
+# 的十个作业此前各自内联 `git submodule update --init --depth 1 <集合>`，
+# 同一段检出逻辑有十份副本，而「取到的目录非空」只有这里校验。收敛到本门禁
+# 后名字必须在 .gitmodules 里，拼错在动手克隆之前就以具名理由失败；内联形态
+# 下拼错只是 git 报一句 pathspec 不匹配，看不出是读点写错了。
 #
 # --assemble 是组装段的读点集合：distro/specs 下的配方以 source-root 与
 # source-bundle 声明会被归档成源码包的子树（系统包要编译守护进程，内核以
@@ -26,7 +32,7 @@
 # --depth 1 只取 gitlink 指向的那一个提交：build-kernel.sh 归档用的是
 # git archive HEAD 与提交时间，浅克隆足够，历史对它没有意义。
 #
-# 退出码: 0 全部就绪；2 参数错误；其他为 git 的失败码。
+# 退出码: 0 全部就绪；1 参数错误或读点未登记；其他为 git 的失败码。
 # ===========================================================================
 set -euo pipefail
 
@@ -36,15 +42,38 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 
 assemble=0
-for arg in "$@"; do
-    case "${arg}" in
-        --assemble) assemble=1 ;;
-        *) die "未知参数: ${arg}（可用: --assemble）" ;;
+read_set=()
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --assemble)
+            assemble=1
+            shift
+            ;;
+        --read)
+            shift
+            [ "$#" -gt 0 ] || die "用法: ci/gates/submodules.sh [--assemble | --read <子仓>...]"
+            read_set=("$@")
+            break
+            ;;
+        *) die "未知参数: $1（可用: --assemble、--read <子仓>...）" ;;
     esac
 done
 
+[ "${#read_set[@]}" -eq 0 ] || [ "${assemble}" -eq 0 ] ||
+    die "--assemble 与 --read 只能取其一"
+
 subs=(distro system)
 cd "${ROOT}"
+
+if [ "${#read_set[@]}" -gt 0 ]; then
+    [ -f .gitmodules ] || die ".gitmodules 不存在，读点无从对照"
+    sub_paths=$(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}')
+    for top in "${read_set[@]}"; do
+        printf '%s\n' "${sub_paths}" | grep -qx "${top}" ||
+            die "读点 ${top} 未在 .gitmodules 登记"
+    done
+    subs=("${read_set[@]}")
+fi
 
 if [ "${assemble}" -eq 1 ]; then
     git submodule update --init --depth 1 -- distro
