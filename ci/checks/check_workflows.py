@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 """ci/checks/check_workflows.py —— 守住 workflow 薄化与命名约束
 
-二十二条规则：
+二十三条规则：
 
 1. 结构上限：每个 workflow 的 job 数 ≤ 预算，内联 ``run: |`` 块数 ≤ 预算
    （预算见 ci/baseline/workflow-budgets.txt，只许下调）。
@@ -103,6 +103,13 @@
    或合并之后表格不跟着改，读者会按一个已经不存在或已改名的作业去找
    日志，归属结论就指向了错的地方。``os-chk-verify`` 拆成三个作业后表格
    仍长期只写一个，正是这条规则要拦住的形态。
+23. 跑「构建 cloudnative」门禁的作业，其 ``ci/ci.sh submodules --read``
+   必须含 kernel。cloudnative 在 configure 阶段就要求整棵树的契约头
+   ``kernel/include/uapi/linux/airymax/ipc.h``（agentctl 读它），读点少了
+   kernel，作业要等到 CMake 才以一句找不到头文件终止，结论指向 CMake，
+   而根因在 YAML 的读点。哪些门禁构建 cloudnative，从 ``ci/gates/*.sh``
+   的 ``airy_build_test … cloudnative`` 现场取，新增门禁自动纳入，不在
+   这里点名单。
 
 为什么需要它：这些约束此前只存在于文档里，没有执行者。78 段内联 shell
 就是这样一段段长出来的——每一次单看都合理，合起来就没有人能在本地验证。
@@ -182,6 +189,13 @@ GATE_RUN = re.compile(
 # 门禁名只出现在表里，须按表格式识别；否则真实执行者会被判成孤儿。
 SET_SPEC = re.compile(r"^\s*'QG-\d+\|([a-z0-9-]+)(?:\s|')", re.MULTILINE)
 GATE_USAGE = re.compile(r"^# 用法:", re.MULTILINE)
+
+# 构建 cloudnative 的门禁调用：读点集合的必要性由门禁正文现场决定，不按
+# 名字点名单，新增门禁自动纳入第 23 条。
+CN_BUILD = re.compile(r"^\s*airy_build_test\s+\S+\s+\S+\s+cloudnative\s*$",
+                      re.MULTILINE)
+# 作业内的读点声明：``ci/ci.sh submodules --read <子仓>...``。
+READ_SET = re.compile(r"submodules\s+--read\s+([^\n#]*)")
 
 # 供应链：uses: 只认 40 位提交 SHA，且要带 ``# <版本>`` 溯源注释。
 USES = re.compile(r"^(\s*)(?:- )?uses:\s*(\S+)\s*(#\s*\S+)?\s*$")
@@ -468,6 +482,38 @@ def check_gate_refs(name: str, text: str) -> list[str]:
         if not GATE_USAGE.search(path.read_text()):
             errors.append(
                 f"{name}: 门禁 {gate} 缺少「# 用法:」头，ci/ci.sh --list 会漏项")
+    return errors
+
+
+def cn_gates() -> set[str]:
+    """构建 cloudnative 的门禁名：从门禁正文取，不按名字点名单。"""
+    return {p.stem for p in CIGATES.glob("*.sh")
+            if CN_BUILD.search(code_lines(p.read_text()))}
+
+
+def read_errors(name: str, text: str) -> list[str]:
+    """构建 cloudnative 的作业必须把 kernel 放进读点。
+
+    cloudnative 一次配置整棵树，agentctl 读 [SC] 契约头；少取 kernel 时
+    CMake 会在 configure 阶段判负，失败指向的地方是构建系统而不是 YAML。
+    判据只看「该作业调用了哪个门禁」，与作业名、门禁名无关。
+    """
+    need = cn_gates()
+    errors: list[str] = []
+    for job, no, body in job_blocks(text):
+        calls: set[str] = set()
+        for s in body:
+            calls.update(GATE_REF.findall(s))
+        hits = calls & need
+        if not hits:
+            continue
+        reads = [r.split() for r in READ_SET.findall("\n".join(body))]
+        if any("kernel" in r for r in reads):
+            continue
+        errors.append(
+            f"{name}:{no}: 作业 {job} 跑构建 cloudnative 的门禁 "
+            f"{'/'.join(sorted(hits))}，读点须含 kernel"
+            "（agentctl 读 kernel/include/uapi/linux/airymax/ipc.h）")
     return errors
 
 
@@ -918,6 +964,7 @@ def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
     errors += check_policy(name, text)
     errors += check_triggers(name, text)
     errors += check_gate_refs(name, text)
+    errors += read_errors(name, text)
     errors += check_ref_kind(name, text)
     return errors + check_pins(name, text)
 

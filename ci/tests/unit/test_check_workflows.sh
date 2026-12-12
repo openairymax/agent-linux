@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/tests/unit/test_check_workflows.sh — ci/checks/check_workflows.py 规则 13–20 的负向回归
+# ci/tests/unit/test_check_workflows.sh — ci/checks/check_workflows.py 规则 13–20 与 23 的负向回归
 #
 # 这几条规则此前只有正向：真实树常年合规，规则写错、判反或者根本没接进
 # main() 都不会有人发现。本文件在一棵最小假树上逐条破坏，断言只看退出码
@@ -77,7 +77,7 @@ reset()
 ROW_OK='| `demo-verify.yml` | `gate` | `ci/ci.sh` |'
 doc()
 {
-    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22}"
+    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23}"
     local row="${2:-${ROW_OK}}"
     local row2="${3:-}"
 
@@ -147,10 +147,10 @@ out=$(run)
 check "规则 15：规则表漏登" 1 "$?" "${out}" "规则 19 未出现"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
-check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 23"
+check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 24"
 
 reset
 doc 1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,15,16,17,18
@@ -366,6 +366,47 @@ doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 "${ROW_OK}" "${ROW_
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：清单重复登记流水线" 1 "$?" "${out}" "第 3 节重复登记 demo-verify.yml"
+
+# 规则 23：构建 cloudnative 的作业必须读 kernel。判据从门禁正文取，这里造
+# 一个只含 airy_build_test … cloudnative 的门禁，再让作业按两种读点各跑一次。
+cn_flow()
+{
+    {
+        printf 'name: demo-verify\n'
+        printf 'on:\n  push:\n    paths:\n      - %s\n' "'ci/**'"
+        printf '  pull_request:\n    paths:\n      - %s\n' "'ci/**'"
+        printf 'permissions:\n  contents: read\n'
+        printf 'concurrency:\n  group: ci\n  cancel-in-progress: true\n'
+        printf 'jobs:\n  gate:\n    runs-on: ubuntu-24.04\n'
+        printf '    timeout-minutes: 30\n    steps:\n'
+        printf '      - uses: actions/checkout@%s # v4\n' "${SHA}"
+        printf '      - run: ci/ci.sh submodules --read %s\n' "$*"
+        printf '      - run: ci/ci.sh cn-build\n'
+    } >"${FX}/.github/workflows/demo-verify.yml"
+    printf 'demo-verify.yml 0 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
+}
+
+rm -rf "${FX}/ci/gates"
+mkdir -p "${FX}/ci/gates" "${FX}/ci/tests"
+printf '#!/bin/sh\n# 用法: ci/gates/cn-build.sh\n%s\n' \
+    'airy_build_test "${CN}" "${B}" cloudnative' >"${FX}/ci/gates/cn-build.sh"
+printf '#!/bin/sh\n# 用法: ci/gates/submodules.sh\n' \
+    >"${FX}/ci/gates/submodules.sh"
+: >"${FX}/ci/tests/test_cn_build.sh"
+: >"${FX}/ci/tests/test_submodules.sh"
+
+reset
+doc
+cn_flow cloudnative distro
+out=$(run)
+check "规则 23：构建 cloudnative 的作业读点缺 kernel" 1 "$?" "${out}" \
+    "读点须含 kernel"
+
+reset
+doc
+cn_flow cloudnative distro kernel
+out=$(run)
+check "规则 23：读点含 kernel 时通过" 0 "$?" "${out}" "检查通过"
 
 if [ "${fails}" -ne 0 ]; then
     printf 'test_check_workflows: %d 项失败\n' "${fails}" >&2

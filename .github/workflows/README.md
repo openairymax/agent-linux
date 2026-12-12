@@ -146,11 +146,12 @@ lint 中执行。下表是规则本身，不是建议。
 | 20 | 每个 `ci/gates/*.sh` 必须有执行入口：workflow、`ci/lint.sh` 或其它门禁里的 `ci/ci.sh <gate>`／`bash .../ci/gates/<gate>.sh`，或在 `ci/baseline/gate-owners.tsv` 登记；同名 `ci/tests/test_<gate>.sh` 是回归夹具、不算执行入口；登记项必须指向真实门禁，且每行恰好三列 | 没有执行者的门禁只是文档：`alk-size`、`system-inventory`、`session-switch`、`closure-pool` 四个脚本没有自动调用方，判据再对也拦不住任何合入；若夹具也算调用方，第 20 条对每个有夹具的门禁恒真 |
 | 21 | 每个 `ci/gates/*.sh` 必须有同名夹具 `ci/tests/test_<gate>.sh`（一负一正），或在 `ci/baseline/gate-fixtures.tsv` 登记豁免；登记项必须指向真实门禁、类别取自 `static`/`daemon`/`host`/`build`，补上夹具后删除该行 | 只有正向一侧的门禁在真实树上常年为绿，判负路径从未被触发：判据写反、退出码漂移都看不出来，等同于没有判据 |
 | 22 | 第 3 节每个流水线登记的作业名必须与对应 YAML 的 `jobs:` 键逐项一致（含顺序）；漏登记、多登记与改名都判红 | 第 3 节是排障时判断「失败该归到哪个作业」的第一读面：作业拆开或合并后表格不跟着改，读者会按一个不存在或已改名的作业去找日志，归属结论就指向了错的地方 |
+| 23 | 跑「构建 cloudnative」门禁的作业，`ci/ci.sh submodules --read` 必须含 `kernel`；哪些门禁构建 cloudnative 由 `ci/gates/*.sh` 的 `airy_build_test … cloudnative` 现场取，不按名字点名单 | cloudnative 一次配置整棵树，`agentctl` 读 `kernel/include/uapi/linux/airymax/ipc.h`：读点少了 `kernel`，作业要到 CMake configure 才以「找不到 [SC] 契约头」终止，结论指向构建系统而不是 YAML |
 
 新增或改名一个流水线需要三处同步：文件、`name:`、`ci/baseline/workflow-budgets.txt`。
 `./ci/lint.sh` 在任一处漂移时直接判红。
 
-规则 13–20 的负向回归在 `ci/tests/unit/test_check_workflows.sh`：它在一棵最小假树上
+规则 13–20 与 23 的负向回归在 `ci/tests/unit/test_check_workflows.sh`：它在一棵最小假树上
 逐条破坏并断言判据字符串，因此真实树常年为绿也不会掩盖规则失效。
 
 ## 5. 流水线治理：先记账，再提速
