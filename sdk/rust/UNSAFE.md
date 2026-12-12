@@ -1,3 +1,5 @@
+Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
+
 # sdk/rust — unsafe 豁免登记
 
 本册子只管 `sdk/rust/` 这一段子树（零桩扫描按文件就近取册，见
