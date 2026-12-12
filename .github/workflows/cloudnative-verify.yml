@@ -13,7 +13,13 @@
 #            docs/docs-linux/150-cloudnative/03-cni-network-policy.md
 #            docs/docs-linux/150-cloudnative/04-supernode-os.md
 # Design: 判据全部在 ci/gates/，YAML 只做 checkout 与派遣。整条链路为纯
-#         用户态 C11，托管 runner 上可完整复算；不需要内核导出头。
+#         用户态 C11，托管 runner 上可完整复算。四个门禁里 shim-runtime 与
+#         supernode-os 读内核 UAPI 头（前者断言 airymax 头目录，后者断言
+#         syscalls.h 与 memory_types.h），故这两个作业的检出要带 kernel。
+# ---------------------------------------------------------------------------
+# 检出按作业定向，不递归：四个作业各只取自己门禁读到的子仓。多取一个子仓
+# 不会让结论更可靠，只会让每个作业多等一次克隆；门禁将来多读一个子仓时在
+# 此点名，缺了它门禁会在读到该路径时立刻判负，不会静默通过。
 # ---------------------------------------------------------------------------
 # 监听面取 cloudnative gitlink 而不是 cloudnative/**：父仓只能看到子模块
 # 指针的移动，按子目录过滤等于永不触发。
@@ -68,7 +74,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this gate
+        run: git submodule update --init --depth 1 cloudnative distro
 
       # 门禁覆盖 JSON 读取正负例、模式表必填与区间、跨字段约束、资源单位
       # 换算、状态机允许与拒绝的转移、四类清单一致性，以及 spec、预算与
@@ -82,7 +89,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this gate
+        run: git submodule update --init --depth 1 cloudnative distro kernel
 
       # 门禁覆盖 bundle 注解契约、缺省补齐、非法层名拒绝、能力位、六行
       # 规划、真实子进程退出码折算、550 内核桥降级语义，以及 spec、流水线
@@ -96,7 +104,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this gate
+        run: git submodule update --init --depth 1 cloudnative distro
 
       # 门禁覆盖 NetConf 归一、prevResult 原样回传、注册记录落盘与幂等
       # 清理、缺链与版本拒绝、入站对端与出站例外的判定矩阵，以及 spec、
@@ -110,7 +119,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this gate
+        run: git submodule update --init --depth 1 cloudnative distro kernel
 
       # 门禁覆盖 /sys 拓扑聚合、亲和度加权、令牌池分配与借用、迁移准入
       # 的六类拒绝、549 号内核桥在托管 runner 上的降级语义、快照与硬件

@@ -5,6 +5,11 @@
 # ===========================================================================
 # Authority: docs/docs-linux/70-build-system/03-ci-cd-pipeline.md
 # Design: 一个构建面一条流水线，模块各占一个作业，互不掩盖失败结论
+# ---------------------------------------------------------------------------
+# 检出按作业定向，不递归：每个作业只取自己门禁读到的子仓。九个全拉一遍
+# 不会让结论更可靠，只会让四个作业各多等几次克隆；门禁多读一个子仓时在
+# 此点名，缺了它会在读到该路径时判负。kernel 每个作业都要，因为 C 组件按
+# UAPI 头编译，services 作业的 uevent-daemon 门禁也读内核头。
 # ===========================================================================
 
 name: c-verify
@@ -64,7 +69,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this module
+        run: git submodule update --init --depth 1 cloudnative kernel
       - name: Build cloudnative
         run: ci/ci.sh c-verify --module cloudnative
 
@@ -77,7 +83,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this module
+        run: git submodule update --init --depth 1 services system kernel
       - name: Build services
         run: ci/ci.sh c-verify --module services
       - name: Verify config_d
@@ -100,7 +107,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this module
+        run: git submodule update --init --depth 1 system kernel
       - name: Build system
         run: ci/ci.sh c-verify --module system
 
@@ -111,7 +119,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this module
+        run: git submodule update --init --depth 1 tests-linux kernel
       - name: Build tests-linux
         run: ci/ci.sh c-verify --module tests-linux
       - name: Verify suite
