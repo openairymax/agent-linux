@@ -11,6 +11,10 @@
 # libbpf，宿主侧没有目标 sysroot，装了宿主库又会在链接期混入宿主字节；
 # 这两个模块的按架构构建由 distro 的 RPM 构建线在目标环境里完成，本线不
 # 复制那套环境，也不以宿主上的成功冒充目标机上的成功。
+#
+# 检出按作业定向，不递归：只取本模块编译与 CTest 读到的子仓（模块目录、
+# kernel 的 UAPI 头、distro 的规格与桌面脚本）。多拉的子仓不参与判据，
+# 只让作业多等一次克隆。
 # ===========================================================================
 
 name: c-cross-verify
@@ -51,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Checkout submodules read by this module
-        run: git submodule update --init --depth 1 cloudnative kernel
+        run: git submodule update --init --depth 1 cloudnative kernel distro
       - name: Build for aarch64
         run: ci/ci.sh c-verify --module cloudnative --arch aarch64
       - name: Build for riscv64
@@ -64,7 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Checkout submodules read by this module
-        run: git submodule update --init --depth 1 tests-linux kernel
+        run: git submodule update --init --depth 1 tests-linux kernel distro
       - name: Build for aarch64
         run: ci/ci.sh c-verify --module tests-linux --arch aarch64
       - name: Build for riscv64

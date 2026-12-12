@@ -9,7 +9,9 @@
 # 检出按作业定向，不递归：每个作业只取自己门禁读到的子仓。九个全拉一遍
 # 不会让结论更可靠，只会让四个作业各多等几次克隆；门禁多读一个子仓时在
 # 此点名，缺了它会在读到该路径时判负。kernel 每个作业都要，因为 C 组件按
-# UAPI 头编译，services 作业的 uevent-daemon 门禁也读内核头。
+# UAPI 头编译，services 作业的 uevent-daemon 门禁也读内核头；distro 每个
+# 作业也都要，因为模块自带的 CTest 读 distro/specs 与 distro/desktop（这
+# 条读取面在子模块的测试里，只看门禁脚本的 ${ROOT} 引用看不出来）。
 # ===========================================================================
 
 name: c-verify
@@ -70,7 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Checkout submodules read by this module
-        run: git submodule update --init --depth 1 cloudnative kernel
+        run: git submodule update --init --depth 1 cloudnative kernel distro
       - name: Build cloudnative
         run: ci/ci.sh c-verify --module cloudnative
 
@@ -84,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Checkout submodules read by this module
-        run: git submodule update --init --depth 1 services system kernel
+        run: git submodule update --init --depth 1 services system kernel distro
       - name: Build services
         run: ci/ci.sh c-verify --module services
       - name: Verify config_d
@@ -108,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Checkout submodules read by this module
-        run: git submodule update --init --depth 1 system kernel
+        run: git submodule update --init --depth 1 system kernel distro
       - name: Build system
         run: ci/ci.sh c-verify --module system
 
@@ -120,7 +122,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Checkout submodules read by this module
-        run: git submodule update --init --depth 1 tests-linux kernel
+        run: git submodule update --init --depth 1 tests-linux kernel distro
       - name: Build tests-linux
         run: ci/ci.sh c-verify --module tests-linux
       - name: Verify suite
