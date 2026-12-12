@@ -46,11 +46,20 @@ pin_check()
 }
 
 # 产物落在 TMPDIR 下的独立目标目录，不在源码树里留 target/。
+# 离线与锁文件是「锁即所编」的两条腿（R-02）：调用点各自手写时，漏一处就
+# 会绕开 vendor 去取网络源，而漏写不会报错、只在断网或锁漂移时暴露。故由
+# 本函数统一注入，调用点只管子命令与包选择。fmt 走 rustfmt 自己的参数集，
+# 不认 --locked，是唯一例外。
 cargo_run()
 {
     local tgt="${TMPDIR:-/tmp}/airy-tui-target"
 
-    ( cd "${TUIDIR}" && CARGO_TARGET_DIR="${tgt}" cargo "$@" )
+    if [ "${1:-}" = fmt ]; then
+        ( cd "${TUIDIR}" && CARGO_TARGET_DIR="${tgt}" cargo "$@" )
+        return
+    fi
+    ( cd "${TUIDIR}" && CARGO_TARGET_DIR="${tgt}" \
+        cargo "${1}" --offline --locked "${@:2}" )
 }
 
 # tui_root OPT DIR —— 记录 `--root` 的取值。赋值留在本文件，门禁只传参：

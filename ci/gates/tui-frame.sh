@@ -42,19 +42,19 @@ tui_cli usage "$@"
 tui_setup "${BASH_SOURCE[0]}"
 
 group "tui: frame"
-if ! cargo_run test --offline --locked -p boot-tui --test frame_budget; then
+if ! cargo_run test -p boot-tui --test frame_budget; then
     endgroup
     die "帧预算判据未通过"
 fi
-if ! cargo_run test --offline --locked -p boot-tui --test frame_pipeline -- --nocapture; then
+if ! cargo_run test -p boot-tui --test frame_pipeline -- --nocapture; then
     endgroup
     die "整帧管线判据未通过"
 fi
-if ! cargo_run run --offline --locked -p frame-alloc; then
+if ! cargo_run run -p frame-alloc; then
     endgroup
     die "帧分配判据未通过"
 fi
-if ! cargo_run bench --offline --locked -p boot-tui --bench frame; then
+if ! cargo_run bench -p boot-tui --bench frame; then
     endgroup
     die "帧预算基准未通过"
 fi

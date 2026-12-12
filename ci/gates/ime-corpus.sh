@@ -35,7 +35,7 @@ tui_cli usage "$@"
 tui_setup "${BASH_SOURCE[0]}"
 
 group "tui: ime corpus"
-if ! cargo_run test --offline --locked -p boot-ime --test corpus -- --nocapture; then
+if ! cargo_run test -p boot-ime --test corpus -- --nocapture; then
     endgroup
     die "中文输入语料回归未通过"
 fi

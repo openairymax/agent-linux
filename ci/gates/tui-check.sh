@@ -16,9 +16,10 @@
 # 编译器与钉版一致——发行版 cargo 没有 rustup 时直接判错，避免换一套
 # 编译器跑出「取决于机器」的结论。
 #
-# 所有 cargo 调用都带 --offline 与 --locked：离线源由 rust-vendor 门禁
-# 保证，落在白名单之外的依赖在无网环境里第一步就失败。产物写到 TMPDIR
-# 下的独立目标目录，不在源码树里留 target/。
+# 离线源由 rust-vendor 门禁保证，落在白名单之外的依赖在无网环境里第一步
+# 就失败。--offline 与 --locked 由 ci/lib/tui_gate.sh 的 cargo_run 统一注入，
+# 本文件不再逐条手写——漏写不会报错，只在断网或锁漂移时暴露。产物写到
+# TMPDIR 下的独立目标目录，不在源码树里留 target/。
 #
 # cross 做真实构建（含链接）：check 只暴露类型错误，链接期的符号缺失、
 # 特性组合冲突与目标 libc 不匹配只有 build 才会失败。目标工具链由
@@ -55,17 +56,17 @@ stage_fmt()
 
 stage_clippy()
 {
-    cargo_run clippy --offline --locked --workspace --all-targets -- -D warnings
+    cargo_run clippy --workspace --all-targets -- -D warnings
 }
 
 stage_test()
 {
-    cargo_run test --offline --locked --workspace --all-targets
+    cargo_run test --workspace --all-targets
 }
 
 stage_build()
 {
-    cargo_run build --offline --locked --workspace
+    cargo_run build --workspace
 }
 
 # 目标三元组到交叉链接器的登记表与装机逻辑在 ci/lib/cross.sh：用户态 C
@@ -81,7 +82,7 @@ stage_cross()
         die "无法安装目标 ${TARGET}（需要 rustup 与对应预编译标准库）"
     var="CARGO_TARGET_$(printf '%s' "${TARGET}" | tr 'a-z-' 'A-Z_')_LINKER"
     export "${var}=${ld}"
-    cargo_run build --offline --locked --workspace --target "${TARGET}"
+    cargo_run build --workspace --target "${TARGET}"
 }
 
 run_kind()

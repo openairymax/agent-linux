@@ -32,7 +32,7 @@ tui_cli usage "$@"
 tui_setup "${BASH_SOURCE[0]}"
 
 group "tui: input matrix"
-if ! cargo_run test --offline --locked -p boot-tui --test matrix; then
+if ! cargo_run test -p boot-tui --test matrix; then
     endgroup
     die "四通道矩阵未通过"
 fi
