@@ -36,10 +36,10 @@
 #     systemd 提供，不在发行包内，推导时排除。
 #   归属册：缺口账上不许再留「0.0.5」，即每条缺口都已落成已实现或移出。
 #     判据本身只有一份实现（ci/ci.sh completeness --release），此处只取结论，
-#     不另判一遍。归属册住在 docs-closed、只随开发机存在，源码树单
-#     检出时它不在场：缺席按「本项不构成发版结论」写明并放行，与 completeness
-#     自身的口径一致——把缺席读成通过，等于让「开放项 > 0」的拦截只在有人
-#     把册子带进来的机器上成立，而发版机上恰恰最容易漏带。
+#     不另判一遍。归属册住在 docs-closed、只随开发机持有：发版口径下缺席即
+#     判负——把缺席读成通过，等于让「开放项 > 0」的拦截只在有人把册子带进
+#     来的机器上成立，而发版机恰恰最容易漏带；static 口径只核对仓库事实，
+#     缺席写明「不构成发版结论」并放行。
 #   门禁全集：默认（发版口径）按 §10「发版只跑既有门禁的全集并归档输出」
 #     逐个执行 ci/ci.sh，日志落 --out；tui-field 用 --evidence 指向的实机
 #     读数，夹具不计入。--static 只核对仓库事实，明确不构成发版结论。
@@ -381,8 +381,9 @@ src_check()
     endgroup
 }
 
-# complete_check —— 归属册的发布口径。册子在才判，判据只有 completeness
-# 那一份实现；不在场时写明「不构成结论」，不冒充通过也不冒充失败。
+# complete_check —— 归属册的发布口径。判据只有 completeness 那一份实现；
+# 不在场按模式分流：发版口径缺册即判负（否则「开放项 > 0」的拦截只在带了
+# 册子的机器上成立），static 口径只核对仓库事实，写明确不构成结论。
 complete_check()
 {
     local doc="${ROOT}/../docs/docs-closed/agent-linux-dev/10-references/completeness-audit.md"
@@ -390,7 +391,11 @@ complete_check()
 
     group "归属册发布口径"
     if [ ! -f "${doc}" ]; then
-        note "归属册未检出（docs-closed 仅开发机持有），本项不构成发版结论"
+        if [ "${STATIC}" -eq 1 ]; then
+            note "归属册未检出（docs-closed 仅开发机持有），本项不构成发版结论"
+        else
+            fail "发版口径缺归属册：${doc}"
+        fi
     else
         bash "${ROOT}/ci/ci.sh" completeness --release --doc "${doc}" \
             >"${OUT}/completeness.log" 2>&1 || rc=$?
