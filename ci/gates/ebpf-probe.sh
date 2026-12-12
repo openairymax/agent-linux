@@ -65,7 +65,7 @@ chk_files()
     local f
 
     group "目录与头注释"
-    obs_dir "${EBPF}" 'CMakeLists.txt airy_probe.bpf.c airy_bpf.c '
+    obs_dir "${EBPF}" 'CMakeLists.txt airy_bpf.c airy_probe.bpf.c '
     for f in "${BPF_C}" "${BPF_L}"; do
         obs_head "${f}" "$(basename "${f}")"
     done

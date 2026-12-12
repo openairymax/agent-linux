@@ -35,14 +35,17 @@ OBS_TITLE='观测'
 OBS_LABEL='观测面'
 OBS_BIN=''
 
-# obs_dir DIR EXPECT —— 目录顶层只放声明过的文件，与顺序无关。
+# obs_dir DIR EXPECT —— 目录顶层只放 EXPECT 点名的文件。
+# EXPECT 按 LC_ALL=C sort 的次序书写：比较的是排序后的整串，书写顺序本身
+# 就是判据的一部分；按人手习惯排列（大写在前、其余随意）在 CI 上判负。
 obs_dir()
 {
 	local got
 
 	got="$(find "$1" -mindepth 1 -maxdepth 1 -printf '%f\n' |
 		LC_ALL=C sort | tr '\n' ' ')"
-	[ "${got}" = "$2" ] || bad "目录内容不符: ${got}"
+	[ "${got}" = "$2" ] ||
+		bad "目录内容不符: 实际 [${got}] 期望 [$2]"
 }
 
 # obs_head FILE NAME —— 源文件首行 SPDX 与首六行版权行。
