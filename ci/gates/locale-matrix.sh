@@ -18,8 +18,9 @@
 #   * 矩阵数据文件、工具包、入口与单元测试都在位，入口可执行。
 #   * 矩阵恰 8 条数据行；`check --matrix-only` 打印证据行且 P0 为 2。
 #   * spec 登记源包、安装 %{_bindir}/airy-locale 与 %{python3_sitelib}/airylocale。
-#   * 两个剖面都装 en/zh 语言包；workstation 另装 ja/ko，并在 %post 里以
-#     `airy-locale check` 判负——语言包缺失在装机阶段暴露，而不是开机后。
+#   * 两个剖面都装 en/zh 语言包，并在 %post 调用同一个 locale_land 落地
+#     locale.conf——落地、校验生成、缺失判负在 install-lib.sh 一处实现，
+#     剖面只留调用点；语言包缺失因此在装机阶段暴露，而不是开机后。
 #   * 未知 locale 退 5；坏矩阵退 5；两者都不能被当成「已通过」。
 #
 # 退出码: 0 通过；1 检查失败；5 参数不满足。
@@ -85,17 +86,26 @@ chk_ks()
 {
     say "装机剖面"
 
-    local ks
-    for ks in "${KS}/airymaxos-workstation.ks" "${KS}/airymaxos-minimal.ks"; do
+    local ks lib="${KS}/install-lib.sh"
+    local ws="${KS}/airymaxos-workstation.ks"
+
+    need_file "${lib}" "install-lib.sh" || return 0
+    grep_in 'locale_land()' "${lib}" "install-lib.sh 未定义 locale_land"
+    grep_in 'airy-locale check --conf /etc/locale.conf' "${lib}" \
+        "locale_land 未按 locale.conf 校验"
+    grep_in '--require-generated' "${lib}" "locale_land 未要求已生成"
+    grep_in 'AIRYMAX-LOCALE-CHECK-OK' "${lib}" "locale_land 未打印证据行"
+
+    for ks in "${ws}" "${KS}/airymaxos-minimal.ks"; do
         need_file "${ks}" "${ks##*/}" || continue
         grep_in 'glibc-langpack-en' "${ks}" "${ks##*/} 未装 en 语言包"
         grep_in 'glibc-langpack-zh' "${ks}" "${ks##*/} 未装 zh 语言包"
+        grep_in 'locale_land zh_CN.UTF-8' "${ks}" \
+            "${ks##*/} 未在装机段落地 locale"
     done
 
-    local ws="${KS}/airymaxos-workstation.ks"
     grep_in 'glibc-langpack-ja' "${ws}" "workstation 未装 ja 语言包"
     grep_in 'glibc-langpack-ko' "${ws}" "workstation 未装 ko 语言包"
-    grep_in 'airy-locale check' "${ws}" "workstation 未在装机段校验 locale"
 }
 
 chk_pass()
