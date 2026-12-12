@@ -44,7 +44,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 SRC="${ROOT}/kernel"
 EBPF="${ROOT}/system/obs/ebpf"
 BPF_C="${EBPF}/airy_probe.bpf.c"
-BPF_L="${EBPF}/airy_probe.c"
+BPF_L="${EBPF}/airy_bpf.c"
 CMAKE="${EBPF}/CMakeLists.txt"
 
 need_dir --src "${SRC}"
@@ -65,7 +65,7 @@ chk_files()
     local f
 
     group "目录与头注释"
-    obs_dir "${EBPF}" 'CMakeLists.txt airy_probe.bpf.c airy_probe.c '
+    obs_dir "${EBPF}" 'CMakeLists.txt airy_probe.bpf.c airy_bpf.c '
     for f in "${BPF_C}" "${BPF_L}"; do
         obs_head "${f}" "$(basename "${f}")"
     done
@@ -204,6 +204,9 @@ chk_loader()
     have 'DESTINATION lib/airymaxos/bpf' "${CMAKE}" \
         "字节码未安装到 lib/airymaxos/bpf（OS-STD-OBS-014）"
     have 'DESTINATION bin' "${CMAKE}" "加载器未安装到 bin"
+    have 'add_executable\(airy-bpf ' "${CMAKE}" "加载器目标名不是 airy-bpf"
+    deny 'add_executable\(airy-probe' "${CMAKE}" \
+        "加载器与装机探针命令重名"
     deny 'add_subdirectory\(obs' "${ROOT}/system/CMakeLists.txt" \
         "system 顶层工程引入了 eBPF 依赖"
     endgroup
@@ -242,7 +245,7 @@ bpf_ok()
 
 OBS_TITLE="可编程探针"
 OBS_LABEL="eBPF "
-OBS_BIN="airy-probe"
+OBS_BIN="airy-bpf"
 OBS_CMDS=(clang cmake)
 OBS_PKGS=(clang libbpf-dev pkg-config)
 OBS_PROBE=bpf_ok
