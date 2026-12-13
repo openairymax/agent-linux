@@ -85,8 +85,12 @@ jobs:
     name: Warm seed layer ${{ matrix.arch }}
     needs: probe
     # 只对缺层的架构起跑：两架构各恢复一次整池，已存在的那一侧恢复完也只会
-    # 被 warm 判成「标签一致」再推一遍，白读 2.5 GB。
-    if: contains(needs.probe.outputs.missing_archs, matrix.arch)
+    # 被 warm 判成「标签一致」再推一遍，白读 2.5 GB。判据落在每个 step 上而
+    # 不是作业上——job 级 if 只允许 github、needs、vars、inputs 四个上下文
+    # （GitHub «Contexts reference» 的可用性表），引用 matrix 会让整个文件在
+    # 解析期判非法：每次 push 都产生一条 0 作业、结论为失败的运行，且运行名
+    # 退化成文件路径，日志无从查看。step 级 if 允许 matrix，同一表达式挪下来
+    # 语义等价，只是矩阵格会起来空转几秒。
     strategy:
       fail-fast: false
       matrix:
@@ -97,18 +101,22 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: contains(needs.probe.outputs.missing_archs, matrix.arch)
         with:
           submodules: false
 
       - name: Checkout submodules
+        if: contains(needs.probe.outputs.missing_archs, matrix.arch)
         run: ci/ci.sh submodules
 
       - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1
+        if: contains(needs.probe.outputs.missing_archs, matrix.arch)
 
       # 键与 image-build 的保存侧、取层侧同一形状：闭包定义摘要在前，架构
       # 紧随其后。缓存里的 RPM 是架构绑定的字节，键不含架构时两架构会互相
       # 命中对方的池，收割段拿到的包一个都装不进去。
       - name: Restore closure RPM pool
+        if: contains(needs.probe.outputs.missing_archs, matrix.arch)
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/closure-cache
@@ -118,6 +126,7 @@ jobs:
       # 池的输入标签与实时指纹不一致时退 0 并说明原因：上游在两次之间变过，
       # 旧字节挂在新 key 上只会让取层构建整层丢弃重下。
       - name: Publish seed layer for current key
+        if: contains(needs.probe.outputs.missing_archs, matrix.arch)
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ci/ci.sh payload-seed warm --dir "$RUNNER_TEMP/closure-cache" --arch ${{ matrix.arch }} --token "$GHCR_TOKEN"

@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 """ci/checks/check_workflows.py —— 守住 workflow 薄化与命名约束
 
-二十四条规则：
+二十六条规则：
 
 1. 结构上限：每个 workflow 的 job 数 ≤ 预算，内联 shell 单元数 ≤ 预算
    （预算见 ci/baseline/workflow-budgets.txt，只许下调）。内联单元既包括
@@ -125,6 +125,17 @@
    表达式里是假值），「某种模式下少传一项」的行为因此固定成相反的一侧，
    而日志里看不出任何异常。字符串输入须整值传入（``env:`` 或加引号的
    表达式），布尔输入才允许决定一个文字旗标在不在。
+
+26. job 级 ``if:`` 只能引用 ``github``、``needs``、``vars``、``inputs`` 四个
+   上下文。GitHub 的可用性表对 ``jobs.<job_id>.if`` 只登记这四个；引用
+   ``matrix``、``steps``、``env``、``secrets`` 等会让整条 workflow 在解析
+   期被判非法——不是某个作业失败，而是每次 push 都产生一条 0 作业、结论
+   为失败的运行，运行名退化成文件路径，日志也无处可取。``payload-seed``
+   自 §17.24.88 起就长期处于这个形态：作业级 ``if`` 里写着
+   ``contains(needs.probe.outputs.missing_archs, matrix.arch)``，于是定时
+   预热从未起跑，而失败信息里没有任何指向 YAML 的线索。要按矩阵格取舍，
+   把同一个表达式下移到该作业的每个 step（step 级 ``if`` 允许 ``matrix``），
+   代价只是未命中的格起来空转几秒。
 
 为什么需要它：这些约束此前只存在于文档里，没有执行者。78 段内联 shell
 就是这样一段段长出来的——每一次单看都合理，合起来就没有人能在本地验证。
@@ -272,6 +283,16 @@ FALSY_BRANCH = re.compile(r"&&\s*''\s*\|\|")
 # 字符串输入拼成选项：`format('--opt {0}', inputs.x)` 求值后是一个未加引号
 # 的 token，含空格的输入会被 shell 拆成多个参数。
 FMT_OPTION = re.compile(r"format\(\s*['\"]--")
+# 作业级 if：四空格缩进且值是单行。step 级 if 在六空格以下，不会被这里命中；
+# 作业级 if 的可用上下文只有 github/needs/vars/inputs（GitHub «Contexts
+# reference» 的可用性表），写进别的上下文整条 workflow 都判非法。
+JOB_IF = re.compile(r"^    if:\s*(\S.*?)\s*$", re.MULTILINE)
+JOB_IF_CTX = frozenset({"github", "needs", "vars", "inputs"})
+# 表达式里的上下文引用：取点号链的**首段**（``needs.plan.result`` 的上下文是
+# ``needs``，不是 ``plan``）。判前先剥掉引号内的文本，否则标签名 v0.0.5 里的
+# v0 会被当成命名空间。
+CTX_CHAIN = re.compile(r"\b([A-Za-z][A-Za-z0-9_-]*)(?:\.[A-Za-z0-9_.-]+)+")
+QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 
 # 第 3 节流水线清单：``| `file.yml` | `job`、`job` | …``。只取第二列，
 # 后两列是自由文本，其中的反引号写的是路径与门禁名，不参与作业归属。
@@ -1114,6 +1135,25 @@ def expr_errors(name: str, text: str) -> list[str]:
     return errors
 
 
+def job_if_errors(name: str, text: str) -> list[str]:
+    """作业级 ``if:`` 只许引用 github/needs/vars/inputs 四个上下文。
+
+    判据只认四空格缩进的单行 ``if:``：作业属性都在这个缩进上，step 的
+    ``if:`` 更深。引用不可用上下文不会让某个作业失败，而是让整条 workflow
+    在解析期非法——运行里 0 个作业、结论为失败，日志入口也不存在。
+    """
+    errors: list[str] = []
+    for m in JOB_IF.finditer(text):
+        ctx = {c.lower() for c in CTX_CHAIN.findall(QUOTED.sub(" ", m.group(1)))}
+        unused = sorted(ctx - JOB_IF_CTX)
+        if unused:
+            line = text.count("\n", 0, m.start()) + 1
+            errors.append(
+                f"{name}:{line}: 作业级 if 引用了不可用上下文 {', '.join(unused)}"
+                "（只允许 github/needs/vars/inputs，条件须下移到 step）")
+    return errors
+
+
 def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
     """单个 workflow 的静态判据（规模与回流禁令由 wf_size/wf_ban 负责）。"""
     errors = check_name(name, text)
@@ -1127,6 +1167,7 @@ def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
     errors += read_errors(name, text)
     errors += check_ref_kind(name, text)
     errors += expr_errors(name, text)
+    errors += job_if_errors(name, text)
     return errors + check_pins(name, text)
 
 
