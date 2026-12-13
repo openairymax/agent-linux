@@ -60,7 +60,7 @@ concurrency:
 
 jobs:
   gate-set:
-    name: Nine Quality Gates
+    name: Ten Quality Gates
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
@@ -74,7 +74,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run the nine quality gates
+      - name: Run the ten quality gates
         run: ci/ci.sh gate-set --out "$RUNNER_TEMP/gates" --allow-na ${{ inputs.card_range != '' && format('--card-range {0}', inputs.card_range) || '' }}
 
       # 逐门日志是发行证据本体：缺一份就说明该门这一轮没有留下痕迹。

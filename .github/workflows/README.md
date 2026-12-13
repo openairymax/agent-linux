@@ -35,7 +35,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 ├── c-verify.yml           # 用户态 C 组件：cloudnative / services / system / tests-linux
 ├── cloudnative-verify.yml # 云原生运行期契约：CRD / shim / CNI / 超节点
 ├── cognition-verify.yml   # 认知面：Thinkdual 模式判定 / 认知数据流
-├── gate-set-verify.yml    # 九门全集单轮复跑，逐门产出 gate.log
+├── gate-set-verify.yml    # 十门全集单轮复跑，逐门产出 gate.log
 ├── image-build.yml        # 桌面 ISO 组装 + 装机冷启动验收
 ├── kernel-verify.yml      # 内核构建矩阵 + 静态分析 + 测试
 ├── mgmt-verify.yml        # 治理文件完整性 + 叶仓 CI 汇总
@@ -70,7 +70,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 | `cloudnative-verify.yml` | `crd`、`shim`、`cni`、`supernode` | `cloudnative`、`distro` gitlink、`ci/gates/{crd-schema,shim-runtime,cni-policy,supernode-os}.sh`、`ci/lib/**`、`ci/ci.sh` 的 PR 与 `main` 的 push | 云原生四个运行期契约面各一作业：CRD 模式与状态机、shim 的 bundle 注解与真实子进程退出、CNI 链式装配与默认拒绝、超节点拓扑聚合与迁移准入。与 `c-verify` 的构建面互不替代，纯用户态 C11，托管 runner 上可完整复算 |
 | `cognition-verify.yml` | `thinkdual`、`cogflow` | `cognition`、`distro` gitlink、`ci/gates/{cognition-thinkdual,cognition-flow}.sh`、`ci/lib/**`、`ci/ci.sh` 的 PR 与 `main` 的 push | 认知面两条判据各一作业：Thinkdual 的复杂度评分与模式判定、认知数据流的三相循环与规划守卫/补偿重试；只读 `[SC]` 契约头，纯用户态 C11，托管 runner 上可完整复算 |
 | `mgmt-verify.yml` | `file-integrity`、`orchestrate-leaf-ci` | 文档、`.gitmodules`、`ssot-registry.yaml`、`MAINTAINERS`、`CODEOWNERS`、`tools/**`、`.github/**`、`kernel` 的 PR，以及 `main` 的 push | 校验由 `.gitmodules` 推导的子模块目录、12 份 `[SC]` 共享头、`ipc.h` 的物理唯一副本、12 份治理文件、不得出现 `airymaxos-` 前缀；第二作业汇总叶仓 CI、跑 markdownlint 与版权头检查 |
-| `gate-set-verify.yml` | `gate-set` | `ci/**`、`.github/workflows/**`、`system` 与 `distro` gitlink 的 PR 与 `main` 的 push，另可手动派发并给出 `card_range` | 九门质量门在同一棵树、同一轮里串行复跑：QG-01 工作区构建、QG-02 零桩、QG-04 单卡行数、QG-05 语言政策与度量棘轮、QG-06 双通路隔离、QG-07 文档契约、QG-08 帧预算、QG-09 中文输入语料、QG-10 退出码协议。编排器逐门写 `<out>/<QG>/gate.log` 与 `summary.tsv` 并上传归档，缺日志即判红；QG-04 需要调用方给出卡片范围，缺省如实记「不适用」，不拿历史提交冒充一张卡 |
+| `gate-set-verify.yml` | `gate-set` | `ci/**`、`.github/workflows/**`、`system` 与 `distro` gitlink 的 PR 与 `main` 的 push，另可手动派发并给出 `card_range` | 十门质量门在同一棵树、同一轮里串行复跑：QG-01 工作区构建、QG-02 零桩、QG-03 死代码扫描、QG-04 单卡行数、QG-05 语言政策与度量棘轮、QG-06 双通路隔离、QG-07 文档契约与路径契约、QG-08 帧预算、QG-09 中文输入语料、QG-10 退出码协议。编排器逐门写 `<out>/<QG>/gate.log` 与 `summary.tsv` 并上传归档，缺日志即判红；QG-04 需要调用方给出卡片范围，缺省如实记「不适用」，不拿历史提交冒充一张卡 |
 | `image-build.yml` | `assemble`、`accept` | 仅 `workflow_dispatch`（发行门禁，不参与 PR） | `assemble` 先把构建工具链预热成可离线自证的 dnf 缓存树，再在特权官方容器内以钉版的 openEuler netinst 为基底组装桌面 ISO，校验装配清单与 ISO 校验和；`accept` 在 QEMU 下分别以 BIOS 与 UEFI 安装，冷启动到 `AIRYMAX-DESKTOP-READY`（`acceptance=true` 时为 `AIRYMAX-SMOKE-PASS`），发布 TAP 与串口日志；`release_tag` 非空且非验收剖面时，另为 ISO 出具 in-toto/SLSA 构建来源证明，以 `attest-<tag>` 推入同一制品仓库并回读摘要、`buildId` 与字节 |
 | `nightly.yml` | `nightly-test-suite`、`nightly-revert-or-budget` | cron `0 2 * * *` 与手动 | 形式化验证、72 小时浸泡、混沌注入（CPU 热插拔、内存热移除、I/O 错误、网络分区）；第二作业在回归时经 `auto-bisect` 自动回退，或做 CI 预算检查（稳态 60 分钟，内核冷缓存 90 分钟） |
 | `obs-verify.yml` | `ebpf-verify`、`perf-verify`、`token-verify`、`mem-verify` | `system` gitlink、`ci/gates/{ebpf-probe,perf-hooks,token-obs,mem-obs}.sh`、`ci/lib/**`、`ci/ci.sh` 的 PR 与 `main` 的 push | 四个可观测面各一作业。eBPF：挂载点必须是 kprobe/kretprobe 成对的 `airy_cap_check` 与确有发射点的两个 tracepoint，探针上下文成员顺序与 `include/trace/events/airy.h` 的 `TP_STRUCT__entry` 逐项相等，ringbuf ≥ 4 MB、计数走 per-CPU array、map 显式 `max_entries`，加载器显式销毁 link／ringbuf／object，验证器日志落 `/var/log/airymaxos/bpf-load.log`，最后以 clang `-target bpf` 出树编译并断言产物小于 64 KB 且带 `.BTF` 段；perf／token／mem 同构地断言入口契约后出树构建。加载与实跑需要 Airymax 内核符号，属 285H 验收面 |
