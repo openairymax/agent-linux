@@ -110,6 +110,24 @@ Changes to `kernel/include/uapi/linux/airymax/` ([SC] layer) require:
 5. L1 subsystem maintainer (kernel M:) reviews.
 6. L3 top maintainer (SPHARX Engineering) gives final approval.
 
+### 4.4 Pre-commit Checks
+
+`pre-commit install` wires `.pre-commit-config.yaml` into `.git/hooks`. The
+hooks are deliberately limited to checks that finish in seconds and never
+compile: `bash -n` over `ci/`, the file-header licence/copyright rule, the
+15-byte function-name rule, and the workflow topology check. Each one calls
+the same checker the pipeline calls; the hook only moves the feedback earlier.
+
+Compiling checks (clippy, unit tests) stay in the MR pipeline. The Rust code
+lives in the `system` submodule, and compiling from a commit hook would write
+`target/` into the source tree, which the build policy forbids; a hook that
+takes minutes is also a hook people bypass with `--no-verify`, which makes the
+rule lose credit.
+
+`git commit --no-verify` is not a substitute for `ci/ci.sh lint`: the full
+tree adds the gate-branch regressions, the distro rule surface and the metrics
+ratchet.
+
 ## 5. Branch Strategy
 
 ### 5.1 Management Repository

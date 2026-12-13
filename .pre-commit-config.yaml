@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
+# SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
+# ===========================================================================
+# .pre-commit-config.yaml — 提交前的秒级判据
+#
+# 这里的每条 hook 与流水线调的是**同一份检查器**，不另写一套判据：矩阵的
+# pre-commit 列只是把同一批检查前移到本地，提前反馈，不构成新的判据来源。
+#
+# 只收不编译、不联网、单次亚秒到数秒的检查。编译类判据（clippy、单元测试）
+# 留在 MR 流水线：本仓的 Rust 代码在 `system` 子模块，提交钩子里编译会在
+# 源码区留下 `target/`，与「源码区不构建」的约束冲突；首次编译以分钟计，
+# 钩子会被开发者用 `--no-verify` 绕过，反而让判据失信。
+#
+# 安装（一次性）：
+#   pre-commit install
+# 手动全量跑一遍：
+#   pre-commit run --all-files
+# ===========================================================================
+repos:
+  - repo: local
+    hooks:
+      - id: gates-syntax
+        name: bash -n（ci 下的全部脚本）
+        entry: bash -c 'rc=0; for f in ci/*.sh ci/lib/*.sh ci/gates/*.sh ci/tests/*.sh; do bash -n "$f" || rc=1; done; exit $rc'
+        language: system
+        pass_filenames: false
+        files: '^ci/.*\.sh$'
+
+      - id: header-lint
+        name: 文件头许可证与版权（H001/H002）
+        entry: python3 ci/checks/header_lint.py ci tools system sdk services sdk
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: name-lint
+        name: 函数名不超过 15 字节（N001）
+        entry: python3 ci/checks/name_lint.py ci tools system sdk services
+        language: system
+        pass_filenames: false
+        files: '^(ci|tools|system|sdk|services)/.*\.(sh|py|rs)$'
+
+      - id: workflow-check
+        name: workflow 拓扑与表达式约束
+        entry: python3 ci/checks/check_workflows.py
+        language: system
+        pass_filenames: false
+        files: '^\.github/workflows/.*\.ya?ml$'

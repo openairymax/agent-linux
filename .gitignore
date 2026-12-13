@@ -26,6 +26,8 @@
 !.clang-format
 !.markdownlint-cli2.jsonc
 !ssot-registry.yaml
+# pre-commit 配置必须入库：钩子转调 ci/checks 下与流水线同一份检查器
+!.pre-commit-config.yaml
 !tools/
 !tools/**
 !sdk/
