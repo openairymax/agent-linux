@@ -17,6 +17,13 @@
 # 校验：ci/checks/check_workflows.py 第 20 条规则，ci/lint.sh 与
 # os-chk-verify 各跑一次。
 #
+# 与本表并列的另一份门禁登记是 tools/os-chk/gates.yaml：那一份登记「谁执行、
+# 判什么、权威出处在哪」（id / severity / authority / executor），本表只登记
+# 「这份 ci/gates/*.sh 为什么暂时没有自动调用方」。两份表描述同一批脚本的两个
+# 不同侧面，互不替代：gates.yaml 里被执行的 ci/gates/<name>.sh 不允许在本表
+# 记为 manual（有执行器就没有「只在现场手工执行」这回事），由
+# tools/os-chk/tests/test_os_chk.py 的交叉断言判负。
+#
 # gate	type	reason
 alk-size	manual	ALK-01（0.0.4 体积守恒）：需对同一 defconfig 的两次构建产物做字节级对照；流水线每轮只构建一份，拿不出第二轮，故只能在发行构建机上手工跑
 system-inventory	manual	R-02（0.0.4 装机后完整性）：需装机完成的真机读数（failed 单元、本次开机 err 日志、实际包集合），托管 runner 没有安装面与 systemd 现场

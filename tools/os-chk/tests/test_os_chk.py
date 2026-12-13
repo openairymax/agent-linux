@@ -469,3 +469,25 @@ class TestShippedRegistry:
             encoding="utf-8")
         _, gates = oc.parse_registry(text)
         assert all(g.severity in oc.SEVERITY_ORDER for g in gates)
+
+    def test_owners_registry_agrees(self, repo_root):
+        # 两张门禁登记描述同一批脚本的两个侧面：gates.yaml 说「谁执行」，
+        # gate-owners.tsv 说「这份脚本为什么没有自动调用方」。同一脚本同时
+        # 出现在两边就是自相矛盾，必须判负，避免一处改了另一处静默过期。
+        text = (repo_root / oc.DEFAULT_REGISTRY_REL).read_text(
+            encoding="utf-8")
+        _, gates = oc.parse_registry(text)
+        manual = {
+            line.split("\t")[0]
+            for line in (repo_root / "ci/baseline/gate-owners.tsv").read_text(
+                encoding="utf-8").splitlines()
+            if line and not line.startswith("#")
+        }
+        for gate in gates:
+            for arg in gate.argv:
+                if not arg.startswith("ci/gates/"):
+                    continue
+                name = Path(arg).stem
+                assert name not in manual, \
+                    f"{gate.id}: 执行器 {arg} 已在 gate-owners.tsv 记为 manual"
+

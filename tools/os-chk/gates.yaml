@@ -26,6 +26,11 @@
 # 以防字段错位（如把 timeout_s 误缩进到 executor 下）被静默忽略。
 #
 # version: 注册表版本，随门禁增删而递增。
+#
+# 与 ci/baseline/gate-owners.tsv 的分工：本表管「谁执行、判什么、权威出处」，
+# 那张表管「哪份 ci/gates/*.sh 暂时没有自动调用方、现场依赖是什么」。两表
+# 不得对同一脚本给出矛盾结论——本表 executor 指向的 ci/gates/<name>.sh 若在
+# 那张表记为 manual，即判交叉断言失败（tools/os-chk/tests/test_os_chk.py）。
 
 version: "1.11.0"
 
