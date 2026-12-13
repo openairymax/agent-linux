@@ -63,7 +63,9 @@ ops-verify.yml               0      3      3
 # 拆开：依赖安装与 pytest 仍只跑一遍，distro 的规则面也仍在静态门禁里判。
 os-chk-verify.yml            0      3      3
 payload-seed.yml             0      2      3
-release.yml                  0      2      2
+# 三作业：九门全集单列一条前置（判据失败时不烧内核四腿，证据单独归档），
+# 构建与发布各一条。九门不塞进构建作业是因为两者共用 360 分钟预算。
+release.yml                  0      3      3
 sdk-verify.yml               0      4      4
 # security-verify 两作业各承一条安全面判据：Landlock 策略解析、出树构建、
 # ctest 与打包接线；IPC 控制面 Reconciliation 的差异检测、修复与超时降级。

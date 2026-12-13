@@ -3,7 +3,7 @@
 # ===========================================================================
 # Authority: docs/docs-linux/70-build-system/03-ci-cd-pipeline.md
 #            docs/docs-linux/120-development-process/09-release-process.md
-# Constraint: 作业数受 ci/baseline/workflow-budgets.txt 的逐文件预算约束（本文件 2）
+# Constraint: 作业数受 ci/baseline/workflow-budgets.txt 的逐文件预算约束（本文件 3）
 #
 # 全部逻辑在 ci/gates/release-*.sh，本文件只保留 checkout → ci/ci.sh <gate>
 # → upload。任一步都能在本地对着同一份物料重放，不必重跑整条流水线。
@@ -49,9 +49,51 @@ env:
   OCI_IMAGE: ghcr.io/openairymax/airymaxos
 
 jobs:
+  # 发版流水线不得新增检查，只跑既有门禁的全集并归档输出（施工图 §10）。
+  # 此前的发版链只有 distro-lint 与 release-005 的静态部分，九门结论留在
+  # 别的运行里，发版作业的绿点因此不构成九门结论。单列一个作业而不是塞进
+  # 构建作业：九门含 TUI 构建，与内核四腿排在同一 360 分钟预算内会挤掉
+  # 重试余量，而失败归因也会混在一起。
+  ten-gates:
+    name: Ten Quality Gates (release)
+    runs-on: ubuntu-24.04
+    # 重放轮只搬已签名的制品，不产新字节，也就不需要重跑判据。
+    if: inputs.publish_run == ''
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          submodules: recursive
+
+      # 半数门禁的判定本体是 Python，版本与 gate-set-verify 取同一份。
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      # --allow-na 只摘「不适用」：QG-04 的判定对象是单卡提交，发版轮给不出
+      # 卡范围，该门如实记不适用；判负（1）与环境失败（5）照常阻塞。
+      - name: Run the ten quality gates
+        run: ci/ci.sh gate-set --out "$RUNNER_TEMP/gates" --allow-na
+
+      - name: Upload gate evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-gate-set-evidence
+          path: |
+            ${{ runner.temp }}/gates/**/gate.log
+            ${{ runner.temp }}/gates/summary.tsv
+          retention-days: 90
+          if-no-files-found: warn
+
   build-and-sign:
     name: Build + SBOM + Sign (L7)
     runs-on: ubuntu-24.04
+    # 九门全绿才允许开始构建：判据失败时停在零成本处，不烧内核四腿。
+    needs: ten-gates
     # 发布只重放已有制品时跳过整段构建：制品字节由 build-and-sign 一次产出并
     # 带摘要，重放与重构建是两件事，前者不产生任何新字节。
     if: inputs.publish_run == ''
