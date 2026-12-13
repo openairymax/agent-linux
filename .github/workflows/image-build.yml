@@ -155,17 +155,18 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     steps:
-      # 两个输入互斥由门禁判定（ci/gates/image-inputs.sh）：同一份 ISO 不能
-      # 既停在会话选择又自动登录，判据必须在烧任何时间之前落地。
-      - name: Validate build inputs
-        run: ci/ci.sh image-inputs ${{ inputs.session_probe && '--session-probe' || '' }} ${{ inputs.acceptance && '--acceptance' || '' }}
-
       # 子模块按需取：递归 checkout 要把九棵树全拉下来，其中 kernel 1.5G，
       # 而组装只有「不复用 Release 内核包」时才读它，其余六棵在组装链里
       # 没有读点。这份下载不影响产物字节，只把每轮固定开销抬高几分钟（W-1）。
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: false
+
+      # 两个输入互斥由门禁判定（ci/gates/image-inputs.sh）：同一份 ISO 不能
+      # 既停在会话选择又自动登录，判据必须在烧任何时间之前落地。门禁是仓内
+      # 脚本，必须排在 checkout 之后——工作区为空时它只会 exit 127。
+      - name: Validate build inputs
+        run: ci/ci.sh image-inputs ${{ inputs.session_probe && '--session-probe' || '' }} ${{ inputs.acceptance && '--acceptance' || '' }}
 
       # 构建侧只看得到自己被 checkout 的那一份。本地有、镜像还没收的提交
       # 照样能编出校验和齐全的发行物，只是没有任何远程取得到它的源码，

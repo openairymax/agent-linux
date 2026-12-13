@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/tests/unit/test_check_workflows.sh — ci/checks/check_workflows.py 规则 1、4、13–26 的负向回归
+# ci/tests/unit/test_check_workflows.sh — ci/checks/check_workflows.py 规则 1、4、13–27 的负向回归
 #
 # 这几条规则此前只有正向：真实树常年合规，规则写错、判反或者根本没接进
 # main() 都不会有人发现。本文件在一棵最小假树上逐条破坏，断言只看退出码
@@ -82,7 +82,7 @@ reset()
 ROW_OK='| `demo-verify.yml` | `gate` | `ci/ci.sh` |'
 doc()
 {
-    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26}"
+    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27}"
     local row="${2:-${ROW_OK}}"
     local row2="${3:-}"
 
@@ -146,19 +146,19 @@ out=$(run)
 check "规则 14：-verify 不由 PR 触发" 1 "$?" "${out}" "不由 pull_request 触发"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,20,21,22,23,24,25,26
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,20,21,22,23,24,25,26,27
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 15：规则表漏登" 1 "$?" "${out}" "规则 19 未出现"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
-check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 27"
+check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 28"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,15,16,17,18,19,20,21,22,23,24,25,26
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 15：规则表重号" 1 "$?" "${out}" "重号 13"
@@ -353,13 +353,13 @@ ROW_DRIFT='| `demo-verify.yml` | `old-gate` | `ci/ci.sh` |'
 ROW_GHOST='| `ghost-verify.yml` | `gate` | `ci/ci.sh` |'
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26 "${ROW_DRIFT}"
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27 "${ROW_DRIFT}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：作业名与 YAML 漂移" 1 "$?" "${out}" "与 YAML 的"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26 "${ROW_GHOST}"
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27 "${ROW_GHOST}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：清单漏登记流水线" 1 "$?" "${out}" "第 3 节未登记 demo-verify.yml"
@@ -367,7 +367,7 @@ check "规则 22：清单漏登记流水线" 1 "$?" "${out}" "第 3 节未登记
 # 同一文件登记两行时，后一行会静默覆盖前一行的作业表，读者读到哪一行取决于
 # 扫读顺序；这类重复不报，作业名漂移就可能被一行旧记录掩盖。
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26 "${ROW_OK}" "${ROW_OK}"
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27 "${ROW_OK}" "${ROW_OK}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：清单重复登记流水线" 1 "$?" "${out}" "第 3 节重复登记 demo-verify.yml"
@@ -534,6 +534,45 @@ doc
 flow_if "github.ref == 'refs/heads/v0.0.5' && needs.plan.result == 'success'"
 out=$(run)
 check "规则 26：引号内的版本号不算上下文" 0 "$?" "${out}" "检查通过"
+
+# 规则 27：checkout 之前工作区是空目录，调用仓内脚本只会 exit 127——失败
+# 信息指向「文件不存在」，根因却是步骤顺序。判据只看 checkout 之前的正文，
+# 注释行不参与，仓外工具（git/curl/python3）不受限。
+flow_order()
+{
+    {
+        printf 'name: demo-verify\n'
+        printf 'on:\n  push:\n    paths:\n      - %s\n' "'ci/**'"
+        printf '  pull_request:\n    paths:\n      - %s\n' "'ci/**'"
+        printf 'permissions:\n  contents: read\n'
+        printf 'concurrency:\n  group: ci\n  cancel-in-progress: true\n'
+        printf 'jobs:\n  gate:\n    runs-on: ubuntu-24.04\n'
+        printf '    timeout-minutes: 30\n    steps:\n'
+        printf '%s\n' "$1"
+        printf '      - uses: actions/checkout@%s # v4\n' "${SHA}"
+        printf '      - run: echo ok\n'
+    } >"${FX}/.github/workflows/demo-verify.yml"
+    printf 'demo-verify.yml 0 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
+}
+
+reset
+doc
+flow_order '      - run: ci/ci.sh image-inputs --acceptance'
+out=$(run)
+check "规则 27：checkout 之前调用仓内脚本" 1 "$?" "${out}" \
+    "在 checkout 之前调用 ci/ci.sh"
+
+reset
+doc
+flow_order '      # ci/ci.sh image-inputs 要等 checkout 之后'
+out=$(run)
+check "规则 27：注释行不算调用" 0 "$?" "${out}" "检查通过"
+
+reset
+doc
+flow_order '      - run: git fetch --tags'
+out=$(run)
+check "规则 27：仓外工具不受限" 0 "$?" "${out}" "检查通过"
 
 if [ "${fails}" -ne 0 ]; then
     printf 'test_check_workflows: %d 项失败\n' "${fails}" >&2

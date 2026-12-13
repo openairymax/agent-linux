@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 """ci/checks/check_workflows.py —— 守住 workflow 薄化与命名约束
 
-二十六条规则：
+二十七条规则：
 
 1. 结构上限：每个 workflow 的 job 数 ≤ 预算，内联 shell 单元数 ≤ 预算
    （预算见 ci/baseline/workflow-budgets.txt，只许下调）。内联单元既包括
@@ -137,6 +137,14 @@
    把同一个表达式下移到该作业的每个 step（step 级 ``if`` 允许 ``matrix``），
    代价只是未命中的格起来空转几秒。
 
+27. 调用仓内脚本的步骤必须排在 ``actions/checkout`` 之后。checkout 之前
+   工作区是空目录，``ci/ci.sh`` 一类的调用只会拿到 "No such file or
+   directory"（exit 127）：失败信息指向缺文件，根因却是步骤顺序，一轮
+   镜像装配在第一个步骤就落空，后续各腿全部因为拿不到产物而连带失败。
+   本轮 image-build 运行 49157827494 即如此——输入校验步骤被上移到
+   checkout 之前，两条架构的 ISO 都没产出。仓外工具（``git``、``curl``、
+   ``python3``）不受此限，判据只看仓内路径的调用。
+
 为什么需要它：这些约束此前只存在于文档里，没有执行者。78 段内联 shell
 就是这样一段段长出来的——每一次单看都合理，合起来就没有人能在本地验证。
 """
@@ -259,6 +267,13 @@ INCLUDE_RUNNER = re.compile(r"^\s*(?:-\s*)?runner:\s*(\S+)\s*$")
 # 多远程同 sha 门禁的调用点：命名空间（heads/tags）只能由调用方给出。
 REMOTE_SYNC = "ci/ci.sh remote-sync"
 
+# 仓内脚本调用：首段是仓库顶层真实目录，且带至少一个后续路径段。checkout
+# 之前工作区是空目录，这类调用只可能 exit 127，因此顺序即判据。
+REPO_PATH = re.compile(
+    r"(?<![\w./-])(?:ci|distro|system|services|sdk|memory|security|cognition"
+    r"|cloudnative|kernel|tools|tests-linux)/[\w./-]+")
+CHECKOUT = "actions/checkout"
+
 # 形状推语义：把「名字长什么样」当成「它是什么」。托管与否只有清单的字段
 # 能回答，标签形状与语义之间没有蕴含关系。
 LATEST_SHAPE = [
@@ -328,14 +343,15 @@ def count_inline(text: str) -> int:
     return n
 
 
-def job_blocks(text: str) -> list[tuple[str, int, list[str]]]:
-    """按 ``jobs:`` 解析一级 job：返回 (job 名, 行号, 该 job 的正文行)。
+def job_rows(text: str) -> list[tuple[str, int, list[tuple[int, str]]]]:
+    """按 ``jobs:`` 解析一级 job：返回 (job 名, 首行行号, [(行号, 正文行)])。
 
     ``jobs:`` 的段切分与触发器、矩阵共用 block_at：三处都是「首个键到下一个
     同/浅缩进键为止」，各写一份会把空行与顶格注释的处理方式拖成三套。
+    行号随行返回：步骤顺序、门禁归属这类判据的位置即语义，报错必须指到行。
     """
-    out: list[tuple[str, int, list[str]]] = []
-    cur: tuple[str, int, list[str]] | None = None
+    out: list[tuple[str, int, list[tuple[int, str]]]] = []
+    cur: tuple[str, int, list[tuple[int, str]]] | None = None
     for no, s in block_at(text, "jobs"):
         m = JOB_HEAD.match(s)
         if m is not None:
@@ -343,10 +359,15 @@ def job_blocks(text: str) -> list[tuple[str, int, list[str]]]:
                 out.append(cur)
             cur = (m.group(1), no, [])
         elif cur is not None:
-            cur[2].append(s)
+            cur[2].append((no, s))
     if cur is not None:
         out.append(cur)
     return out
+
+
+def job_blocks(text: str) -> list[tuple[str, int, list[str]]]:
+    """只要正文的形态：任务数、超时与门禁归属都按正文判，不关心行号。"""
+    return [(job, no, [s for _, s in rows]) for job, no, rows in job_rows(text)]
 
 
 def count_jobs(text: str) -> int:
@@ -627,9 +648,13 @@ def lib_calls(path: Path, home: dict[str, str]) -> list[str]:
 
 
 def check_gate_refs(name: str, text: str) -> list[str]:
-    """引用的门禁必须存在且自带 ``# 用法:`` 头（分发器按文件名解析）。"""
+    """引用的门禁必须存在且自带 ``# 用法:`` 头（分发器按文件名解析）。
+
+    只看正文行：说明性的注释里写一个门禁名是常态（解释某一步为什么必须
+    排在 checkout 之后就会写），把它当调用会在评审改注释时判红。
+    """
     errors: list[str] = []
-    for gate in sorted(set(GATE_REF.findall(text))):
+    for gate in sorted(set(GATE_REF.findall(code_lines(text)))):
         path = CIGATES / f"{gate}.sh"
         if not path.exists():
             errors.append(
@@ -961,6 +986,28 @@ def check_ref_kind(name: str, text: str) -> list[str]:
     return errors
 
 
+def check_order(name: str, text: str) -> list[str]:
+    """checkout 之前不得调用仓内脚本：工作区为空，调用只会 exit 127。
+
+    只看 checkout 之前那段正文，注释行不参与——说明文字里写路径是常态，
+    判它等于逼人把注释删掉。``uses:`` 是 action 引用，由第 16 条单独管。
+    """
+    errors: list[str] = []
+    for job, _, rows in job_rows(text):
+        cut = next((i for i, (_, s) in enumerate(rows)
+                    if (m := USES.match(s)) is not None
+                    and m.group(2).startswith(CHECKOUT)), len(rows))
+        for no, s in rows[:cut]:
+            if s.lstrip().startswith("#"):
+                continue
+            hit = REPO_PATH.search(s)
+            if hit is not None:
+                errors.append(
+                    f"{name}:{no}: 作业 {job} 在 checkout 之前调用 {hit.group(0)}"
+                    "（工作区为空，必然 exit 127；该步骤须排在 checkout 之后）")
+    return errors
+
+
 def rule_numbers() -> list[int]:
     """本文件 docstring 登记的规则号。"""
     return sorted({int(n) for n in RULE_DOC.findall(__doc__ or "")})
@@ -1166,6 +1213,7 @@ def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
     errors += check_gate_refs(name, text)
     errors += read_errors(name, text)
     errors += check_ref_kind(name, text)
+    errors += check_order(name, text)
     errors += expr_errors(name, text)
     errors += job_if_errors(name, text)
     return errors + check_pins(name, text)
