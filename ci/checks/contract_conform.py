@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/checks/contract_conform.py — 契约册与代码投影的一致性判定（Q-02 / QG-02）
+# ci/checks/contract_conform.py — 契约册与代码投影的一致性判定（Q-02）
 #
 # 契约册在 system/contracts/，代码投影在 system/tui/crates/。两边各自演化时
 # 最容易出现「文档写了、代码没改」与「代码改了、文档没跟上」两种漂移，而

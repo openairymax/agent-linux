@@ -408,7 +408,7 @@ jobs:
         run: ci/ci.sh image-verify --out "$RUNNER_TEMP/out"
 
       # 发行自证：ISO 摘要 ↔ 内核 RPM NEVRA 两侧同时给出并逐字相等（0.0.4
-      # J-13 / QG-12）。image-verify 只证明载荷包与发行 .sha256sum 同源，
+      # J-13）。image-verify 只证明载荷包与发行 .sha256sum 同源，
       # 不看版本号；0.0.3 的断裂恰好两侧各自成立却对不上同一版，故须另判
       # NEVRA 与 spec 的 airy_version/airy_release。仅复用发行内核包时成立：
       # 就地构建的轮次没有发行侧，无从对照。

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/gates/quality-metrics.sh — 代码度量棘轮（QG-01 / QG-02）
+# ci/gates/quality-metrics.sh — 代码度量棘轮（QG-05 ④⑤）
 #
 # 用法:
 #   ci/gates/quality-metrics.sh [--check|--update] [--dir DIR ...]

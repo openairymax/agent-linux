@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/gates/fw-closure.sh — 固件闭包判定（QG-10 / D-01 / FW-01）
+# ci/gates/fw-closure.sh — 固件闭包判定（D-01 / FW-01）
 #
 # 用法: ci/gates/fw-closure.sh [--root DIR] [--kernel DIR --drv NAME]
 #       [--manifest FILE] [--comps FILE]

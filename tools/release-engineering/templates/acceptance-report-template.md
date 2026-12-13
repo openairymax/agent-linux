@@ -79,7 +79,7 @@
 | 4 | 发布资产 `have == want`，旧代同名包已清理（J-15） | `<资产计数>` | `<PASS/FAIL>` |
 | 5 | tag 指向的树即产出资产的树（J-16） | `<tag sha>` / `<run head_sha>` | `<PASS/FAIL>` |
 
-## 6. ISO sha256 ↔ 内核 RPM NEVRA 对照（J-13 / QG-12）
+## 6. ISO sha256 ↔ 内核 RPM NEVRA 对照（J-13）
 
 两侧同时给出并逐字相等才算成立；缺任一侧即 `BLOCKED`。数据取自
 `ci/ci.sh release-verify --iso-dir <dir> --payload <file> --kernel-rpms <dir>`：

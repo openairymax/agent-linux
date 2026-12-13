@@ -123,6 +123,25 @@ count_is "QG-04 收到范围" 1 "$(grep -cF -- '--range base..tip' "${OUT}/QG-04
 FAKE_SILENT=1 run
 assert "空日志判红" 5 "缺 gate.log"
 
+# 门禁脚本第一行注释里的 QG 编号是判据的挂靠点：写错编号等于把一条判据登记
+# 到另一条门禁名下，读的人按编号查门禁会查到别的东西。实测两处陈旧登记在标题
+# 行——度量棘轮自称 QG-01／QG-02（本版 QG-01 是构建、QG-02 是零桩），固件闭包
+# 沿用 0.0.4 的 QG-10（本版 QG-10 是三态判定）。标题行的编号与脚本名必须成对
+# 出现在 STEPS 里；正文里的历史引用不受此判据约束（那里是记述，不是挂靠）。
+pairs="$(sed -n '/^STEPS=(/,/^)/p' "${GATE}" \
+    | sed -n "s/^ *'\(QG-[0-9][0-9]\)|\([a-z0-9-]*\).*/\1 \2/p")"
+for script in "${ROOT}"/ci/gates/*.sh; do
+    base="$(basename "${script}" .sh)"
+    for id in $(sed -n '1,6p' "${script}" | grep -o 'QG-[0-9][0-9]' | sort -u); do
+        if printf '%s\n' "${pairs}" | grep -qx "${id} ${base}"; then
+            printf 'ok   编号登记 %s → %s\n' "${id}" "${base}"
+        else
+            printf 'FAIL 编号登记 %s 不属于 %s\n' "${id}" "${base}" >&2
+            fails=$((fails + 1))
+        fi
+    done
+done
+
 if [ "${fails}" -ne 0 ]; then
     printf 'test_gate_set: %d 项失败\n' "${fails}"
     exit 1
