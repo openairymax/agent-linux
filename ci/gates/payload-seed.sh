@@ -4,8 +4,8 @@
 # ===========================================================================
 # ci/gates/payload-seed.sh — 给载荷发布端供料，以及构建侧按输入指纹取层
 #
-# 用法: ci/gates/payload-seed.sh probe --arch ARCH [--output FILE]
-#                                     [--repomd-dir DIR]
+# 用法: ci/gates/payload-seed.sh probe --arch ARCH [--arch ARCH ...] [--output FILE]
+#                                     [--repomd-dir DIR] [--check]
 #       ci/gates/payload-seed.sh fetch --dir DIR --arch ARCH
 #                                     [--ref REPO] [--token TOKEN]
 #       ci/gates/payload-seed.sh warm  --dir DIR --arch ARCH
@@ -45,6 +45,12 @@
 # 允许「标签对得上但池不完整」的窗口（构建中途上游再变一次）是有意的：seed
 # 层只是字节，消费端的求解仍以实时元数据或上一次成功事务的闭包清单为准逐包
 # 校验 sha256，不符即丢。标签乐观只花一次带宽，不会把错包装进镜像。
+#
+# seed 层按架构分开：层里装的是该架构的安装闭包，RPM 是架构绑定的字节，两
+# 架构挂到同一个 tag 上，取层的构建会拿到一半装不进去的包。probe 因此允许
+# 一次给多个 --arch，按架构各算一份指纹、各报一次缺失，预热端据此只对缺的
+# 那一架构恢复缓存。fetch 与 warm 仍只接受一个 --arch：它们的产物是一个
+# 目录，多架构写进去就分不清哪份字节属于谁。
 #
 # gc 是 §18.8.5 保留策略的执行端。seed 层是可再生字节，按架构留最近 KEEP 个
 # 就够——上游一变指纹就变，旧层再也不会被任何一轮取用，留着只是占仓库。判据
@@ -88,7 +94,8 @@ readonly MIRRORS="${ROOT}/distro/repo/mirrors.list"
 
 CMD=""
 DIR=""
-ARCH="x86_64"
+ARCHS=()
+ARCH=""
 OUTPUT=""
 REF="${REF_DEFAULT}"
 TOKEN=""
@@ -99,7 +106,7 @@ DRY=0
 
 usage()
 {
-    echo "用法: ci/gates/payload-seed.sh probe --arch ARCH [--output FILE] [--repomd-dir DIR] [--check]"
+    echo "用法: ci/gates/payload-seed.sh probe --arch ARCH [--arch ARCH ...] [--output FILE] [--repomd-dir DIR] [--check]"
     echo "      ci/gates/payload-seed.sh fetch --dir DIR --arch ARCH [--ref REPO] [--token TOKEN]"
     echo "      ci/gates/payload-seed.sh warm  --dir DIR --arch ARCH [--ref REPO] [--token TOKEN]"
     echo "      ci/gates/payload-seed.sh gc    [--ref REPO] [--token TOKEN] [--keep N] [--dry-run]"
@@ -109,7 +116,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         probe|fetch|warm|gc) CMD="$1"; shift ;;
         --dir)        DIR="${2:-}"; shift 2 ;;
-        --arch)       ARCH="${2:-}"; shift 2 ;;
+        --arch)       ARCHS+=("${2:-}"); shift 2 ;;
         --output)     OUTPUT="${2:-}"; shift 2 ;;
         --ref)        REF="${2:-}"; shift 2 ;;
         --token)      TOKEN="${2:-}"; shift 2 ;;
@@ -123,10 +130,20 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -n "${CMD}" ] || { usage >&2; exit "${EINVAL}"; }
-case "${ARCH}" in
-x86_64|aarch64|riscv64) ;;
-*) err "未定义架构: ${ARCH}"; exit "${EINVAL}" ;;
-esac
+[ "${#ARCHS[@]}" -gt 0 ] || ARCHS=(x86_64)
+for arch in "${ARCHS[@]}"; do
+    case "${arch}" in
+    x86_64|aarch64|riscv64) ;;
+    *) err "未定义架构: ${arch}"; exit "${EINVAL}" ;;
+    esac
+done
+# 取层与预热各自只处理一份池：一次给多个架构会把不同架构的字节写进同一个
+# 目录，而池里的 RPM 是架构绑定的字节。多架构只用于 probe 的批量查询。
+if [ "${CMD}" != "probe" ] && [ "${#ARCHS[@]}" -ne 1 ]; then
+    err "${CMD} 只接受一个 --arch"
+    exit "${EINVAL}"
+fi
+ARCH="${ARCHS[0]}"
 case "${KEEP}" in
 ''|*[!0-9]*) err "--keep 必须是非负整数: ${KEEP}"; exit "${EINVAL}" ;;
 esac
@@ -148,14 +165,14 @@ trap 'rm -rf "${tmp}"' EXIT
 # 优化，与这里无关；这里要的是「同一份配方 + 同一份上游」→ 同一个指纹。
 ps_parts()
 {
-    local name base url out sum bad=0
+    local arch="$1" name base url out sum bad=0
     ps_parts_file "comps $(sha256sum "${COMPS}" 2>/dev/null | cut -d' ' -f1)"
     ps_parts_file "rpms.in $(sha256sum "${RPMS_IN}" 2>/dev/null | cut -d' ' -f1)"
     ps_parts_file "ks $(sha256sum "${KS}" 2>/dev/null | cut -d' ' -f1)"
     ps_parts_file "mirrors $(sha256sum "${MIRRORS}" 2>/dev/null | cut -d' ' -f1)"
     while IFS=$'\t' read -r name base _; do
         [ -n "${name}" ] || continue
-        url="${base//\$basearch/${ARCH}}"
+        url="${base//\$basearch/${arch}}"
         out="${REPOMD_DIR:-${tmp}}/${name}.xml"
         if [ -n "${REPOMD_DIR}" ]; then
             [ -f "${out}" ] || {
@@ -190,47 +207,71 @@ ps_parts_file()
 
 ps_key()
 {
-    local tag
+    local arch="$1" tag
     : >"${tmp}/parts.txt"
-    ps_parts || return 1
+    ps_parts "${arch}" || return 1
     tag="$(sha256sum "${tmp}/parts.txt" | cut -d' ' -f1)"
-    PS_TAG="seed-${ARCH}-$(printf '%s' "${tag}" | cut -c1-16)"
+    PS_TAG="seed-${arch}-$(printf '%s' "${tag}" | cut -c1-16)"
     PS_KEY="${tag}"
     return 0
 }
 
 probe()
 {
-    if ! ps_key; then
-        emit "tag="
-        emit "missing=0"
-        say "上游元数据不可达，本轮不预热"
-        return 0
-    fi
-    ps_report
-    emit "tag=${PS_TAG}"
-    emit "key=${PS_KEY}"
-    # 层已存在时后续预热一点字节都不该动：缓存整池恢复约 2.5 GB，而上游
-    # 一天只变几批（§18.8.3「目标 tag 已存在 → 直接退出，零下载」）。判定
-    # 不了（没有 oras、鉴权失败）一律当作缺失，让 warm 走完整判断——那边
-    # 的推送端本来就会在 tag 已存在时跳过。
-    if [ "${CHECK}" -eq 1 ] && ps_exist; then
-        emit "missing=0"
-        say "层已存在: ${PS_TAG}"
-    else
+    local arch tag="" key="" miss="" last_miss=0
+    for arch in "${ARCHS[@]}"; do
+        if ! ps_key "${arch}"; then
+            emit "tag_${arch}="
+            emit "missing_${arch}=0"
+            say "上游元数据不可达，本轮不预热"
+            tag=""
+            key=""
+            last_miss=0
+            continue
+        fi
+        ps_report
+        emit "tag_${arch}=${PS_TAG}"
+        emit "key_${arch}=${PS_KEY}"
+        tag="${PS_TAG}"
+        key="${PS_KEY}"
+        # 层已存在时后续预热一点字节都不该动：缓存整池恢复约 2.5 GB，而上游
+        # 一天只变几批（§18.8.3「目标 tag 已存在 → 直接退出，零下载」）。判定
+        # 不了（没有 oras、鉴权失败）一律当作缺失，让 warm 走完整判断——那边
+        # 的推送端本来就会在 tag 已存在时跳过。
+        if [ "${CHECK}" -eq 1 ] && ps_exist "${PS_TAG}"; then
+            emit "missing_${arch}=0"
+            last_miss=0
+            say "层已存在: ${PS_TAG}"
+        else
+            emit "missing_${arch}=1"
+            miss="${miss}${arch} "
+            last_miss=1
+        fi
+    done
+    emit "missing_archs=${miss% }"
+    # 单架构的调用方（手工探针与夹具）沿用 tag=/key=/missing= 三个键。
+    if [ "${#ARCHS[@]}" -eq 1 ]; then
+        emit "tag=${tag}"
+        emit "key=${key}"
+        emit "missing=${last_miss}"
+    elif [ -n "${miss}" ]; then
         emit "missing=1"
+    else
+        emit "missing=0"
     fi
+    return 0
 }
 
 ps_exist()
 {
+    local tag="$1"
     command -v oras >/dev/null 2>&1 || return 1
     if [ -n "${TOKEN}" ]; then
         printf '%s\n' "${TOKEN}" |
             oras login "${REF%%/*}" --username airymax --password-stdin \
             >/dev/null 2>&1 || return 1
     fi
-    oras manifest fetch "${REF}:${PS_TAG}" >/dev/null 2>&1
+    oras manifest fetch "${REF}:${tag}" >/dev/null 2>&1
 }
 
 ps_report()
@@ -248,7 +289,7 @@ fetch()
         say "池已完整（${DIR}/${MARK}），跳过取层"
         return 0
     fi
-    if ! ps_key; then
+    if ! ps_key "${ARCH}"; then
         say "上游元数据不可达，回落其它字节来源"
         return 0
     fi
@@ -319,7 +360,7 @@ warm()
         say "池无输入标签（${src}），本轮不预热"
         return 0
     }
-    if ! ps_key; then
+    if ! ps_key "${ARCH}"; then
         say "上游元数据不可达，本轮不预热"
         return 0
     fi

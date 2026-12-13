@@ -424,7 +424,7 @@ PATH="$HOME/.local/bin:$PATH" ./ci/lint.sh
 | `agent-verify` | 状态机非法迁移、健康分要素缺失、块索引不一致、碎片整理未回收、擦除审计缺失或 crypto 被伪报成功 | `./ci/ci.sh agent-ops`、`./ci/ci.sh memory-ops` |
 | `station-verify` | 面板读数与 fixture 不符、缺源未报 unavailable、权限排序失效、admin 未要求 `--yes`、拒绝未留审计、Web/远程被静默接受、帧行数或宽度越界 | `./ci/ci.sh station-ops` |
 | `security-verify` | 策略解析拒绝边失效、`handled` 裁剪后规则为空、出树构建告警、ctest 失败、`status`/`check` 输出漂移，Ring/Capability 差异或修复动作错序、消息 TTL 边界失效、超时未降级，或 spec 未接线 | `./ci/ci.sh landlock-sandbox`、`./ci/ci.sh ipc-reconcile` |
-| `payload-seed` | `probe` 输出的 `tag=` 为空（上游不可达）或 `missing=0`（层已存在），两者都不该让流水线红 | `./ci/ci.sh payload-seed probe --arch <arch>` |
+| `payload-seed` | 逐架构 `tag_<arch>=` 为空（上游不可达）或该架构不在 `missing_archs` 里（层已存在），两者都不该让流水线红 | `./ci/ci.sh payload-seed probe --arch <arch> [--arch <arch>]` |
 
 ## 8. 许可
 

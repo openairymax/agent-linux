@@ -5,9 +5,9 @@
 # ci/tests/test_payload_seed.sh — ci/gates/payload-seed.sh 的分支回归
 #
 # 探针要对着实时上游取数，测试里用假 curl 顶替：它把请求的 URL 写进目标
-# 文件，于是「上游变了」可以用一个盐模拟。断言四条：同输入同指纹、换架构
-# 换指纹、上游变则指纹变、上游不可达时退 0 且不预热。取层侧复用假 oras，
-# 判据是完成标记只在整层校验通过后出现。
+# 文件，于是「上游变了」可以用一个盐模拟。断言五条：同输入同指纹、换架构
+# 换指纹、上游变则指纹变、上游不可达时退 0 且不预热、批量探针按架构各出
+# 一份缺失清单。取层侧复用假 oras，判据是完成标记只在整层校验通过后出现。
 #
 # 回收侧由假 curl 分流：Packages API 的请求交给一个冒牌端点，版本表从假
 # oras 的目录布局反推（见 fake_oras.sh），其余请求仍按探针的 repomd 应答。
@@ -180,6 +180,29 @@ if [ "${rc5}" = "0" ] && [ -z "${t5}" ]; then
     ok "上游不可达退 0 且不预热"
 else
     bad "上游不可达处理不符（tag=${t5:-空}）"
+    printf '%s\n' "${out}" >&2
+fi
+
+# 批量探针：两架构各出一份指纹、各报一次缺失。预热作业按这一份缺失清单
+# 决定只对缺的那一架构恢复缓存，故聚合键与逐架构键都要在场。
+run probe --arch x86_64 --arch aarch64 --output "${tmp}/o6" >/dev/null
+t6x="$(sed -n 's/^tag_x86_64=//p' "${tmp}/o6" | head -1)"
+t6a="$(sed -n 's/^tag_aarch64=//p' "${tmp}/o6" | head -1)"
+miss6="$(sed -n 's/^missing_archs=//p' "${tmp}/o6" | head -1)"
+if [ "${t6x}" = "${t1}" ] && [ "${t6a}" = "${t3}" ]; then
+    ok "批量探针按架构各出一份指纹"
+else
+    bad "批量探针指纹不符（${t6x:-空} / ${t6a:-空}）"
+fi
+[ "${miss6}" = "x86_64 aarch64" ] &&
+    ok "批量探针给出逐架构缺失清单" ||
+    bad "缺失清单不符（${miss6:-空}）"
+
+out="$(run fetch --dir "${tmp}/multi" --arch x86_64 --arch aarch64)"
+if [ "$?" = "5" ] && [ ! -d "${tmp}/multi" ]; then
+    ok "取层拒绝多架构"
+else
+    bad "取层未拒绝多架构"
     printf '%s\n' "${out}" >&2
 fi
 

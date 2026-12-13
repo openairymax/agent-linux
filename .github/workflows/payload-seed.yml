@@ -18,6 +18,11 @@
 #
 # 每日一次而非每小时：缓存池约 2.5 GB，恢复一次就是一次整池读盘，而上游
 # 仓库一天只更新几批。层已存在时 probe 就不让 warm 起跑，这一天的代价为零。
+#
+# 两架构各一条腿：闭包里是架构绑定的 RPM，seed 层按架构各存一份，且构建侧
+# 恢复缓存的前缀带架构。只预热 x86_64 时，aarch64 的构建取不到任何层，只能
+# 回落到跨境收割——而那条路径在托管 runner 上根本走不完。probe 一次给出两份
+# 指纹与逐架构缺失，warm 按缺失清单分别恢复、分别推送。
 # ===========================================================================
 
 name: payload-seed
@@ -45,8 +50,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
-      tag: ${{ steps.key.outputs.tag }}
-      missing: ${{ steps.key.outputs.missing }}
+      missing_archs: ${{ steps.key.outputs.missing_archs }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -63,7 +67,7 @@ jobs:
         id: key
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ci/ci.sh payload-seed probe --arch x86_64 --check --token "$GHCR_TOKEN" --output "$GITHUB_OUTPUT"
+        run: ci/ci.sh payload-seed probe --arch x86_64 --arch aarch64 --check --token "$GHCR_TOKEN" --output "$GITHUB_OUTPUT"
 
       # 回收挂在本 job 而不是另开一条流水线：它判的只有「registry 上现在有
       # 哪些层、各自何时推上去」，数据源就是 tag 列表，与预热是否起跑无关。
@@ -78,9 +82,15 @@ jobs:
 
   # ─── Job 2: 把上一轮构建留下的闭包池推到该指纹上 ───────────────────────
   warm:
-    name: Warm seed layer
+    name: Warm seed layer ${{ matrix.arch }}
     needs: probe
-    if: needs.probe.outputs.missing == '1'
+    # 只对缺层的架构起跑：两架构各恢复一次整池，已存在的那一侧恢复完也只会
+    # 被 warm 判成「标签一致」再推一遍，白读 2.5 GB。
+    if: contains(needs.probe.outputs.missing_archs, matrix.arch)
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
     runs-on: ubuntu-24.04
     # 恢复整池 + 打包 + 推 layer + 回读校验，比构建段短得多；超过这个上限
     # 说明链路而非产物有问题，继续跑没有额外信息。
@@ -95,18 +105,19 @@ jobs:
 
       - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1
 
-      # 键的前缀与 image-build 的保存侧一致，restore-keys 取最新一份：预热
-      # 只关心「最近一次真实构建收割了什么」，不关心它是哪一轮存的。
+      # 键与 image-build 的保存侧、取层侧同一形状：闭包定义摘要在前，架构
+      # 紧随其后。缓存里的 RPM 是架构绑定的字节，键不含架构时两架构会互相
+      # 命中对方的池，收割段拿到的包一个都装不进去。
       - name: Restore closure RPM pool
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/closure-cache
-          key: closure-${{ hashFiles('distro/repo/mirrors.list', 'distro/kickstart/airymaxos-workstation.ks') }}
-          restore-keys: closure-
+          key: closure-${{ matrix.arch }}-${{ hashFiles('distro/repo/mirrors.list', 'distro/kickstart/airymaxos-workstation.ks') }}
+          restore-keys: closure-${{ matrix.arch }}-
 
       # 池的输入标签与实时指纹不一致时退 0 并说明原因：上游在两次之间变过，
       # 旧字节挂在新 key 上只会让取层构建整层丢弃重下。
       - name: Publish seed layer for current key
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ci/ci.sh payload-seed warm --dir "$RUNNER_TEMP/closure-cache" --arch x86_64 --token "$GHCR_TOKEN"
+        run: ci/ci.sh payload-seed warm --dir "$RUNNER_TEMP/closure-cache" --arch ${{ matrix.arch }} --token "$GHCR_TOKEN"

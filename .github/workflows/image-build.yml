@@ -301,16 +301,16 @@ jobs:
           path: ${{ runner.temp }}/dnf-cache
           key: ${{ steps.warm.outcome == 'success' && format('dnf-{0}-{1}', matrix.arch, hashFiles('ci/container/build-packages.txt')) || format('dnf-{0}-{1}-partial-{2}', matrix.arch, hashFiles('ci/container/build-packages.txt'), github.run_id) }}
 
-      # 键分两段：前缀是闭包定义的摘要（镜像根表 + 配方），后缀是池内容的
-      # 摘要。前者让「闭包定义没变」的轮次优先命中同一代，后者让同一份池
-      # 只存一份。第一段缺席时（首次播种）按 closure- 回落到旧代的池。
+      # 键分三段：架构、闭包定义摘要（镜像根表 + 配方）、池内容摘要。架构在
+      # 最前：闭包里的 RPM 是架构绑定的字节，两架构共用一个键时后保存的会把
+      # 前一份挤掉，恢复方还会拿到装不进去的包。精确键带本轮 run id，缓存键
+      # 不可覆盖，真正的复用走 restore-keys：先同架构同定义的最新一份，再同
+      # 架构的任意旧代。
       - name: Restore closure RPM pool
         id: pool
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/closure-cache
-          # 闭包里的 RPM 是架构绑定的字节：键不含架构时，aarch64 腿会命中
-          # x86_64 的池，收割段拿到的包一个都装不进去。
           key: closure-${{ matrix.arch }}-${{ hashFiles('distro/repo/mirrors.list', 'distro/kickstart/airymaxos-workstation.ks') }}-${{ github.run_id }}
           restore-keys: |
             closure-${{ matrix.arch }}-${{ hashFiles('distro/repo/mirrors.list', 'distro/kickstart/airymaxos-workstation.ks') }}-
@@ -391,13 +391,16 @@ jobs:
         if: always()
         run: ci/ci.sh pool-state --dir "$RUNNER_TEMP/closure-cache"
 
+      # 保存键与上面的恢复键、payload-seed 的恢复键同形：架构、闭包定义摘要
+      # （镜像根表 + 配方）、池内容摘要。缺了架构这两段，保存下来的池在任何
+      # 一条恢复路径上都匹配不到——恢复前缀带架构，而键以闭包摘要开头。
       - name: Save closure RPM pool
         if: always() && steps.poolstate.outputs.count != '0'
         continue-on-error: true
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/closure-cache
-          key: closure-${{ hashFiles('distro/repo/mirrors.list', 'distro/kickstart/airymaxos-workstation.ks') }}-${{ steps.poolstate.outputs.digest }}
+          key: closure-${{ matrix.arch }}-${{ hashFiles('distro/repo/mirrors.list', 'distro/kickstart/airymaxos-workstation.ks') }}-${{ steps.poolstate.outputs.digest }}
 
       - name: Show build logs on failure
         if: failure()
