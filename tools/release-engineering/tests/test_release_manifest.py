@@ -10,7 +10,7 @@ Author:
     SPHARX Ltd. - Airymax Team
 
 Version:
-    1.3.0
+    1.4.0
 """
 
 from __future__ import annotations
@@ -71,6 +71,18 @@ jobs:
         with:
           path: |
             other/**/*.rpm
+"""
+
+DIAG_RELEASE = """\
+name: release
+jobs:
+  build:
+    steps:
+      - uses: actions/upload-artifact@v4
+        with:
+          path: |
+            dist/rpm/**/*.rpm
+            ${{ runner.temp }}/gates/**/gate.log
 """
 
 # ─── Fixtures / helpers ────────────────────────────────────────────────────
@@ -252,6 +264,29 @@ class TestManifestSchema:
         assert not result.passed
         assert "notes.summary 至多 3 条" in result.details
 
+    def test_diagnostics_unknown_key(self):
+        manifest = manifest_dict([active_material("m", "a/*.rpm")])
+        manifest["diagnostics"] = [{"glob": "*/gates/**/gate.log",
+                                    "reason": "排障", "bogus": 1}]
+        result = rm.check_schema(manifest)
+        assert not result.passed
+        assert "diagnostics[0] 未知字段" in result.details
+
+    def test_diagnostics_glob_must_be_normalized(self):
+        manifest = manifest_dict([active_material("m", "a/*.rpm")])
+        manifest["diagnostics"] = [
+            {"glob": "${{ runner.temp }}/gates/x.log", "reason": "排障"}]
+        result = rm.check_schema(manifest)
+        assert not result.passed
+        assert "已规范化的 glob" in result.details
+
+    def test_diagnostics_requires_reason(self):
+        manifest = manifest_dict([active_material("m", "a/*.rpm")])
+        manifest["diagnostics"] = [{"glob": "*/gates/x.log", "reason": " "}]
+        result = rm.check_schema(manifest)
+        assert not result.passed
+        assert "reason 必须是非空字符串" in result.details
+
 
 # ─── Pipeline extraction ───────────────────────────────────────────────────
 
@@ -292,6 +327,27 @@ jobs:
         with pytest.raises(rm.ToolError):
             rm.pipeline_globs(wf)
 
+    def test_pipeline_parts_split(self, tmp_path):
+        wf = write_release(tmp_path, """\
+jobs:
+  build:
+    steps:
+      - uses: actions/upload-artifact@v4
+        with:
+          path: |
+            dist/rpm/**/*.rpm
+  publish:
+    steps:
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            agent-linux-*.tar.xz
+""")
+        uploaded, released = rm.pipeline_parts(wf)
+        assert uploaded == {"dist/rpm/**/*.rpm"}
+        assert released == {"agent-linux-*.tar.xz"}
+        assert rm.pipeline_globs(wf) == uploaded | released
+
 
 # ─── Pipeline consistency ──────────────────────────────────────────────────
 
@@ -324,6 +380,66 @@ class TestPipelineConsistency:
         result = rm.check_pipeline(manifest, tmp_path)
         assert not result.passed
         assert "不存在" in result.details
+
+    def test_diagnostics_archived_and_listed(self, tmp_path):
+        write_repo(tmp_path, release_text=DIAG_RELEASE)
+        manifest = manifest_dict(
+            [active_material("kernel-rpm", "dist/rpm/**/*.rpm")])
+        manifest["diagnostics"] = [{"glob": "*/gates/**/gate.log",
+                                    "reason": "排障"}]
+        assert rm.check_pipeline(manifest, tmp_path).passed
+
+    def test_diagnostics_without_listing_fails(self, tmp_path):
+        write_repo(tmp_path, release_text=DIAG_RELEASE)
+        manifest = manifest_dict(
+            [active_material("kernel-rpm", "dist/rpm/**/*.rpm")])
+        result = rm.check_pipeline(manifest, tmp_path)
+        assert not result.passed
+        assert "*/gates/**/gate.log 未在清单登记" in result.details
+
+    def test_diagnostics_missing_from_upload(self, tmp_path):
+        write_repo(tmp_path)
+        manifest = manifest_dict(
+            [active_material("kernel-rpm", "dist/rpm/**/*.rpm")])
+        manifest["diagnostics"] = [{"glob": "*/gates/**/gate.log",
+                                    "reason": "排障"}]
+        result = rm.check_pipeline(manifest, tmp_path)
+        assert not result.passed
+        assert "未在 release.yml 的 upload-artifact 声明" in result.details
+
+    def test_diagnostics_must_not_be_released(self, tmp_path):
+        write_repo(tmp_path, release_text="""\
+name: release
+jobs:
+  build:
+    steps:
+      - uses: actions/upload-artifact@v4
+        with:
+          path: |
+            dist/rpm/**/*.rpm
+            */gates/**/gate.log
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            */gates/**/gate.log
+""")
+        manifest = manifest_dict(
+            [active_material("kernel-rpm", "dist/rpm/**/*.rpm")])
+        manifest["diagnostics"] = [{"glob": "*/gates/**/gate.log",
+                                    "reason": "排障"}]
+        result = rm.check_pipeline(manifest, tmp_path)
+        assert not result.passed
+        assert "不得进入发布附件" in result.details
+
+    def test_diagnostics_must_not_overlap_material(self, tmp_path):
+        write_repo(tmp_path)
+        manifest = manifest_dict(
+            [active_material("kernel-rpm", "dist/rpm/**/*.rpm")])
+        manifest["diagnostics"] = [{"glob": "dist/rpm/**/*.rpm",
+                                    "reason": "排障"}]
+        result = rm.check_pipeline(manifest, tmp_path)
+        assert not result.passed
+        assert "与物料 evidence 重叠" in result.details
 
 
 # ─── Checksums ─────────────────────────────────────────────────────────────

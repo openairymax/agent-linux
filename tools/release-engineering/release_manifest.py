@@ -10,6 +10,8 @@ release_manifest.py — AirymaxOS 发布物料清单门禁与发布辅助工具
                  evidence（产物 glob）与 .github/workflows/release.yml 的
                  「上传制品 + 发布附件」声明集合做双向比对——正向保证清单登记
                  的物料都被真实产出，反向保证流水线不产出未登记的物料。
+                 diagnostics 段登记「真实产出但不作为发行资产」的归档件，另立
+                 一侧约束：须被上传、不得进入发布附件、不得与物料重叠。
   2. --checksums 按 09-release-process.md §3.2 的确定性规则生成 sha256sum 校验
                  和文本（按文件名排序，每行 `<sha256>  <文件名>`）。
   3. --notes     按 §3.7 渲染精简 release notes（概述 / 说明 / 其他 三节，
@@ -80,7 +82,7 @@ Author:
     SPHARX Ltd. - Airymax Team
 
 Version:
-    1.3.0
+    1.4.0
 """
 
 from __future__ import annotations
@@ -127,6 +129,7 @@ __all__ = [
     "ph_values",
     "pick_rpm",
     "pipeline_globs",
+    "pipeline_parts",
     "print_report",
     "read_ledger",
     "render_notes",
@@ -167,7 +170,7 @@ STAMP_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}"
                       r"T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 STAMP_FMT = "%Y-%m-%dT%H:%M:%SZ"
 
-TOP_KEYS = frozenset({"version", "materials", "notes"})
+TOP_KEYS = frozenset({"version", "materials", "notes", "diagnostics"})
 MATERIAL_KEYS = frozenset({
     "id", "name", "format", "signature", "authority", "delivery",
     "evidence", "produce", "defer_reason", "defer_target",
@@ -176,6 +179,7 @@ REQUIRED_MATERIAL_KEYS = ("id", "name", "format", "signature",
                           "authority", "delivery")
 NOTES_KEYS = frozenset({"summary", "remarks"})
 NOTES_MAX_LINES = 3
+DIAG_KEYS = frozenset({"glob", "reason"})
 
 DISPATCH_REL = "ci/ci.sh"
 GATE_DIR_REL = "ci/gates"
@@ -299,13 +303,17 @@ def _split_globs(value: Any) -> Globs:
             if normalize_glob(line)}
 
 
-def _step_globs(step: Any) -> Globs:
-    """按 step 的 uses 取它声明的产物 glob；非产出 step 返回空集。"""
+def _step_parts(step: Any) -> tuple[Globs, Globs]:
+    """按 step 的 uses 拆出（上传制品, 发布附件）两类 glob。"""
     if not isinstance(step, dict):
-        return set()
+        return set(), set()
     params = _params(step)
     uses = str(step.get("uses", ""))
-    return _uses_globs(uses, params)
+    if uses.startswith(UPLOAD_ARTIFACT_USES):
+        return _split_globs(params.get("path")), set()
+    if uses.startswith(GH_RELEASE_USES):
+        return set(), _split_globs(params.get("files"))
+    return set(), set()
 
 
 def _params(step: dict) -> dict:
@@ -313,57 +321,65 @@ def _params(step: dict) -> dict:
     return step.get("with") or {}
 
 
-def _uses_globs(uses: str, params: dict) -> Globs:
-    """按 action 类型读取各自的产物路径键。"""
-    if uses.startswith(UPLOAD_ARTIFACT_USES):
-        return _split_globs(params.get("path"))
-    if uses.startswith(GH_RELEASE_USES):
-        return _split_globs(params.get("files"))
-    return set()
-
-
 def _job_steps(job: dict) -> list:
     """job 的 step 序列；未声明时为空。"""
     return job.get("steps") or []
 
 
-def _job_globs(job: Any) -> Globs:
-    """单个 job 内全部产出 step 的 glob 并集。"""
+def _job_parts(job: Any) -> tuple[Globs, Globs]:
+    """单个 job 内（上传制品, 发布附件）两类 glob 的并集。"""
     if not isinstance(job, dict):
-        return set()
-    globs: Globs = set()
+        return set(), set()
+    uploaded: Globs = set()
+    released: Globs = set()
     for step in _job_steps(job):
-        globs |= _step_globs(step)
-    return globs
+        up, rel = _step_parts(step)
+        uploaded |= up
+        released |= rel
+    return uploaded, released
 
 
-def pipeline_globs(path: Path) -> Globs:
-    """收集发布流水线声明的全部产物 glob。
+def _jobs(path: Path) -> dict:
+    """读取发布流水线，并要求顶层 jobs 是映射。"""
+    doc = load_yaml(path, "发布流水线")
+    jobs = doc.get("jobs")
+    if not isinstance(jobs, dict):
+        raise ToolError(f"发布流水线缺少 jobs：{path}")
+    return jobs
 
-    只登记 `actions/upload-artifact` 的 `with.path` 与
-    `softprops/action-gh-release` 的 `with.files`——即流水线对外产出的物料。
+
+def pipeline_parts(path: Path) -> tuple[Globs, Globs]:
+    """收集发布流水线声明的（上传制品, 发布附件）两类产物 glob。
+
+    上传制品取 `actions/upload-artifact` 的 `with.path`，是运行期归档；
+    发布附件取 `softprops/action-gh-release` 的 `with.files`，才出现在发布
+    页。两类分开取证，诊断件才能被约束为「可归档、不可发布」。
 
     Args:
         path: release.yml 路径。
 
     Returns:
-        规范化后的产物 glob 集合。
+        （上传制品 glob 集合, 发布附件 glob 集合），均已规范化。
 
     Raises:
         ToolError: 流水线不可读、缺少 jobs 或未声明任何产物。
     """
-    doc = load_yaml(path, "发布流水线")
-    jobs = doc.get("jobs")
-    if not isinstance(jobs, dict):
-        raise ToolError(f"发布流水线缺少 jobs：{path}")
-
-    globs: Globs = set()
-    for job in jobs.values():
-        globs |= _job_globs(job)
-    if not globs:
+    uploaded: Globs = set()
+    released: Globs = set()
+    for job in _jobs(path).values():
+        up, rel = _job_parts(job)
+        uploaded |= up
+        released |= rel
+    if not (uploaded or released):
         raise ToolError(f"发布流水线未声明任何产物（upload-artifact / release）："
                         f"{path}")
-    return globs
+    return uploaded, released
+
+
+def pipeline_globs(path: Path) -> Globs:
+    """收集发布流水线声明的全部产物 glob（两类并集）。"""
+    uploaded, released = pipeline_parts(path)
+    return uploaded | released
 
 
 # ─── Schema check ──────────────────────────────────────────────────────────
@@ -575,10 +591,62 @@ def _notes_errs(notes: Any) -> list[str]:
     return problems
 
 
+def _diag_probs(diags: Any) -> list[str]:
+    """校验 diagnostics 段：逐条登记的 glob 须已规范化且附排障理由。
+
+    diagnostics 是「流水线真实产出、但不作为发行资产」的归档件（门禁逐条
+    日志与汇总表）。它们必须被登记，否则双向一致性会把它们当成未登记物料；
+    登记之后又要与物料分开取证，故单列一段而不是塞进 materials。
+
+    Args:
+        diags: 清单 diagnostics 段（可缺失）。
+
+    Returns:
+        问题描述列表；空列表表示通过。
+    """
+    if diags is None:
+        return []
+    if not isinstance(diags, list):
+        return ["diagnostics 必须是列表"]
+    problems: list[str] = []
+    for idx, entry in enumerate(diags):
+        problems.extend(_diag_one(f"diagnostics[{idx}]", entry))
+    return problems
+
+
+def _diag_one(where: str, entry: Any) -> list[str]:
+    """单条诊断件记录：键集、glob 形态与 reason 非空。"""
+    if not isinstance(entry, dict):
+        return [f"{where} 必须是映射"]
+    problems = []
+    unknown = set(entry) - DIAG_KEYS
+    missing = DIAG_KEYS - set(entry)
+    if unknown:
+        problems.append(f"{where} 未知字段: {', '.join(sorted(unknown))}")
+    if missing:
+        problems.append(f"{where} 缺少必填字段: {', '.join(sorted(missing))}")
+    problems.extend(_diag_glob(where, entry.get("glob")))
+    reason = entry.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        problems.append(f"{where}.reason 必须是非空字符串（登记排障用途）")
+    return problems
+
+
+def _diag_glob(where: str, glob: Any) -> list[str]:
+    """glob 必须是非空字符串，且已规范化（无模板表达式、无首尾空白）。"""
+    if not isinstance(glob, str) or not glob.strip():
+        return [f"{where}.glob 必须是非空字符串"]
+    if TEMPLATE_RE.search(glob) or normalize_glob(glob) != glob:
+        return [f"{where}.glob 须为已规范化的 glob（不得含模板表达式或首尾空白）："
+                f"{glob}"]
+    return []
+
+
 def check_schema(manifest: Manifest) -> CheckResult:
     """校验清单 schema。
 
-    覆盖顶层字段、必填字段、id 唯一、delivery 取值与配套字段。
+    覆盖顶层字段、必填字段、id 唯一、delivery 取值与配套字段，以及 notes
+    披露段与 diagnostics 归档段。
 
     Args:
         manifest: 清单顶层映射。
@@ -588,6 +656,7 @@ def check_schema(manifest: Manifest) -> CheckResult:
     """
     problems = _top_probs(manifest)
     problems.extend(_notes_errs(manifest.get("notes")))
+    problems.extend(_diag_probs(manifest.get("diagnostics")))
     problems.extend(_mat_probs(manifest.get("materials")))
     return CheckResult("清单 schema 合法", not problems, "\n".join(problems))
 
@@ -693,6 +762,10 @@ def check_recipes(manifest: Manifest, repo_root: Path) -> CheckResult:
 def check_pipeline(manifest: Manifest, repo_root: Path) -> CheckResult:
     """校验物料清单与发布流水线产物双向一致。
 
+    物料 evidence 与两类产物（上传制品、发布附件）做双向比对；diagnostics
+    登记的归档件另立一侧约束：必须被上传、不得进入发布附件、不得与物料
+    evidence 重叠。
+
     Args:
         manifest: 清单顶层映射。
         repo_root: 仓库根路径。
@@ -703,13 +776,47 @@ def check_pipeline(manifest: Manifest, repo_root: Path) -> CheckResult:
     name = "物料清单 ↔ 发布流水线双向一致"
     path = repo_root / RELEASE_WF_REL
     try:
-        declared = pipeline_globs(path)
+        uploaded, released = pipeline_parts(path)
     except ToolError as exc:
         return CheckResult(name, False, str(exc))
 
+    declared = uploaded | released
+    diags = _diag_globs(manifest)
     problems, evidenced = _declared_probs(manifest, declared)
-    problems.extend(_unlisted(declared, evidenced))
+    problems.extend(_diag_conflicts(diags, uploaded, released, evidenced))
+    problems.extend(_unlisted(declared, evidenced | diags))
     return CheckResult(name, not problems, "\n".join(problems))
+
+
+def _diag_globs(manifest: Manifest) -> Globs:
+    """清单登记的诊断件 glob 集合（形态由 schema 校验）。"""
+    entries = manifest.get("diagnostics") or []
+    return {entry["glob"] for entry in entries
+            if isinstance(entry, dict) and isinstance(entry.get("glob"), str)
+            and entry["glob"].strip()}
+
+
+def _diag_conflicts(diags: Globs, uploaded: Globs, released: Globs,
+                    evidenced: Globs) -> list[str]:
+    """诊断件只归档、不发布，且不得与物料 evidence 重叠。"""
+    problems: list[str] = []
+    for glob in sorted(diags):
+        problems.extend(_diag_problem(glob, uploaded, released, evidenced))
+    return problems
+
+
+def _diag_problem(glob: str, uploaded: Globs, released: Globs,
+                  evidenced: Globs) -> list[str]:
+    """单个诊断件的三侧归属校验。"""
+    problems = []
+    if glob not in uploaded:
+        problems.append(f"诊断件 {glob} 未在 release.yml 的 upload-artifact 声明")
+    if glob in released:
+        problems.append(f"诊断件 {glob} 不得进入发布附件（gh-release files）")
+    if glob in evidenced:
+        problems.append(f"诊断件 {glob} 与物料 evidence 重叠："
+                        "同一产物不能既是物料又是诊断件")
+    return problems
 
 
 def _declared_probs(manifest: Manifest, declared: Globs) -> tuple[list[str], Globs]:

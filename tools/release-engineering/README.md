@@ -90,7 +90,8 @@ SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct) \
    [release.yml](../../.github/workflows/release.yml)」**双向一致性**检查——正向要求
    每条 active 物料的 `evidence` 必须被流水线真实声明；反向要求流水线声明的每个产物
    glob 都已在清单登记。任一侧缺漏即失败，杜绝「文档写了、流水线没产」或
-   「流水线产了、清单没登记」的漂移。
+   「流水线产了、清单没登记」的漂移。`diagnostics` 登记的归档件（门禁逐条日志与
+   汇总表）另立一侧约束：必须被上传、不得进入发布附件、不得与物料重叠。
 2. **校验和（`--checksums`）**：对指定文件流式计算 SHA-256，输出
    `<hash>  <filename>` 双空格格式（`sha256sum` 兼容）。
 3. **release notes（`--notes`）**：渲染精简 Markdown（概述 / 说明 / 其他 三节，
@@ -117,8 +118,9 @@ SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct) \
 
 ### 清单结构
 
-`manifest.yaml` 顶层仅三个键：`version`（清单 schema 版本）、`notes`（release
-notes 披露段）与 `materials`（物料列表）。`notes` 段两键均必填：
+`manifest.yaml` 顶层四个键：`version`（清单 schema 版本）、`notes`（release
+notes 披露段）、`materials`（物料列表）与 `diagnostics`（归档件列表）。`notes`
+段两键均必填：
 
 | 键 | 含义 |
 |----|------|
@@ -138,6 +140,16 @@ notes 披露段）与 `materials`（物料列表）。`notes` 段两键均必填
 | `evidence` | active 必填：流水线声明的产物 glob 列表 |
 | `produce` | active 必填：生成命令 argv 列表的列表（按执行顺序；首两个 token 为 `ci/ci.sh <门禁>`；占位符限 `${version}`/`${tag}`/`${repo}`） |
 | `defer_reason` / `defer_target` | deferred 必填：延后原因与计划承接的里程碑 |
+
+`diagnostics` 段可选，逐条登记「流水线真实产出但不作为发行资产」的归档件：
+
+| 字段 | 含义 |
+|------|------|
+| `glob` | 已规范化的产物 glob（不得含 `${{ … }}` 模板表达式或首尾空白） |
+| `reason` | 登记理由：为何必须归档、为何不能作为发行资产 |
+
+诊断件不参与签名清单与发布页；`--check` 断言其被 `upload-artifact` 上传、
+不出现在 `action-gh-release` 的 `files`，且不与任何物料 `evidence` 重叠。
 
 ### 使用方法
 
