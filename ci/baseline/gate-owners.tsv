@@ -33,3 +33,4 @@ gate-evidence	manual	EV-02（0.0.5 发行证据）：需取回指定提交一次
 hw-matrix	manual	HW-01/HW-02（V-10 硬件能力矩阵）：判据读目标机 sysfs/procfs 的显示、无线、音频、输入、背光节点；托管 runner 没有这五类硬件，流水线只能对抓取下来的证据树复算，取证在实机执行
 disk-layout	manual	DISK-01（分区布局）：需装机后 / 与 /data 的真实分区快照（airy-disk --json status）；runner 上没有受测机器，快照只能在目标机取证后离线复算
 module-signature	manual	V-16/KM-01（模块签名与污染位）：需解包后的安装树 usr/lib/modules（或目标机根）；流水线只产出 ISO 与 RPM 闭包，不展开安装树，故只能在实机或取证机执行
+rt-accept	manual	RT-01（0.0.4 实时性验收）：判据读目标机的 airy-rt-cap 等级与 airy-rt-lat 实测最大唤醒延迟；托管 runner 没有实时带宽，QEMU 里 airy-rt-cap 恒为 none，接到流水线只会得到一条 blocked 的纸面结论，故只能在 285H 等目标机上执行（入口见 ci/gates/rt-accept.sh 头注释）
