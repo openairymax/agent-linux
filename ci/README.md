@@ -169,7 +169,7 @@ ci/
 ./ci/lint.sh                                   # CI 层全量自检
 ./ci/ci.sh --list                              # 可用门禁及其用法
 python3 ci/checks/quality_metrics.py --check   # 度量棘轮
-python3 ci/checks/check_workflows.py           # 流水线薄化与命名规则
+./ci/ci.sh workflows                           # 流水线薄化与命名规则
 ```
 
 各门禁的具体参数由脚本头部的「用法:」行给出；`ci/ci.sh <gate> -h` 与直调

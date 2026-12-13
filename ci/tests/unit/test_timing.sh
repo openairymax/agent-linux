@@ -183,7 +183,7 @@ else
 fi
 
 # --- 9. workflow 结构断言不因本次改动失效 --------------------------------
-if python3 "${ROOT}/ci/checks/check_workflows.py" >"${tmp}/wf.log" 2>&1; then
+if bash "${ROOT}/ci/ci.sh" workflows >"${tmp}/wf.log" 2>&1; then
     ok "check_workflows.py 通过"
 else
     bad "check_workflows.py 通过" "$(cat "${tmp}/wf.log")"

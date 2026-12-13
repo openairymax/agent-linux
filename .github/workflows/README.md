@@ -121,8 +121,8 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 
 ## 4. 命名与结构约定
 
-规则实现在 `ci/checks/check_workflows.py`，由 `ci/lint.sh` 在 `os-chk-verify` 与本地
-lint 中执行。下表是规则本身，不是建议。
+规则实现在 `ci/checks/check_workflows.py`，由 `ci/ci.sh workflows` 在 `os-chk-verify` 与本地
+lint 中执行（门禁补 PyYAML 依赖，检查器本身不自行装包）。下表是规则本身，不是建议。
 
 | # | 规则 | 为什么 |
 |---|------|--------|

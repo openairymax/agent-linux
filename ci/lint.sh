@@ -98,10 +98,10 @@ done
 rc=0
 
 group "workflow 薄化与命名约束"
-if python3 "${ROOT}/ci/checks/check_workflows.py"; then
+if bash "${ROOT}/ci/ci.sh" workflows; then
     say "通过"
 else
-    err "ci/checks/check_workflows.py 未通过"
+    err "门禁 workflows 未通过"
     rc=1
 fi
 endgroup
