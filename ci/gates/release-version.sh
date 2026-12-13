@@ -19,9 +19,12 @@
 # distro/release/os-release 的 VERSION_ID；-rcN 与正式版共享同一个基线版本，
 # 因此只比基线。
 #
-# 输出（$GITHUB_OUTPUT）: tag=<vX.Y.Z> ver=<X.Y.Z> pre_rel=<true|false>；
-# 本地运行时打印到 stderr。pre_rel 由 tag 后缀判定：-rcN/-betaN 是预发布，
-# 正式 tag 也不是 latest——页面建好先停在 held，等实机验收后由发布机推进。
+# 输出（$GITHUB_OUTPUT）: tag=<vX.Y.Z> ver=<X.Y.Z> pre_rel=<true|false>
+# epoch=<提交时间秒>；本地运行时打印到 stderr。pre_rel 由 tag 后缀判定：
+# -rcN/-betaN 是预发布，正式 tag 也不是 latest——页面建好先停在 held，
+# 等实机验收后由发布机推进。epoch 是 SOURCE_DATE_EPOCH 的唯一来源：它
+# 此前是 release.yml 里的一行 `echo "value=$(git log …)" >> $GITHUB_OUTPUT`，
+# 组合形态逃过内联计数（check_workflows 第 1 条），仓库外也无从复算。
 #
 # 退出码: 0 通过；1 tag 非法或与树内版本不同源；5 参数不满足。
 # ===========================================================================
@@ -67,6 +70,12 @@ tree="$(tree_ver)"
 
 out_set tag "${TAG}"
 out_set ver "${ver}"
+# SOURCE_DATE_EPOCH 取被发布提交的时间：可复现构建要求同一份源码得到同一份
+# 产物，用「打包那一刻」会让同 tag 的两次重建摘要不同。缺 git 历史就没有
+# 可复现的取值，宁可在这里判负，也不让下游拿空值继续。
+epoch="$(git -C "${ROOT}" log -1 --pretty=%ct 2>/dev/null)"
+[ -n "${epoch}" ] || die "无法从提交时间推导 SOURCE_DATE_EPOCH（需要 git 历史）"
+out_set epoch "${epoch}"
 # 预发布只看 tag 后缀。此前这段 case 内联在 release.yml 的 publish job 里，
 # 与门禁各写一套版本口径：门禁收紧后内联仍会放行。-beta 不在合法后缀里，
 # 已由上面的格式校验拦下，此处只需 rc。

@@ -42,10 +42,11 @@ jobs:
     timeout-minutes: 360   # 托管 runner 单 job 硬上限（6 小时）
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+        with:
+          submodules: recursive
 
       - name: Validate nightly contract
-        run: python3 -m pip install --quiet pyyaml && python3 tools/nightly/nightly.py --check
+        run: ci/ci.sh nightly-contract
 
       - name: Formal verification (seL4-style)
         run: ci/ci.sh nightly-helpers formal-verify

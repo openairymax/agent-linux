@@ -5,15 +5,19 @@
 
 二十四条规则：
 
-1. 结构上限：每个 workflow 的 job 数 ≤ 预算，内联 ``run: |`` 块数 ≤ 预算
-   （预算见 ci/baseline/workflow-budgets.txt，只许下调）。
+1. 结构上限：每个 workflow 的 job 数 ≤ 预算，内联 shell 单元数 ≤ 预算
+   （预算见 ci/baseline/workflow-budgets.txt，只许下调）。内联单元既包括
+   ``run: |`` / ``run: >`` 块，也包括写了组合的单行 ``run:``——``a && b``、
+   ``x; y``、管道与 ``$(…)`` 把判据留在 YAML 里，与块形态一样只能靠云端
+   job 验证。``${{ … }}`` 由 Actions 求值，不是 shell，先剥掉再判。
 2. 棘轮：内联块数不得高于 git HEAD 中的同名文件——调低预算才算迁移，
    把逻辑抄回 YAML 会让这条规则变红。
 3. 已迁移文件（内联预算为 0）不得出现被 gate 收编的模式：宿主清理、
    docker load、摘要校验、qemu 安装、串口 TAP 解析。
-4. 任何 workflow 都不得直接调用 apt-get：acquire 超时、重试与整步硬超时
-   只有 ci/lib/apt.sh 一处实现，写回 YAML 就会重新长出「镜像不响应、
-   一步烧光 240min 预算」的 run。
+4. 任何 workflow 都不得直接装包（apt-get / pip install / npm install）：
+   acquire 超时、重试、定点版本与整步硬超时只在 ci/lib/ 一处实现，写回
+   YAML 就会重新长出「镜像不响应、一步烧光 240min 预算」的 run，也会让
+   「今天能编、明天不能编」取决于上游镜像当天的状态。
 5. 命名约定：文件名须为 kebab-case ``<scope>[-<scope>…].yml``，且顶层
    ``name:`` 必须与文件同名词——UI 显示名与文件路径只允许一处事实源，
    否则 ``gh workflow run``、Actions 列表与文档会对不上。
@@ -144,6 +148,8 @@ TESTS = ROOT / "ci" / "tests"
 # 所有 workflow 都适用的禁令：(正则, 应改用的入口)
 ALWAYS_FORBIDDEN = [
     (re.compile(r"\bapt-get\b"), "ci/lib/apt.sh apt_sync/apt_install"),
+    (re.compile(r"\bpip3?\s+install\b"), "ci/lib/pyenv.sh pyenv_ensure"),
+    (re.compile(r"\bnpm\s+(?:install|i)\b"), "门禁自备工具链（sdk-verify --lang ts）"),
 ]
 
 # 内联预算为 0 的文件里不允许再出现的模式：(正则, 应改用的 gate)
@@ -154,7 +160,14 @@ FORBIDDEN = [
     (re.compile(r"AIRYMAX-TAP\|"), "ci/ci.sh tap-extract"),
 ]
 
-RUN_BLOCK = re.compile(r"^(\s*)run:\s*[|>]")
+RUN_BLOCK = re.compile(r"^(\s*)(?:-\s*)?run:\s*[|>]")
+RUN_LINE = re.compile(r"^\s*(?:-\s*)?run:\s*(\S.*)$")
+# GitHub 表达式由 Actions 求值，不是 shell：先剥掉再判，否则每个「按输入
+# 拼参数」的 gate 调用（`${{ cond && '--x' || '' }}`）都会被误判为内联逻辑。
+EXPR = re.compile(r"\$\{\{.*?\}\}")
+# 单行 run 里的 shell 组合：串接、管道、命令替换与重定向。单个 gate 调用
+# 没有这些形态，只是派遣；出现其中任何一个，判据就已经写进了 YAML。
+SHELL_OP = re.compile(r"&&|\|\||[;|`]|\$\(|>>?(?!=)")
 
 # 命名约定：kebab-case 文件名，顶层 name: 与文件同名词。
 NAME_FILE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.yml$")
@@ -253,23 +266,31 @@ DOC_ROW = re.compile(r"^\|\s*`([A-Za-z0-9][A-Za-z0-9._-]*\.yml)`\s*\|([^|]*)\|")
 
 
 def count_inline(text: str) -> int:
-    """统计 ``run: |`` / ``run: >`` 块数（单行 ``run: cmd`` 不计）。"""
+    """统计内联 shell 单元：块形态与带 shell 组合的单行 ``run:``。
+
+    块形态按缩进找段尾；单行形态只看该行本身。``${{ … }}`` 是 Actions 的
+    表达式，剥掉之后再判组合，免得把「按输入拼参数」误当成 shell 逻辑。
+    """
     lines = text.splitlines()
     n = 0
     i = 0
     while i < len(lines):
-        m = RUN_BLOCK.match(lines[i])
-        if not m:
+        s = lines[i]
+        m = RUN_BLOCK.match(s)
+        if m is not None:
+            n += 1
+            indent = len(m.group(1))
             i += 1
+            while i < len(lines):
+                t = lines[i]
+                if t.strip() and len(t) - len(t.lstrip()) <= indent:
+                    break
+                i += 1
             continue
-        n += 1
-        indent = len(m.group(1))
+        one = RUN_LINE.match(s)
+        if one is not None and SHELL_OP.search(EXPR.sub("", one.group(1))):
+            n += 1
         i += 1
-        while i < len(lines):
-            s = lines[i]
-            if s.strip() and len(s) - len(s.lstrip()) <= indent:
-                break
-            i += 1
     return n
 
 
@@ -1031,7 +1052,7 @@ def wf_size(name: str, inline: int, jobs: int, inst: int,
     max_inline, max_jobs, max_inst = budget
     errors: list[str] = []
     if inline > max_inline:
-        errors.append(f"{name}: 内联 run 块 {inline} > 预算 {max_inline}")
+        errors.append(f"{name}: 内联 shell 单元 {inline} > 预算 {max_inline}")
     if jobs > max_jobs:
         errors.append(f"{name}: job 数 {jobs} > 预算 {max_jobs}")
     if inst > max_inst:
@@ -1039,7 +1060,7 @@ def wf_size(name: str, inline: int, jobs: int, inst: int,
     if jobs == 0:
         errors.append(f"{name}: 没有解析到任何 job")
     if base is not None and inline > max(base, max_inline):
-        errors.append(f"{name}: 内联块由 HEAD 的 {base} 增至 {inline}（棘轮回退）")
+        errors.append(f"{name}: 内联单元由 HEAD 的 {base} 增至 {inline}（棘轮回退）")
     return errors
 
 
@@ -1060,7 +1081,7 @@ def wf_ban(name: str, text: str, max_inline: int) -> list[str]:
     if max_inline == 0:
         errors += hits(name, text, FORBIDDEN,
                        "已收编逻辑回流（{pat}），应走 {entry}")
-    return errors + hits(name, text, ALWAYS_FORBIDDEN, "直接调用 apt-get，应走 {entry}")
+    return errors + hits(name, text, ALWAYS_FORBIDDEN, "workflow 直接装包，应走 {entry}")
 
 
 def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
@@ -1129,7 +1150,7 @@ def main() -> int:
             print(f"  - {e}", file=sys.stderr)
         return 1
 
-    print(f"workflow 薄化与命名检查通过: {len(files)} 个文件, 内联 run 块合计 {total}")
+    print(f"workflow 薄化与命名检查通过: {len(files)} 个文件, 内联 shell 单元合计 {total}")
     return 0
 
 

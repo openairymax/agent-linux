@@ -155,13 +155,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     steps:
-      # 两个输入的含义互斥：探针轮按 t 键选会话，验收 ISO 走自动登录，
-      # 同一份 ISO 不能同时满足二者。并置时验收腿会拿到一份不自动登录的
-      # 介质、在 3600 秒装机上限里空转，探针轮的取证步又会被验收口径
-      # 覆盖；判据本身就是「同一轮不做两件事」，故在烧任何时间之前判负。
-      - name: Reject conflicting probe inputs
-        if: ${{ inputs.session_probe && inputs.acceptance }}
-        run: echo "session_probe 与 acceptance 互斥：探针按 t 键选会话，验收 ISO 自动登录" >&2; exit 1
+      # 两个输入互斥由门禁判定（ci/gates/image-inputs.sh）：同一份 ISO 不能
+      # 既停在会话选择又自动登录，判据必须在烧任何时间之前落地。
+      - name: Validate build inputs
+        run: ci/ci.sh image-inputs ${{ inputs.session_probe && '--session-probe' || '' }} ${{ inputs.acceptance && '--acceptance' || '' }}
 
       # 子模块按需取：递归 checkout 要把九棵树全拉下来，其中 kernel 1.5G，
       # 而组装只有「不复用 Release 内核包」时才读它，其余六棵在组装链里

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/tests/unit/test_check_workflows.sh — ci/checks/check_workflows.py 规则 13–20 与 23 的负向回归
+# ci/tests/unit/test_check_workflows.sh — ci/checks/check_workflows.py 规则 1、4、13–24 的负向回归
 #
 # 这几条规则此前只有正向：真实树常年合规，规则写错、判反或者根本没接进
 # main() 都不会有人发现。本文件在一棵最小假树上逐条破坏，断言只看退出码
@@ -438,6 +438,42 @@ flowm demo-verify.yml ubuntu-24.04-arm
 printf 'demo-verify.yml 0 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
 out=$(run)
 check "规则 24：动态矩阵" 1 "$?" "${out}" "矩阵不是静态列表"
+
+# 规则 1：单行 run 写了组合，判据就与块形态一样只在云端存在。预算为 0 时
+# 任何组合都必须判红；`${{ … }}` 由 Actions 求值，不是 shell，不计入。
+# 前面的用例会在假树里留下门禁与夹具，先清掉，让结论只受本组用例影响。
+rm -rf "${FX}/ci/gates" "${FX}/ci/tests"
+reset
+doc
+flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
+printf '      - run: echo a && echo b\n' >>"${FX}/.github/workflows/demo-verify.yml"
+out=$(run)
+check "规则 1：单行组合计入内联单元" 1 "$?" "${out}" "内联 shell 单元 1 > 预算 0"
+
+reset
+doc
+flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
+cat >>"${FX}/.github/workflows/demo-verify.yml" <<'YAML'
+      - run: echo fine ${{ inputs.x && '--x' || '' }}
+YAML
+out=$(run)
+check "规则 1：表达式不算内联组合" 0 "$?" "${out}" "检查通过"
+
+# 规则 4：装包点只能有一处实现。pip/npm 写回 YAML 与 apt-get 同罪：版本、
+# 重试与硬超时都会散成多份，结论取决于上游当天状态。
+reset
+doc
+flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
+printf '      - run: pip install pyyaml\n' >>"${FX}/.github/workflows/demo-verify.yml"
+out=$(run)
+check "规则 4：workflow 直接 pip install" 1 "$?" "${out}" "直接装包"
+
+reset
+doc
+flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
+printf '      - run: npm install --global typescript\n' >>"${FX}/.github/workflows/demo-verify.yml"
+out=$(run)
+check "规则 4：workflow 直接 npm install" 1 "$?" "${out}" "直接装包"
 
 if [ "${fails}" -ne 0 ]; then
     printf 'test_check_workflows: %d 项失败\n' "${fails}" >&2

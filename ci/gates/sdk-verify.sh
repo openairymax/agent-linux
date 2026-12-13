@@ -16,7 +16,8 @@
 #   go      复制到临时模块后 go build + go vet（go 命令要求模块上下文）
 #   python  py_compile，字节码缓存重定向到临时目录
 #   rust    rustc --crate-type lib --emit=metadata，逐个文件
-#   ts      tsc --noEmit --strict，全目录一次
+#   ts      tsc --noEmit --strict，全目录一次；tsc 由门禁自备（版本钉住，
+#           避免编译器漂移把「今天能编、明天不能编」带进判据）
 #
 # 只在临时目录产生中间物：源码区不落任何编译产物（与 c-verify 同一铁律）。
 #
@@ -95,7 +96,14 @@ case "${LANG_ID}" in
         done
         ;;
     ts)
-        need_cmd tsc
+        # 绑定没有 package.json，tsc 只能由门禁自备。安装点从 workflow 移进来：
+        # 同一条判据在本地与 runner 上要能复跑，而 `npm install` 写在 YAML 里
+        # 只有云端那一份才算数（check_workflows 第 4 条）。
+        if ! command -v tsc >/dev/null 2>&1; then
+            need_cmd npm
+            npm install --global typescript@5.6.3 >/dev/null 2>&1 ||
+                die "无法安装 typescript@5.6.3（ts 绑定编译依赖）"
+        fi
         tsc --noEmit --strict --target ES2021 "${SRC}/ts/airyx/"*.ts || rc=1
         ;;
 esac

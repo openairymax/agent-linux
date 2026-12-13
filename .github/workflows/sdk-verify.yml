@@ -63,9 +63,5 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # 绑定没有 package.json，tsc 只能由作业显式提供；版本钉住，避免
-      # 「今天能编、明天不能编」由编译器的漂移造成。
-      - name: Install typescript
-        run: npm install --global typescript@5.6.3
       - name: Compile ts binding
         run: ci/ci.sh sdk-verify --lang ts
