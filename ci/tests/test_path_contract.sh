@@ -78,7 +78,7 @@ has "命中时给出总数" "verdict=fail hits=1" "${out}"
 out="$(python3 "${ROOT}/ci/checks/path_contract.py" --root "${tmp}/absent" 2>&1)"
 expect "缺失 system/tui 退出 5" 5 "$?" "${out}"
 
-out="$(bash "${ROOT}/ci/gates/path-contract.sh" 2>&1)"
+out="$(cd "${ROOT}" && bash ci/gates/path-contract.sh 2>&1)"
 expect "真树门禁退出 0" 0 "$?" "${out}"
 has "真树结论" "契约消费面未直读" "${out}"
 

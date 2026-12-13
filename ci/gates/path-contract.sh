@@ -6,7 +6,7 @@
 # ci/gates/path-contract.sh — 契约消费面的静态判据（QG-07）
 #
 # 用法:
-#   ci/gates/path-contract.sh [--root DIR]
+#   ci/gates/path-contract.sh [DIR...]（缺省 system/tui，相对当前目录）
 #
 # 「状态面只走四个 `--json`」原先只有运行时一半判据：ci/tools/tui_sys_audit.sh
 # 从 strace 日志里分类路径。那份取证要 root、要一台跑起来的机器，普通推送
