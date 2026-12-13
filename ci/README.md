@@ -169,6 +169,9 @@ python3 ci/checks/check_workflows.py           # 流水线薄化与命名规则
 各门禁的具体参数由脚本头部的「用法:」行给出；`ci/ci.sh <gate> -h` 与直调
 等价。宿主缺少依赖时门禁退 5 并说明缺什么，不用「跳过」冒充通过。
 
+`ci/gates/gate-set.sh` 的归档目录默认落在源码树之外（`${TMPDIR}/airymax-gates`，
+可用 `AIRYMAX_CI_OUT` 覆盖，`--out` 优先），门禁日志不进源码区。
+
 ## 7. 许可
 
 双许可 **AGPL v3 + Apache 2.0**（SPDX：`AGPL-3.0-or-later OR Apache-2.0`）。
