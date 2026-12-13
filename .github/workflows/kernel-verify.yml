@@ -130,7 +130,10 @@ jobs:
   kernel-verify:
     name: Static Analysis + Runtime Tests
     runs-on: ubuntu-24.04
-    needs: kernel-build
+    # 与矩阵并行：本作业自起参考构建（kernel-refbuild），全文件没有一处
+    # download-artifact，24 格矩阵上传的只是各自构建日志，对本作业没有输入
+    # 价值。此前写成 needs 只是把关键路径钉成「矩阵 + 验证」两段相加；
+    # 两边的结论各自独立，任一侧红都由汇总判断，不需要谁等谁。
     timeout-minutes: 60
     env:
       KSFT_INSTALL: ${{ github.workspace }}/kselftest-install
