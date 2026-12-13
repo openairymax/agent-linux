@@ -313,6 +313,11 @@ def _as_vals(node) -> list:
     return [v.value for v in node.value]
 
 
+def _fits(combo: dict, entry: dict) -> bool:
+    """条目的每个键都要么不存在、要么取值相同，才算能并进这个组合。"""
+    return all(combo.get(k) == v or k not in combo for k, v in entry.items())
+
+
 def _merge(combos: list[dict], entry: dict) -> bool:
     """把一条 include 并入某个组合；无处可并时返回 False。
 
@@ -321,25 +326,34 @@ def _merge(combos: list[dict], entry: dict) -> bool:
     就是组合，故直接追加。
     """
     for combo in combos:
-        if all(combo.get(k) == v or k not in combo for k, v in entry.items()):
+        if _fits(combo, entry):
             combo.update(entry)
             return True
     return False
 
 
+def _cross(dims: list[tuple[str, list]]) -> list[dict]:
+    """维度笛卡尔积；没有维度时得到一个空组合，供 include 追加。"""
+    keys = [d[0] for d in dims]
+    return [dict(zip(keys, pick))
+            for pick in itertools.product(*[d[1] for d in dims])]
+
+
+def _sieve(combos: list[dict], exc: list[dict]) -> list[dict]:
+    """按 exclude 逐条剔除：命中条目全部键值对的组合整条移出。"""
+    for entry in exc:
+        combos = [c for c in combos if not _fits(c, entry)]
+    return combos
+
+
 def _expand(dims: list[tuple[str, list]], inc: list[dict],
             exc: list[dict]) -> int:
     """按 Actions 语义展开矩阵：维度笛卡尔积，再并入 include、剔除 exclude。"""
-    keys = [d[0] for d in dims]
-    combos = [dict(zip(keys, pick))
-              for pick in itertools.product(*[d[1] for d in dims])]
+    combos = _cross(dims)
     for entry in inc:
         if not _merge(combos, entry):
             combos.append(dict(entry))
-    for entry in exc:
-        combos = [c for c in combos
-                  if not all(c.get(k) == v for k, v in entry.items())]
-    return len(combos)
+    return len(_sieve(combos, exc))
 
 
 def job_instances(text: str) -> int:
