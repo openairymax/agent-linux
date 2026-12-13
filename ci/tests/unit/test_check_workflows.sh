@@ -12,9 +12,14 @@
 # 那一条，本文件只保证这几条规则既不漏判也不误判。
 #
 # 用法: bash ci/tests/unit/test_check_workflows.sh
-# 退出码: 0 全部通过；1 有断言失败。
+# 退出码: 0 全部通过；1 有断言失败；2 运行环境缺 PyYAML。
 # ===========================================================================
 set -uo pipefail
+
+if ! python3 -c 'import yaml' 2>/dev/null; then
+    printf 'test_check_workflows: 运行环境缺 PyYAML，检查器无法解析夹具；按 ci/README.md 备好解释器后重跑\n' >&2
+    exit 2
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 tmp="$(mktemp -d)"
