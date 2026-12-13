@@ -147,6 +147,7 @@ lint 中执行。下表是规则本身，不是建议。
 | 21 | 每个 `ci/gates/*.sh` 必须有同名夹具 `ci/tests/test_<gate>.sh`（一负一正），或在 `ci/baseline/gate-fixtures.tsv` 登记豁免；登记项必须指向真实门禁、类别取自 `static`/`daemon`/`host`/`build`，补上夹具后删除该行 | 只有正向一侧的门禁在真实树上常年为绿，判负路径从未被触发：判据写反、退出码漂移都看不出来，等同于没有判据 |
 | 22 | 第 3 节每个流水线登记的作业名必须与对应 YAML 的 `jobs:` 键逐项一致（含顺序）；漏登记、多登记与改名都判红 | 第 3 节是排障时判断「失败该归到哪个作业」的第一读面：作业拆开或合并后表格不跟着改，读者会按一个不存在或已改名的作业去找日志，归属结论就指向了错的地方 |
 | 23 | 跑「构建 cloudnative」门禁的作业，`ci/ci.sh submodules --read` 必须含 `kernel`；哪些门禁构建 cloudnative 由 `ci/gates/*.sh` 的 `airy_build_test … cloudnative` 现场取，不按名字点名单 | cloudnative 一次配置整棵树，`agentctl` 读 `kernel/include/uapi/linux/airymax/ipc.h`：读点少了 `kernel`，作业要到 CMake configure 才以「找不到 [SC] 契约头」终止，结论指向构建系统而不是 YAML |
+| 24 | 每个 workflow 的矩阵展开实例数不得超过 `ci/baseline/workflow-budgets.txt` 第四列，且 `strategy.matrix` 必须是静态列表（`${{ fromJSON(...) }}` 判红）；实例按 `include`/`exclude` 的合并语义精确展开 | job 数只数「写了几条作业」，一条 24 格矩阵照样只算一个；排队长度与失败面由实例数决定，动态矩阵连评审都看不出一轮会排多少格 |
 
 新增或改名一个流水线需要三处同步：文件、`name:`、`ci/baseline/workflow-budgets.txt`。
 `./ci/lint.sh` 在任一处漂移时直接判红。

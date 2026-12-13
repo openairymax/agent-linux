@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 """ci/checks/check_workflows.py —— 守住 workflow 薄化与命名约束
 
-二十三条规则：
+二十四条规则：
 
 1. 结构上限：每个 workflow 的 job 数 ≤ 预算，内联 ``run: |`` 块数 ≤ 预算
    （预算见 ci/baseline/workflow-budgets.txt，只许下调）。
@@ -110,6 +110,11 @@
    而根因在 YAML 的读点。哪些门禁构建 cloudnative，从 ``ci/gates/*.sh``
    的 ``airy_build_test … cloudnative`` 现场取，新增门禁自动纳入，不在
    这里点名单。
+24. 每个 workflow 的矩阵展开实例数 ≤ 预算，且 ``strategy.matrix`` 必须
+   是静态列表。job 数只数「写了几条作业」，一条 24 格矩阵照样只算一个；
+   真正决定排队长度与失败面的是实例数。实例按 Actions 的 include/exclude
+   合并语义精确展开，``matrix: ${{ fromJSON(...) }}`` 直接判负——实例数
+   取决于运行时输入时，棘轮无从设限，评审也看不出这一轮会排多少格。
 
 为什么需要它：这些约束此前只存在于文档里，没有执行者。78 段内联 shell
 就是这样一段段长出来的——每一次单看都合理，合起来就没有人能在本地验证。
@@ -117,10 +122,14 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+import yaml
+from yaml.nodes import MappingNode, SequenceNode
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -290,6 +299,85 @@ def count_jobs(text: str) -> int:
     return len(job_blocks(text))
 
 
+def _as_map(node) -> dict:
+    """把映射节点摊成 {键: 值节点}；非映射一律当空映射。"""
+    if not isinstance(node, MappingNode):
+        return {}
+    return {k.value: v for k, v in node.value}
+
+
+def _as_vals(node) -> list:
+    """标量取值；序列节点摊平，映射节点原样留给 include 的合并判据。"""
+    if not isinstance(node, SequenceNode):
+        return [node.value]
+    return [v.value for v in node.value]
+
+
+def _merge(combos: list[dict], entry: dict) -> bool:
+    """把一条 include 并入某个组合；无处可并时返回 False。
+
+    合并条件与 Actions 一致：条目不覆盖该组合已有的任何同名键（既有维度
+    取值，也有先前 include 写入的键）。没有维度时组合集合为空，include 自己
+    就是组合，故直接追加。
+    """
+    for combo in combos:
+        if all(combo.get(k) == v or k not in combo for k, v in entry.items()):
+            combo.update(entry)
+            return True
+    return False
+
+
+def _expand(dims: list[tuple[str, list]], inc: list[dict],
+            exc: list[dict]) -> int:
+    """按 Actions 语义展开矩阵：维度笛卡尔积，再并入 include、剔除 exclude。"""
+    keys = [d[0] for d in dims]
+    combos = [dict(zip(keys, pick))
+              for pick in itertools.product(*[d[1] for d in dims])]
+    for entry in inc:
+        if not _merge(combos, entry):
+            combos.append(dict(entry))
+    for entry in exc:
+        combos = [c for c in combos
+                  if not all(c.get(k) == v for k, v in entry.items())]
+    return len(combos)
+
+
+def job_instances(text: str) -> int:
+    """矩阵展开后的作业实例总数。
+
+    只看静态矩阵：``matrix: ${{ fromJSON(...) }}`` 的实例数取决于运行时输入，
+    棘轮对它无从设限，故判负并要求写成显式列表。维度与 ``include``/
+    ``exclude`` 的展开按 Actions 的合并语义做，不按行数点条目——本文件的
+    预算本来就该拦「多加了一条腿」这件事。
+    """
+    jobs = _as_map(_as_map(yaml.compose(text)).get("jobs"))
+    total = 0
+    for spec in jobs.values():
+        matrix = _as_map(_as_map(spec).get("strategy")).get("matrix")
+        if matrix is None:
+            total += 1
+            continue
+        if not isinstance(matrix, MappingNode):
+            raise ValueError("矩阵不是静态列表")
+        dims = [(k.value, _as_vals(v)) for k, v in matrix.value
+                if k.value not in ("include", "exclude")
+                and isinstance(v, SequenceNode)]
+        inc = _entries(matrix, "include")
+        exc = _entries(matrix, "exclude")
+        total += _expand(dims, inc, exc)
+    return total
+
+
+def _entries(matrix: MappingNode, key: str) -> list[dict]:
+    """取出 ``include`` / ``exclude`` 的条目：每项是一层键到标量的映射。"""
+    for k, v in matrix.value:
+        if k.value != key or not isinstance(v, SequenceNode):
+            continue
+        return [{kk.value: _as_vals(vv)[0] for kk, vv in item.value}
+                for item in v.value]
+    return []
+
+
 def wild_lines(text: str) -> list[tuple[int, str]]:
     """权限通配行：``write-all`` 与 ``*: write`` 让令牌范围不再可审。"""
     return [(no, s) for no, s in enumerate(text.splitlines(), 1)
@@ -330,17 +418,17 @@ def check_policy(name: str, text: str) -> list[str]:
     return perm_errors(name, text) + timeout_errors(name, text) + conc_errors(name, text)
 
 
-def load_budgets() -> dict[str, tuple[int, int]]:
-    out: dict[str, tuple[int, int]] = {}
+def load_budgets() -> dict[str, tuple[int, int, int]]:
+    out: dict[str, tuple[int, int, int]] = {}
     for raw in BUDGETS.read_text().splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
         parts = line.split()
-        if len(parts) != 3:
+        if len(parts) != 4:
             raise SystemExit(f"ci/baseline/workflow-budgets.txt 格式错误: {raw!r}")
-        name, inline, jobs = parts
-        out[name] = (int(inline), int(jobs))
+        name, inline, jobs, inst = parts
+        out[name] = (int(inline), int(jobs), int(inst))
     return out
 
 
@@ -908,7 +996,7 @@ def check_job_doc(files: list[str], name: str = "README.md") -> list[str]:
     return errors
 
 
-def check_registry(budgets: dict[str, tuple[int, int]],
+def check_registry(budgets: dict[str, tuple[int, int, int]],
                    files: list[str]) -> list[str]:
     """预算表与文件集合互为对照：少登记会静默放宽，多登记会掩盖改名。"""
     errors = [f"{name}: 未登记预算（请写入 ci/baseline/workflow-budgets.txt）"
@@ -918,15 +1006,22 @@ def check_registry(budgets: dict[str, tuple[int, int]],
     return errors
 
 
-def wf_size(name: str, inline: int, jobs: int,
-            budget: tuple[int, int], base: int | None) -> list[str]:
-    """规模判据：内联与 job 数不得超预算，也不得高于 HEAD 的同一文件。"""
-    max_inline, max_jobs = budget
+def wf_size(name: str, inline: int, jobs: int, inst: int,
+            budget: tuple[int, int, int], base: int | None) -> list[str]:
+    """规模判据：内联、job 数与矩阵实例数都不得超预算。
+
+    job 数只数「几条作业」，矩阵展开后的实例数才是排队长度与并发额度：一条
+    四维矩阵可以在一行里把 8 格变成 48 格，而 job 数一格不变。实例数单独
+    设上限，改矩阵就必须改预算，评审时才看得到代价。
+    """
+    max_inline, max_jobs, max_inst = budget
     errors: list[str] = []
     if inline > max_inline:
         errors.append(f"{name}: 内联 run 块 {inline} > 预算 {max_inline}")
     if jobs > max_jobs:
         errors.append(f"{name}: job 数 {jobs} > 预算 {max_jobs}")
+    if inst > max_inst:
+        errors.append(f"{name}: 矩阵实例 {inst} > 预算 {max_inst}")
     if jobs == 0:
         errors.append(f"{name}: 没有解析到任何 job")
     if base is not None and inline > max(base, max_inline):
@@ -969,7 +1064,7 @@ def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
     return errors + check_pins(name, text)
 
 
-def wf_file(name: str, text: str, budgets: dict[str, tuple[int, int]],
+def wf_file(name: str, text: str, budgets: dict[str, tuple[int, int, int]],
             labels: set[str]) -> tuple[list[str], int]:
     """一个文件的完整判定；未登记预算时只做静态判据（登记本身另判）。"""
     inline = count_inline(text)
@@ -977,12 +1072,17 @@ def wf_file(name: str, text: str, budgets: dict[str, tuple[int, int]],
     if name not in budgets:
         return errors, inline
     budget = budgets[name]
-    errors += wf_size(name, inline, count_jobs(text), budget, head_inline(name))
+    try:
+        inst = job_instances(text)
+    except ValueError as exc:
+        return errors + [f"{name}: {exc}"], inline
+    errors += wf_size(name, inline, count_jobs(text), inst, budget,
+                      head_inline(name))
     return errors + wf_ban(name, text, budget[0]), inline
 
 
 def scan_workflows(files: list[str],
-                   budgets: dict[str, tuple[int, int]]) -> tuple[list[str], int]:
+                   budgets: dict[str, tuple[int, int, int]]) -> tuple[list[str], int]:
     """全树扫描：先判跨文件契约（库调用、规则表、形状、预算登记），
     再逐个文件判定。
 

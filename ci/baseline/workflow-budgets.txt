@@ -16,53 +16,60 @@
 #   * 第一列  文件名
 #   * 第二列  允许的内联 run 块数上限（只许减，不许加）
 #   * 第三列  允许的 job 数上限
+#   * 第四列  允许的矩阵展开实例数上限
+#
+# 第三列只数「写了几条作业」，第四列才是「一共排多少格」：一条 24 格的
+# 矩阵在第三列眼里只是一个 1。实例数按 strategy.matrix 的 include/exclude
+# 精确展开，动态 fromJSON 矩阵直接判负——排队长度不能取决于运行时才知道的
+# 数据。矩阵扩容同样只许收紧，扩容要连同预算一起改，让排队成本的上升
+# 出现在评审 diff 里。
 #
 # 校验：ci/ci.sh 之外由 ci/checks/check_workflows.py 执行，run-lint 里跑一遍。
 # 迁移某个 workflow 时把它的内联预算改成 0；内联预算为 0 的文件还会额外
 # 检查禁用模式（docker load、sha256sum -c、rm -rf /usr/share/dotnet、
 # apt-get install qemu、AIRYMAX-TAP| 解析），防止把逻辑再抄回 YAML。
 #
-# file                       inline  jobs
+# file                       inline  jobs  instances
 # agent-verify 两个作业各承一个数据面（Agent 生命周期与健康、记忆块与擦除），
 # 判据互不依赖；与 ops-verify 分列，避免一次失败淹没归属。
-agent-verify.yml                  0     2
-airy-verify.yml                   0     2
-c-verify.yml                      0     4
+agent-verify.yml             0      2      2
+airy-verify.yml              0      2      5
+c-verify.yml                 0      4      4
 # c-cross-verify 与 c-verify 同构：模块各占一个作业，两种目标架构在同一
 # 作业内顺序构建。宿主执行与交叉构建分线，交叉失败不排到宿主判据之前。
-c-cross-verify.yml                0     2
+c-cross-verify.yml           0      2      2
 # cloudnative-verify 按资源面拆作业：CRD 清单与校验、shim 运行时、CNI
 # 网络策略与超节点 OS 各为纯用户态判据，互不共享构建产物，失败可归因到面。
-cloudnative-verify.yml            0     4
+cloudnative-verify.yml       0      4      4
 # cognition-verify 按功能面各设一条判据：Thinkdual 的评分与策略热更新、
 # 认知数据流的三相循环与补偿重试，两条判据的构建入口不同，失败可归因。
-cognition-verify.yml              0     2
+cognition-verify.yml         0      2      2
 # gate-set-verify 单作业跑十门编排器：拆开会把「同一棵树」退化成十次独立
 # 检出，正是这条流水线要消除的形态。
-gate-set-verify.yml               0     1
-image-build.yml                   0     2
-kernel-verify.yml                 0     2
-mgmt-verify.yml                   0     2
-nightly.yml                       0     2
-obs-verify.yml                    0     4
+gate-set-verify.yml          0      1      1
+image-build.yml              0      2      5
+kernel-verify.yml            0      2      25
+mgmt-verify.yml              0      2      2
+nightly.yml                  0      2      2
+obs-verify.yml               0      4      4
 # ops-verify 三条作业各承一个运维面（告警、事件台账、备份仓库），
 # 门禁互不共享状态，单条都在数秒内完成；拆开是为了失败能直接归因到面。
-ops-verify.yml                    0     3
+ops-verify.yml               0      3      3
 # os-chk-verify 的三个作业各判一个受检对象：静态门禁、Python 测试面、
 # distro 规则用例。三者互不读对方产物，单作业串行时墙钟相加（实测
 # 300 + 126 + 167 秒），并行后由长的一侧决定。这不是把薄壳 workflow 重新
 # 拆开：依赖安装与 pytest 仍只跑一遍，distro 的规则面也仍在静态门禁里判。
-os-chk-verify.yml                 0     3
-payload-seed.yml                  0     2
-release.yml                       0     2
-sdk-verify.yml                    0     4
+os-chk-verify.yml            0      3      3
+payload-seed.yml             0      2      3
+release.yml                  0      2      2
+sdk-verify.yml               0      4      4
 # security-verify 两作业各承一条安全面判据：Landlock 策略解析、出树构建、
 # ctest 与打包接线；IPC 控制面 Reconciliation 的差异检测、修复与超时降级。
 # security 子仓已转成交付物（进配方并被载荷安装），按 §5.7 拆列。
-security-verify.yml               0     2
-ssot-verify.yml                   0     2
+security-verify.yml          0      2      2
+ssot-verify.yml              0      2      2
 # station-verify 单作业承担八面板采集、权限排序、审计与渲染契约，
 # 判据互不依赖；与 agent-verify 分列，失败可直接归因到工作站面。
-station-verify.yml                0     1
-tui-input-verify.yml              0     2
-tui-verify.yml                    0     3
+station-verify.yml           0      1      1
+tui-input-verify.yml         0      2      2
+tui-verify.yml               0      3      4

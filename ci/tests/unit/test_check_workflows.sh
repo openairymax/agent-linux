@@ -73,11 +73,11 @@ reset()
 }
 
 # doc [规则号列表] [第 3 节清单行] [追加清单行] — 写第 3 节流水线清单与第 4 节规则表。
-# 默认登记规则 1..22，与脚本自述一致；清单默认登记 demo-verify.yml 的 gate。
+# 默认登记规则 1..24，与脚本自述一致；清单默认登记 demo-verify.yml 的 gate。
 ROW_OK='| `demo-verify.yml` | `gate` | `ci/ci.sh` |'
 doc()
 {
-    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23}"
+    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24}"
     local row="${2:-${ROW_OK}}"
     local row2="${3:-}"
 
@@ -113,7 +113,7 @@ flow()
         printf '      - uses: %s%s\n' "${ref}" "${note}"
         printf '      - run: echo ok\n'
     } >"${FX}/.github/workflows/${file}"
-    printf '%s 0 1\n' "${file}" >"${FX}/ci/baseline/workflow-budgets.txt"
+    printf '%s 0 1 1\n' "${file}" >"${FX}/ci/baseline/workflow-budgets.txt"
 }
 
 reset
@@ -141,19 +141,19 @@ out=$(run)
 check "规则 14：-verify 不由 PR 触发" 1 "$?" "${out}" "不由 pull_request 触发"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,20
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,20,21,22,23,24
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 15：规则表漏登" 1 "$?" "${out}" "规则 19 未出现"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
-check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 24"
+check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 25"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,15,16,17,18
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,15,16,17,18,19,20,21,22,23,24
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 15：规则表重号" 1 "$?" "${out}" "重号 13"
@@ -215,7 +215,7 @@ flowm()
         printf '    timeout-minutes: 30\n    steps:\n'
         printf '      - uses: actions/checkout@%s # v4\n' "${SHA}"
     } >"${FX}/.github/workflows/${file}"
-    printf '%s 0 1\n' "${file}" >"${FX}/ci/baseline/workflow-budgets.txt"
+    printf '%s 0 1 2\n' "${file}" >"${FX}/ci/baseline/workflow-budgets.txt"
 }
 
 reset
@@ -270,7 +270,7 @@ doc
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 printf '      - run: ci/ci.sh remote-sync --ref v0.0.4\n' \
     >>"${FX}/.github/workflows/demo-verify.yml"
-printf 'demo-verify.yml 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
+printf 'demo-verify.yml 1 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
 out=$(run)
 check "规则 19：remote-sync 缺 --kind" 1 "$?" "${out}" "未声明 --kind"
 
@@ -279,7 +279,7 @@ doc
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 printf '      - run: ci/ci.sh remote-sync --kind tags --ref v0.0.4\n' \
     >>"${FX}/.github/workflows/demo-verify.yml"
-printf 'demo-verify.yml 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
+printf 'demo-verify.yml 1 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
 out=$(run)
 check "规则 19：显式 --kind 时通过" 0 "$?" "${out}" "检查通过"
 
@@ -348,13 +348,13 @@ ROW_DRIFT='| `demo-verify.yml` | `old-gate` | `ci/ci.sh` |'
 ROW_GHOST='| `ghost-verify.yml` | `gate` | `ci/ci.sh` |'
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 "${ROW_DRIFT}"
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24 "${ROW_DRIFT}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：作业名与 YAML 漂移" 1 "$?" "${out}" "与 YAML 的"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 "${ROW_GHOST}"
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24 "${ROW_GHOST}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：清单漏登记流水线" 1 "$?" "${out}" "第 3 节未登记 demo-verify.yml"
@@ -362,7 +362,7 @@ check "规则 22：清单漏登记流水线" 1 "$?" "${out}" "第 3 节未登记
 # 同一文件登记两行时，后一行会静默覆盖前一行的作业表，读者读到哪一行取决于
 # 扫读顺序；这类重复不报，作业名漂移就可能被一行旧记录掩盖。
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22 "${ROW_OK}" "${ROW_OK}"
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24 "${ROW_OK}" "${ROW_OK}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：清单重复登记流水线" 1 "$?" "${out}" "第 3 节重复登记 demo-verify.yml"
@@ -383,7 +383,7 @@ cn_flow()
         printf '      - run: ci/ci.sh submodules --read %s\n' "$*"
         printf '      - run: ci/ci.sh cn-build\n'
     } >"${FX}/.github/workflows/demo-verify.yml"
-    printf 'demo-verify.yml 0 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
+    printf 'demo-verify.yml 0 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
 }
 
 rm -rf "${FX}/ci/gates"
@@ -407,6 +407,37 @@ doc
 cn_flow cloudnative distro kernel
 out=$(run)
 check "规则 23：读点含 kernel 时通过" 0 "$?" "${out}" "检查通过"
+
+# 规则 24：job 数只数「写了几条作业」，矩阵展开的实例数才是排队长度。
+# 两腿矩阵在第三列眼里只是 1，把第四列压到 1 就该报「实例 2 > 预算 1」。
+reset
+doc
+matrix_labels
+flowm demo-verify.yml ubuntu-24.04-arm
+printf 'demo-verify.yml 0 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
+out=$(run)
+check "规则 24：矩阵实例超预算" 1 "$?" "${out}" "矩阵实例 2 > 预算 1"
+
+# 动态矩阵的实例数取决于运行时输入，棘轮对它无从设限，须写成显式列表。
+reset
+doc
+matrix_labels
+flowm demo-verify.yml ubuntu-24.04-arm
+{
+    printf 'name: demo-verify\n'
+    printf 'on:\n  push:\n    paths:\n      - %s\n' "'ci/**'"
+    printf '  pull_request:\n    paths:\n      - %s\n' "'ci/**'"
+    printf 'permissions:\n  contents: read\n'
+    printf 'concurrency:\n  group: ci\n  cancel-in-progress: true\n'
+    printf 'jobs:\n  gate:\n'
+    printf '    strategy:\n      matrix: ${{ fromJSON(needs.plan.outputs.m) }}\n'
+    printf '    runs-on: ${{ matrix.runner }}\n'
+    printf '    timeout-minutes: 30\n    steps:\n'
+    printf '      - uses: actions/checkout@%s # v4\n' "${SHA}"
+} >"${FX}/.github/workflows/demo-verify.yml"
+printf 'demo-verify.yml 0 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
+out=$(run)
+check "规则 24：动态矩阵" 1 "$?" "${out}" "矩阵不是静态列表"
 
 if [ "${fails}" -ne 0 ]; then
     printf 'test_check_workflows: %d 项失败\n' "${fails}" >&2
