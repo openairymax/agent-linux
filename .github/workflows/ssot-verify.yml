@@ -58,12 +58,13 @@ jobs:
         run: ci/ci.sh ssot-verify --kind syntax
 
   # ─── Job 2: 本仓自有 .md 相对链接一致性 ─────────────────────────────
-  # 仅扫描被 git 跟踪的本仓 .md；跨仓（../）与外链（http）交由各仓自检
+  # 仅扫描被 git 跟踪的本仓 .md；跨仓（../）与外链（http）交由各仓自检。
+  # 与 Job 1 并行：链接解析不读 SSoT 的语法结论，注册表写坏也不会让一个
+  # 相对路径改变它的指向；串行只会在前一条红时白等一轮。
   doc-links:
     name: Repo-Owned Markdown Link Integrity
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    needs: ssot-syntax-and-rules
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { submodules: false }
