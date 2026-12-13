@@ -75,7 +75,9 @@ jobs:
           python-version: '3.12'
 
       - name: Run the ten quality gates
-        run: ci/ci.sh gate-set --out "$RUNNER_TEMP/gates" --allow-na ${{ inputs.card_range != '' && format('--card-range {0}', inputs.card_range) || '' }}
+        env:
+          CARD_RANGE: ${{ inputs.card_range }}
+        run: ci/ci.sh gate-set --out "$RUNNER_TEMP/gates" --allow-na --card-range "$CARD_RANGE"
 
       # 逐门日志是发行证据本体：缺一份就说明该门这一轮没有留下痕迹。
       # 失败时同样上传，排障读的是失败那一门的输出。

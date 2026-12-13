@@ -119,6 +119,12 @@
    真正决定排队长度与失败面的是实例数。实例按 Actions 的 include/exclude
    合并语义精确展开，``matrix: ${{ fromJSON(...) }}`` 直接判负——实例数
    取决于运行时输入时，棘轮无从设限，评审也看不出这一轮会排多少格。
+25. 表达式只产出值，不产出参数 token：禁止 ``format('--opt {0}', inputs.x)``
+   与 ``A && '' || B``。前者把一个可能含空格的字符串拼成未加引号的选项，
+   shell 会按空格拆成多个参数；后者在 A 为真时仍取 B（空串在 Actions
+   表达式里是假值），「某种模式下少传一项」的行为因此固定成相反的一侧，
+   而日志里看不出任何异常。字符串输入须整值传入（``env:`` 或加引号的
+   表达式），布尔输入才允许决定一个文字旗标在不在。
 
 为什么需要它：这些约束此前只存在于文档里，没有执行者。78 段内联 shell
 就是这样一段段长出来的——每一次单看都合理，合起来就没有人能在本地验证。
@@ -259,6 +265,13 @@ LIFECYCLE = ("image-build", "nightly", "release", "payload-seed")
 # 文档一致性：模块 docstring 的规则号 ↔ README 第 4 节表格首列的规则号。
 RULE_DOC = re.compile(r"^(\d+)\. ", re.MULTILINE)
 RULE_ROW = re.compile(r"^\|\s*([\d,\s]+?)\s*\|")
+
+# 表达式空真分支：Actions 表达式按 JavaScript 真值判真假，空串为假，因此
+# `A && '' || B` 在 A 为真时仍取 B。「真时不传参数」不能用这个形状。
+FALSY_BRANCH = re.compile(r"&&\s*''\s*\|\|")
+# 字符串输入拼成选项：`format('--opt {0}', inputs.x)` 求值后是一个未加引号
+# 的 token，含空格的输入会被 shell 拆成多个参数。
+FMT_OPTION = re.compile(r"format\(\s*['\"]--")
 
 # 第 3 节流水线清单：``| `file.yml` | `job`、`job` | …``。只取第二列，
 # 后两列是自由文本，其中的反引号写的是路径与门禁名，不参与作业归属。
@@ -1084,6 +1097,23 @@ def wf_ban(name: str, text: str, max_inline: int) -> list[str]:
     return errors + hits(name, text, ALWAYS_FORBIDDEN, "workflow 直接装包，应走 {entry}")
 
 
+def expr_errors(name: str, text: str) -> list[str]:
+    """表达式只产出值，不产出参数 token。
+
+    两类形状都让「传了什么」取决于输入的空格与真假，而不是门禁的契约：
+    ``A && '' || B`` 恒取 B（空串在 Actions 表达式里是假值）；
+    ``format('--opt {0}', inputs.x)`` 把字符串拼成未加引号的选项 token，
+    含空格时会被 shell 拆成多个参数。
+    """
+    errors: list[str] = []
+    for no, line in enumerate(text.splitlines(), 1):
+        if FALSY_BRANCH.search(line):
+            errors.append(f"{name}:{no}: 表达式空真分支被 || 吞掉（A && '' || B 恒取 B）")
+        if FMT_OPTION.search(line):
+            errors.append(f"{name}:{no}: format() 把字符串拼成选项 token")
+    return errors
+
+
 def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
     """单个 workflow 的静态判据（规模与回流禁令由 wf_size/wf_ban 负责）。"""
     errors = check_name(name, text)
@@ -1096,6 +1126,7 @@ def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
     errors += check_gate_refs(name, text)
     errors += read_errors(name, text)
     errors += check_ref_kind(name, text)
+    errors += expr_errors(name, text)
     return errors + check_pins(name, text)
 
 

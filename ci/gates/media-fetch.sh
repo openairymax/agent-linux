@@ -6,7 +6,7 @@
 #
 # 用法:
 #   ci/gates/media-fetch.sh --dir DIR [--budget SECS] [--floor SECS] \
-#                           [--mirror URL]... \
+#                           [--mirror URL]... [--skip NAME]... \
 #                           NAME PATH SHA256 [NAME PATH SHA256 ...]
 #
 # 语义:
@@ -24,6 +24,9 @@
 #     触发即判停滞并换源。
 #   * 总预算耗尽后立即失败，不把 job 拖到超时被取消——超时取消拿不到任何
 #     诊断信息，预算内失败至少能指出是哪个介质不可得。
+#   * --skip 按介质名整项剔除，空值视为不跳过：调用方可以无条件传一项跳过
+#     名单，由值本身决定是否生效。非空却没命中任何介质判参数错，避免名单
+#     写错时静默多下一件；剔除后一件不剩同样判错。
 #
 # 退出码: 0 全部介质就绪；1 任一介质在所有源不可得；5 参数不满足。
 # ===========================================================================
@@ -40,13 +43,14 @@ BUDGET=2700
 CAP=3000
 FLOOR=600
 MIRRORS=()
+SKIPS=()
 ITEMS=()
 
 usage()
 {
     cat <<'EOF'
 用法: ci/gates/media-fetch.sh --dir DIR [--budget SECS] [--cap SECS]
-                              [--floor SECS] [--mirror URL]... \
+                              [--floor SECS] [--mirror URL]... [--skip NAME]... \
                               NAME PATH SHA256 ...
 
   --dir DIR       落地目录（必填；目录内已有的合格文件直接复用）
@@ -54,6 +58,7 @@ usage()
   --cap SECS      单次尝试上限，默认 3000
   --floor SECS    每项保底预算，默认 600
   --mirror URL    镜像根（可重复）；缺省读 distro/repo/mirrors.list
+  --skip NAME     整项跳过该介质（可重复）；空值不跳过
   NAME PATH SHA256  依次给出介质文件名、镜像内相对目录、期望摘要
 EOF
 }
@@ -65,6 +70,7 @@ while [ "$#" -gt 0 ]; do
         --cap)    CAP="${2:-}"; shift 2 ;;
         --floor)  FLOOR="${2:-}"; shift 2 ;;
         --mirror) MIRRORS+=("${2:-}"); shift 2 ;;
+        --skip)   SKIPS+=("${2:-}"); shift 2 ;;
         -h|--help) usage; exit 0 ;;
         --) shift; break ;;
         -*) die "未知选项: $1" ;;
@@ -78,6 +84,51 @@ ITEMS=("$@")
 [ "${#ITEMS[@]}" -gt 0 ] || { usage >&2; exit "${EINVAL}"; }
 [ $(( ${#ITEMS[@]} % 3 )) -eq 0 ] || {
     err "介质三元组不完整: 需要 NAME PATH SHA256 三的倍数"; exit "${EINVAL}"; }
+
+# 跳过名单按名字整项剔除。先逐条确认命中，再统一重建清单：名单写错时
+# 直接判参数错，而不是静默保留原项（「以为省了一段下载」最容易被日志掩盖）。
+# 两个方向各一个判据：has_skip 问「这个名字在名单里吗」，item_named 问
+# 「这个名单项是真介质吗」。分开写是因为前者查 SKIPS、后者查 ITEMS，
+# 用同一个函数代替会让校验恒真（名单项永远等于自己）。
+has_skip()
+{
+    local s
+
+    for s in "${SKIPS[@]}"; do
+        [ -n "${s}" ] && [ "$1" = "${s}" ] && return 0
+    done
+    return 1
+}
+
+item_named()
+{
+    local j
+
+    for ((j = 0; j < ${#ITEMS[@]}; j += 3)); do
+        [ "${ITEMS[j]}" = "$1" ] && return 0
+    done
+    return 1
+}
+
+drop_skips()
+{
+    local s j
+    local -a kept=()
+
+    for s in "${SKIPS[@]}"; do
+        [ -z "${s}" ] && continue
+        item_named "${s}" ||
+            { err "--skip 未命中任何介质: ${s}"; exit "${EINVAL}"; }
+    done
+    for ((j = 0; j < ${#ITEMS[@]}; j += 3)); do
+        has_skip "${ITEMS[j]}" ||
+            kept+=("${ITEMS[j]}" "${ITEMS[j+1]}" "${ITEMS[j+2]}")
+    done
+    ITEMS=("${kept[@]}")
+}
+
+[ "${#SKIPS[@]}" -eq 0 ] || drop_skips
+[ "${#ITEMS[@]}" -gt 0 ] || { err "所有介质都被 --skip 排除"; exit "${EINVAL}"; }
 
 if [ "${#MIRRORS[@]}" -eq 0 ]; then
     # 顺序即优先级：官方源优先，跨洋链路停滞时自动落到国内镜像。镜像根

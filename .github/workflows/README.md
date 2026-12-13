@@ -148,11 +148,12 @@ lint 中执行。下表是规则本身，不是建议。
 | 22 | 第 3 节每个流水线登记的作业名必须与对应 YAML 的 `jobs:` 键逐项一致（含顺序）；漏登记、多登记与改名都判红 | 第 3 节是排障时判断「失败该归到哪个作业」的第一读面：作业拆开或合并后表格不跟着改，读者会按一个不存在或已改名的作业去找日志，归属结论就指向了错的地方 |
 | 23 | 跑「构建 cloudnative」门禁的作业，`ci/ci.sh submodules --read` 必须含 `kernel`；哪些门禁构建 cloudnative 由 `ci/gates/*.sh` 的 `airy_build_test … cloudnative` 现场取，不按名字点名单 | cloudnative 一次配置整棵树，`agentctl` 读 `kernel/include/uapi/linux/airymax/ipc.h`：读点少了 `kernel`，作业要到 CMake configure 才以「找不到 [SC] 契约头」终止，结论指向构建系统而不是 YAML |
 | 24 | 每个 workflow 的矩阵展开实例数不得超过 `ci/baseline/workflow-budgets.txt` 第四列，且 `strategy.matrix` 必须是静态列表（`${{ fromJSON(...) }}` 判红）；实例按 `include`/`exclude` 的合并语义精确展开 | job 数只数「写了几条作业」，一条 24 格矩阵照样只算一个；排队长度与失败面由实例数决定，动态矩阵连评审都看不出一轮会排多少格 |
+| 25 | 表达式只产出值，不产出参数 token：禁止 `format('--opt {0}', inputs.x)` 与 `A && '' \|\| B`；字符串输入须整值传入（`env:` 或加引号的表达式），布尔输入才允许决定一个文字旗标在不在 | 前者把可能含空格的字符串拼成未加引号的选项，shell 会按空格拆参数；后者在 A 为真时仍取 B（空串为假值），「某种模式下少传一项」会固定成相反的一侧，而日志看不出异常 |
 
 新增或改名一个流水线需要三处同步：文件、`name:`、`ci/baseline/workflow-budgets.txt`。
 `./ci/lint.sh` 在任一处漂移时直接判红。
 
-规则 13–20 与 23 的负向回归在 `ci/tests/unit/test_check_workflows.sh`：它在一棵最小假树上
+规则 13–20、23 与 25 的负向回归在 `ci/tests/unit/test_check_workflows.sh`：它在一棵最小假树上
 逐条破坏并断言判据字符串，因此真实树常年为绿也不会掩盖规则失效。
 
 ## 5. 流水线治理：先记账，再提速

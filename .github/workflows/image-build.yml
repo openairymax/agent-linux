@@ -234,7 +234,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.release_tag }}
-        run: ci/ci.sh release-rpms --tag "$TAG" --repo "$GITHUB_REPOSITORY" --arch "${{ matrix.arch }}" ${{ matrix.arch == 'x86_64' && '--arch aarch64 --arch riscv64 --arch loongarch64' || '' }} --dir "$RUNNER_TEMP/rel-rpms" ${{ inputs.rpms_run != '' && format('--run-id {0}', inputs.rpms_run) || '' }}
+          RUN_ID: ${{ inputs.rpms_run }}
+        run: ci/ci.sh release-rpms --tag "$TAG" --repo "$GITHUB_REPOSITORY" --arch "${{ matrix.arch }}" ${{ matrix.arch == 'x86_64' && '--arch aarch64 --arch riscv64 --arch loongarch64' || '' }} --dir "$RUNNER_TEMP/rel-rpms" --run-id "$RUN_ID"
 
       # 介质由 sha256 固定、跨轮不变：整目录以摘要为键缓存。命中时 3.2 GiB
       # 下载（run 40485745100 的 ISO 单件就占 43 分钟）退化为本地解包，
@@ -248,10 +249,11 @@ jobs:
           key: oe-media-${{ matrix.arch }}-${{ matrix.iso_sha256 }}-${{ matrix.img_sha256 }}-${{ inputs.rpms_only && 'rpms' || 'full' }}
 
       # --rpms-only 只需要容器镜像：压缩包里的工具链就是全部输入，ISO 母本
-      # 不参与。仍走同一个下载器与摘要判据，只是把 ISO 一项从清单里去掉，
-      # 省下的那一段下载与完整性判断无关。
+      # 不参与。仍走同一个下载器与摘要判据，只是用 --skip 把 ISO 一项整项
+      # 去掉，省下的那一段下载与完整性判断无关。跳过名以空值表示不跳过：
+      # 表达式只产出「名字」或空串，不决定参数在不在。
       - name: Fetch fixed openEuler media
-        run: ci/ci.sh media-fetch --dir "$RUNNER_TEMP/media" --budget 5400 --floor 900 ${{ inputs.rpms_only && '' || format('{0} ISO/{1} {2}', matrix.iso_name, matrix.arch, matrix.iso_sha256) }} "${{ matrix.img_name }}" docker_img/${{ matrix.arch }} "${{ matrix.img_sha256 }}"
+        run: ci/ci.sh media-fetch --dir "$RUNNER_TEMP/media" --budget 5400 --floor 900 --skip "${{ inputs.rpms_only && matrix.iso_name || '' }}" "${{ matrix.iso_name }}" "ISO/${{ matrix.arch }}" "${{ matrix.iso_sha256 }}" "${{ matrix.img_name }}" "docker_img/${{ matrix.arch }}" "${{ matrix.img_sha256 }}"
 
       # 工具链 34 个直接依赖会解析出 1273 个包，全部跨公网取。这一步的耗时
       # 由镜像站状态决定而非代码决定：同一棵树在 run 40818193756 是 14 分钟，
