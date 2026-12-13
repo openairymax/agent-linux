@@ -81,6 +81,13 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      # 两条作业的 job 级 if: 是整条流水线里唯一没有失败出口的判断：条件不
+      # 成立时作业直接 skipped，日志里只剩一行。本步把构建轮的前提说清楚——
+      # 事件来自 tag 推送或手动派发、publish_run 为空——条件与模式不一致时
+      # 在第一步变红，而不是让后面的下载步骤去取一份不存在的制品。
+      - name: Assert release mode (build)
+        run: ci/ci.sh release-mode --event "${GITHUB_EVENT_NAME}" --publish-run "${{ inputs.publish_run }}" --expect build
+
       # 发布比组装更不允许「源码只在本机」：tag 一侧推了、另一侧没推，
       # 产物照样签得出来，但取不到对应源码的发行版没有意义（CI-07）。
       # 比的是 tag 与检出提交，手动触发与 tag 推送两种入口因此同判据。
@@ -280,16 +287,16 @@ jobs:
         id: meta
         run: ci/ci.sh release-version --tag "${RELEASE_TAG}"
 
-      # 两条路径分别成步：download-artifact 只有在指定 run-id 时才应带令牌，
-      # 同一组 with 兼顾两义会让「取本轮制品」也走跨轮校验，凭空多一个失败面。
-      - name: Download build artifacts
-        if: env.PUBLISH_RUN == ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: release-artifacts-${{ steps.meta.outputs.ver }}
+      # 发布轮的两个前提在这里断言：run id 只能来自手动派发，pre_rel 必须
+      # 真的存在。下面的通道清单与 held 阶段都以 pre_rel == 'false' 为条件，
+      # 键一旦缺失它们会静默跳过，页面照建、prerelease 当成 false，结果是一
+      # 份没有通道清单也没停在 held 的正式发布。
+      - name: Assert release mode (publish)
+        run: ci/ci.sh release-mode --event "${GITHUB_EVENT_NAME}" --publish-run "${PUBLISH_RUN}" --pre-rel "${{ steps.meta.outputs.pre_rel }}" --expect publish
 
-      - name: Download build artifacts (replay)
-        if: env.PUBLISH_RUN != ''
+      # 制品只从本轮的上游 run 取：本作业的 job 级 if: 已保证 publish_run
+      # 非空，取本轮制品那条分支永远不会被走到，故只留跨轮这一条。
+      - name: Download build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-artifacts-${{ steps.meta.outputs.ver }}
