@@ -39,10 +39,13 @@ EOF
 }
 
 # helper 未落地时统一走这里：标记必须与清单登记的 deferred 状态一致，
-# 否则 nightly.py 会判定契约漂移。
+# 否则 nightly.py 会判定契约漂移。除 SKIP 标记外再打一条 ::warning:: 注解：
+# job 的绿色只说明「没有跑失败」，不构成「验证过」的证据，注解把它写进
+# 运行摘要，避免绿点被引用为形式化验证或长稳结论。
 skip()
 {
     echo "SKIP: $1 not yet implemented"
+    echo "::warning::nightly: $1 未落地，本轮不构成其验证证据"
 }
 
 formal_verify()
@@ -59,8 +62,9 @@ formal_verify()
     fi
 }
 
-# 72h soak 需要 self-hosted runner（托管 runner 单 job 上限 6 小时），
-# soak-runner.py 落地时须同步调整 runner 与清单。
+# 72h soak 需要 self-hosted runner（托管 runner 单 job 上限 6 小时），清单
+# 以 requires_self_hosted 登记这一前提；soak-runner.py 落地时若仍挂在托管
+# job，tools/nightly/nightly.py --check 会判负，须同步调整 runner 与清单。
 soak_runner()
 {
     if [ -f tools/soak-runner.py ]; then

@@ -10,10 +10,14 @@
 #   * nightly 结果不阻断 PR（§6.1），因此禁止 pull_request / push 触发。
 #   * 全局单实例：同一时刻只允许一次 nightly；不取消进行中的运行（§9.2）。
 #   * 托管 runner 单 job 硬上限 6 小时，超时预算不得超过 360 分钟。
+#   * soak 的 72h 时长契约与上述上限不可同时成立，清单据此把 soak-runner
+#     登记为 requires_self_hosted；落地前它被守卫跳过，落地时必须换 runner。
 #   * formal-verify / soak-runner / chaos-runner / auto-bisect /
 #     create-revert-pr / ci-budget-check 尚未落地，清单登记为 deferred；
 #     helper 的存在性守卫与调用参数收在 ci/gates/nightly-helpers.sh，
 #     本文件只保留 `ci/ci.sh nightly-helpers <key>` 一行，逻辑可在本地重放。
+#   * 跳过会在运行摘要里留 ::warning:: 注解：绿色只代表「没跑失败」，
+#     不代表「验证过」，避免 nightly 的绿点被当成形式化/长稳证据。
 # ===========================================================================
 
 name: nightly
@@ -46,7 +50,7 @@ jobs:
       - name: Formal verification (seL4-style)
         run: ci/ci.sh nightly-helpers formal-verify
 
-      - name: 72h soak test (memory leak / refcount drift)
+      - name: Soak test (deferred — requires self-hosted runner)
         run: ci/ci.sh nightly-helpers soak-runner
 
       - name: Chaos injection (hotplug / hotremove / I/O / net partition)
@@ -59,6 +63,12 @@ jobs:
     needs: nightly-test-suite
     if: always()
     timeout-minutes: 30
+    # 回滚 PR 与 Actions 时长读取只发生在这一格；权限按 job 收敛，首个 job
+    # 跑内核载荷，仍然拿不到任何写权限。
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
     env:
       COMMIT: ${{ github.sha }}
     steps:

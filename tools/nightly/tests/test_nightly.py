@@ -226,6 +226,28 @@ def test_jobs_rejects_missing_always():
     assert not nt.check_jobs(_man(), wf).passed
 
 
+def test_jobs_rejects_undeclared_job_permissions():
+    wf = _wf()
+    wf["jobs"][JOB_TEST]["permissions"] = {"contents": "write"}
+    result = nt.check_jobs(_man(), wf)
+    assert not result.passed
+    assert "job 级权限" in result.details
+
+
+def test_jobs_rejects_job_permission_drift():
+    wf = _wf()
+    wf["jobs"][JOB_REVERT]["permissions"] = {"contents": "read"}
+    result = nt.check_jobs(_man(), wf)
+    assert not result.passed
+    assert JOB_REVERT in result.details
+
+
+def test_jobs_rejects_missing_job_permissions():
+    wf = _wf()
+    del wf["jobs"][JOB_REVERT]["permissions"]
+    assert not nt.check_jobs(_man(), wf).passed
+
+
 # ─── Runner and timeout ────────────────────────────────────────────────────
 
 
@@ -386,6 +408,31 @@ def test_helpers_reject_available_with_guard(tmp_path):
                               tmp_path)
     assert not result.passed
     assert "存在性守卫" in result.details
+
+
+def _self_hosted_man(status: str) -> dict:
+    man = _mini(status)
+    man["runner"] = {"label": "ubuntu-24.04",
+                     "labels": ["ubuntu-24.04", "ubuntu-24.04-arm"]}
+    man["helpers"]["h"]["requires_self_hosted"] = True
+    return man
+
+
+def test_helpers_accept_self_hosted_while_deferred(tmp_path):
+    wf = _wf_run(_guarded())
+    wf["jobs"]["j"]["runs-on"] = "ubuntu-24.04"
+    assert nt.check_helpers(_self_hosted_man("deferred"), wf,
+                            tmp_path).passed
+
+
+def test_helpers_reject_self_hosted_on_hosted(tmp_path):
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools/h.py").write_text("", encoding="utf-8")
+    wf = _wf_run("python3 tools/h.py --target x\n")
+    wf["jobs"]["j"]["runs-on"] = "ubuntu-24.04"
+    result = nt.check_helpers(_self_hosted_man("available"), wf, tmp_path)
+    assert not result.passed
+    assert "self-hosted" in result.details
 
 
 def test_helpers_reject_unknown_reference(tmp_path):

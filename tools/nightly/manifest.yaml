@@ -29,8 +29,10 @@
 #   runner.label   托管 runner 标签
 #   runner.hosted_ceiling_minutes 托管 runner 单 job 硬上限（6 小时）
 #   jobs[].timeout_minutes job 超时；jobs[].needs 依赖；jobs[].always 无条件执行
+#   jobs[].permissions job 级权限（按 job 收敛，未登记不得授予）
 #   helpers.<key>.status  deferred（未落地，存在性守卫）| available（已落地）
 #   helpers.<key>.argv    调用契约必须出现的参数
+#   helpers.<key>.requires_self_hosted 落地后必须换到 self-hosted（72h soak）
 #   budget          CI 总时长检测（OS-STD-TEST-011）
 
 version: "1.0.0"
@@ -71,11 +73,19 @@ jobs:
       - formal-verify
       - soak-runner
       - chaos-runner
+  # 第二个 job 在回归时开回滚 PR、在稳态读 Actions 时长预算，两项都需要
+  # 超出 workflow 级只读权限的作用域。权限按 job 收敛，而不是把整条 workflow
+  # 抬成可写：formal/soak/chaos 所在的首个 job 仍然拿不到任何写权限，
+  # 一个跑内核载荷的 job 不该有推分支的能力。
   - name: nightly-revert-or-budget
     timeout_minutes: 30
     needs:
       - nightly-test-suite
     always: true
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
     helpers:
       - auto-bisect
       - create-revert-pr
@@ -87,9 +97,15 @@ helpers:
     status: deferred
     argv:
       - "--target"
+  # 72h 长稳在托管 runner 上不可达：单 job 硬上限 6 小时（runner 表的
+  # hosted_ceiling_minutes），而 soak 的时长契约是 72h。两者不是可以二选一的
+  # 口径，而是「在哪个 runner 上跑」的前提：负载必须落在 self-hosted。
+  # requires_self_hosted 因此是 helper 的属性，落地时由本清单的校验器
+  # 拒绝把它挂回托管 job，避免出现「步名叫 72h、实际 6 小时被砍」的假绿。
   soak-runner:
     path: tools/soak-runner.py
     status: deferred
+    requires_self_hosted: true
     argv:
       - "--duration"
       - "--workload"

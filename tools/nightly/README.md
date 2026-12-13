@@ -35,10 +35,10 @@ nightly 流水线承担 PR 无法覆盖的长时验证：形式化验证、72h s
 | 1 | 清单 schema 合法（必填字段、类型、helper 引用） | 本工具约定 |
 | 2 | 触发方式为 cron + `workflow_dispatch`，且无 PR/push 触发 | §6.1、§6.2 |
 | 3 | 并发组为 `nightly` 且 `cancel-in-progress: false` | §9.2 |
-| 4 | 权限收敛为 `contents: read` | 最小权限原则 |
+| 4 | 权限：workflow 级收敛为 `contents: read` 且无写权限；job 级与清单逐项相等，未登记即不得授予 | 最小权限按 job 收敛 |
 | 5 | job 名与 `needs` 拓扑和清单一致 | 本工具约定 |
-| 6 | runner 标签匹配且超时不超过托管上限 | 平台约束 |
-| 7 | job 超时与清单逐项相等 | `OS-STD-TEST-011` |
+| 6 | runner 标签匹配；需 self-hosted 的 helper 落地后不得再挂托管 job | 平台约束（72h soak） |
+| 7 | job 超时与清单逐项相等且不超过托管上限 | `OS-STD-TEST-011` |
 | 8 | 脚本引用的 shell 变量均有定义 | 本工具约定 |
 | 9 | helper 脚本已登记在 helper surface 文档 | `tools/README.md` |
 | 10 | helper 的调用、守卫、`SKIP:` 标记与落地状态自洽 | §5.4、§5.5 |
@@ -52,6 +52,11 @@ nightly 流水线承担 PR 无法覆盖的长时验证：形式化验证、72h s
 |------|------|
 | `deferred` | 载体正文内必须有 `if [ -f <path> ]` 守卫与 `SKIP:` 标记，且文件不得存在于磁盘 |
 | `available` | 文件必须存在，且不得被存在性守卫包裹 |
+
+`requires_self_hosted: true` 是 helper 的运行前提：托管 runner 的单 job 硬上限
+（6 小时）与 72h soak 的时长契约不可同时成立，因此 soak 落地时必须换到
+self-hosted。未落地时该字段不产生约束（调用被守卫跳过）；一旦转为
+`available` 而 job 仍跑在托管标签上，检查判负。
 
 契约的载体由顶层 `helper_gate` 决定：登记后守卫、argv 与 `SKIP:` 分支住在
 该门禁脚本里，workflow 只保留 `ci/ci.sh nightly-helpers <key>` 一行，逻辑可

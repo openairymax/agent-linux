@@ -21,9 +21,9 @@ CI 总时长检测（OS-STD-TEST-011）是否与清单逐项一致。
   1. 清单 schema 合法（必填字段、类型、取值）
   2. 触发条件一致（cron / workflow_dispatch / 禁止 PR 触发）
   3. 单实例并发（固定 group、cancel-in-progress 关闭）
-  4. 最小权限（contents: read，且无 write 授权）
-  5. job 集合、依赖与 always() 语义一致
-  6. runner 标签与清单一致
+  4. 最小权限（workflow 级 contents: read 且无写授权；job 级与清单逐项相等）
+  5. job 集合、依赖、always() 语义与 job 级权限一致
+  6. runner 标签与清单一致；需 self-hosted 的 helper 落地后不得挂托管 job
   7. 每个 job 声明 timeout-minutes 且不超过托管 runner 硬上限
   8. shell 变量均已定义（禁止引用未定义的 $COMMIT 等）
   9. helper 已登记在 tools/README.md 的 helper surface
@@ -321,12 +321,24 @@ def _schema_job(entry: Any, names: set[str]) -> list[str]:
 
 
 def _job_fields(entry: Mapping[str, Any], name: str) -> list[str]:
-    """timeout/needs/helpers/always 四项都以 job 名为前缀报错。"""
+    """timeout/needs/helpers/always/permissions 五项都以 job 名为前缀报错。"""
     problems: list[str] = []
     _need_timeout(entry, name, problems)
     _need_str_lists(entry, name, problems)
     _need_always(entry, name, problems)
+    _need_job_perms(entry, name, problems)
     return problems
+
+
+def _need_job_perms(entry: Mapping[str, Any], name: str,
+                    problems: list[str]) -> None:
+    """job 级 permissions 出现时必须是「字符串 → 字符串」映射。"""
+    if "permissions" not in entry:
+        return
+    value = entry["permissions"]
+    if not isinstance(value, dict) or not all(
+            isinstance(item, str) for item in value.values()):
+        problems.append(f"jobs[{name}].permissions 必须是字符串映射")
 
 
 def _need_timeout(entry: Mapping[str, Any], name: str,
@@ -362,6 +374,8 @@ def _opt_ok(entry: Mapping[str, Any], key: str, scope: str,
 HELPER_FIELDS = (
     ("path", _is_str, "必须是字符串"),
     ("argv", _is_str_list, "必须是字符串列表"),
+    ("requires_self_hosted", lambda value: isinstance(value, bool),
+     "必须是布尔值"),
 )
 
 
@@ -604,8 +618,31 @@ def _always_probs(spec: Mapping[str, Any],
 
 
 def _job_probs(spec: Mapping[str, Any], job: Mapping[str, Any]) -> list[str]:
-    """校验单个 job 的 depends 与触发条件。"""
-    return _needs_probs(spec, job) + _always_probs(spec, job)
+    """校验单个 job 的 depends、触发条件与 job 级权限。"""
+    return (_needs_probs(spec, job) + _always_probs(spec, job)
+            + _job_perm_probs(spec, job))
+
+
+def _job_perm_probs(spec: Mapping[str, Any],
+                    job: Mapping[str, Any]) -> list[str]:
+    """job 级权限与清单逐项相等；未登记即不得授予。
+
+    权限按 job 收敛是 GitHub 的唯一作用域机制：回滚 PR 与预算读取只发生在
+    第二个 job，首个 job 跑内核载荷，不该因此拿到推分支的能力。清单没登记
+    而 workflow 私自授予，等于把这条边界挪进 YAML，必须判负。
+    """
+    declared = spec.get("permissions")
+    actual = job.get("permissions")
+    if declared is None:
+        if actual is None:
+            return []
+        return [f"{spec['name']} 未登记 job 级权限，workflow 却授予 "
+                f"{sorted(actual)}"]
+    if not isinstance(actual, dict):
+        return [f"{spec['name']}.permissions 期望 {declared}，实际未声明"]
+    if actual == declared:
+        return []
+    return [f"{spec['name']}.permissions 期望 {declared}，实际 {actual}"]
 
 
 def _runs_labels(runs: Any) -> set[str]:
@@ -792,7 +829,36 @@ def _helper_job(spec: Mapping[str, Any], man: Mapping[str, Any],
     for key in spec["helpers"]:
         problems.extend(
             _one_helper(spec, key, man, wf_text, gate, text, root))
+        problems.extend(
+            _self_hosted_probs(spec, key, man, jobs.get(spec["name"], {})))
     return problems
+
+
+def _self_hosted_probs(spec: Mapping[str, Any], key: str,
+                       man: Mapping[str, Any],
+                       job: Mapping[str, Any]) -> list[str]:
+    """需 self-hosted 的 helper 落地后不得再挂回托管 job。
+
+    72h soak 的时长契约与托管 runner 的 6 小时硬上限不可同时成立：两者不是
+    可以调和的预算，而是「负载落在哪台机器上」的前提。helper 未落地时它被
+    守卫跳过，约束无从谈起；一旦落地，托管 job 里的这一步必然被超时砍断，
+    于是这里在静态检查阶段拒绝这种组合，避免出现「步名叫 72h、实际 6 小时」
+    的假绿。
+    """
+    entry = man["helpers"].get(key)
+    if not isinstance(entry, dict) or entry.get("status") != "available":
+        return []
+    if not entry.get("requires_self_hosted"):
+        return []
+    runner = man.get("runner") or {}
+    hosted = set(runner.get("labels") or [])
+    if runner.get("label"):
+        hosted.add(runner["label"])
+    hits = _runs_labels(job.get("runs-on")) & hosted
+    if not hits:
+        return []
+    return [f"{key} 需 self-hosted runner，{spec['name']} 仍跑在 "
+            f"{sorted(hits)}"]
 
 
 def check_helpers(man: Mapping[str, Any],

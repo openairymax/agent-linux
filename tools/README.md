@@ -218,12 +218,14 @@ tools/
 The management workflows reference the following helper scripts that are not yet
 implemented. They form the remaining CI helper surface, invoked behind an
 existence guard (`if [ -f ... ]`) so the pipelines stay green while the
-corresponding subsystem matures:
+corresponding subsystem matures. Each skip also emits a `::warning::` annotation
+in the nightly run summary: a green nightly means "nothing failed", not "this
+capability was verified", and the annotation keeps the two apart.
 
 | Script | Workflow | Intended role |
 |--------|----------|---------------|
 | `formal-verify.py` | `nightly.yml` | seL4-style formal verification of a target source file (`--target`) |
-| `soak-runner.py` | `nightly.yml` | Long-running soak test runner (`--duration 72h`, `--workload`) |
+| `soak-runner.py` | `nightly.yml` | Long-running soak test runner (`--duration 72h`, `--workload`); the 72h contract requires a self-hosted runner, since hosted jobs are capped at 6 hours |
 | `chaos-runner.py` | `nightly.yml` | Chaos fault-injection runner (`--profile full`) |
 | `auto-bisect.py` | `nightly.yml` | Auto-bisect to locate a regression commit (`--baseline last-green`) |
 | `create-revert-pr.py` | `nightly.yml` | Create a revert PR for a regression commit (`--regression-commit`) |
