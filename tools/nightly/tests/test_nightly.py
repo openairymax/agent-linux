@@ -326,7 +326,7 @@ def test_surface_rejects_unregistered_helper(tmp_path):
     (tmp_path / "tools/README.md").write_text("none\n", encoding="utf-8")
     result = nt.check_surface(_man(), _wf(), tmp_path)
     assert not result.passed
-    assert "formal-verify.py" in result.details
+    assert "formal_verify.py" in result.details
 
 
 # ─── Helper contract ───────────────────────────────────────────────────────

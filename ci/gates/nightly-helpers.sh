@@ -51,11 +51,11 @@ skip()
 formal_verify()
 {
     local target
-    if [ -f tools/formal-verify.py ]; then
+    if [ -f ci/tools/formal_verify.py ]; then
         for target in kernel/sched/core.c \
                       drivers/airymax/ipc/airy_ipc.c \
                       mm/share_pool.c; do
-            python3 tools/formal-verify.py --target "${target}" || return 1
+            python3 ci/tools/formal_verify.py --target "${target}" || return 1
         done
     else
         skip formal-verify.py
@@ -67,8 +67,8 @@ formal_verify()
 # job，tools/nightly/nightly.py --check 会判负，须同步调整 runner 与清单。
 soak_runner()
 {
-    if [ -f tools/soak-runner.py ]; then
-        python3 tools/soak-runner.py --duration 72h --workload agent-busy-loop
+    if [ -f ci/tools/soak_runner.py ]; then
+        python3 ci/tools/soak_runner.py --duration 72h --workload agent-busy-loop
     else
         skip soak-runner.py
     fi
@@ -76,8 +76,8 @@ soak_runner()
 
 chaos_runner()
 {
-    if [ -f tools/chaos-runner.py ]; then
-        python3 tools/chaos-runner.py --profile full
+    if [ -f ci/tools/chaos_runner.py ]; then
+        python3 ci/tools/chaos_runner.py --profile full
     else
         skip chaos-runner.py
     fi
@@ -85,8 +85,8 @@ chaos_runner()
 
 auto_bisect()
 {
-    if [ -f tools/auto-bisect.py ]; then
-        python3 tools/auto-bisect.py --baseline last-green
+    if [ -f ci/tools/auto_bisect.py ]; then
+        python3 ci/tools/auto_bisect.py --baseline last-green
     else
         skip auto-bisect.py
     fi
@@ -99,8 +99,8 @@ revert_pr()
         err "create-revert-pr 需要回归提交号"
         return "${EINVAL}"
     fi
-    if [ -f tools/create-revert-pr.py ]; then
-        python3 tools/create-revert-pr.py --regression-commit "${commit}"
+    if [ -f ci/tools/create_revert_pr.py ]; then
+        python3 ci/tools/create_revert_pr.py --regression-commit "${commit}"
     else
         skip create-revert-pr.py
     fi
@@ -108,8 +108,8 @@ revert_pr()
 
 budget_check()
 {
-    if [ -f tools/ci-budget-check.py ]; then
-        python3 tools/ci-budget-check.py --max-minutes 60
+    if [ -f ci/tools/ci_budget_check.py ]; then
+        python3 ci/tools/ci_budget_check.py --max-minutes 60
     else
         skip ci-budget-check.py
     fi

@@ -2,19 +2,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/tests/test_tui_sys_audit.sh — TUI 直读面取证的判据回归
+# ci/tests/unit/test_tui_sys_audit.sh — TUI 直读面取证的判据回归
 #
 # 取证工具的实机分支要 root、要 strace、要一个在跑的 boot-tui，开发机上
 # 都不成立；判据本体是「从 strace 日志里分类路径」，用夹具日志即可全量
 # 覆盖。这里断言三类结论（pass／fail／empty）与四条参数分支，以及
 # `/proc/self` 的单独计数——它出现时只记 self=N，不判负。
 #
-# 用法: bash ci/tests/test_tui_sys_audit.sh
+# 判据的对象是取证工具而不是门禁，故落在 unit/ 而非门禁同名夹具位。
+#
+# 用法: bash ci/tests/unit/test_tui_sys_audit.sh
 # 退出码: 0 全部通过；1 有断言失败。
 # ===========================================================================
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 fails=0

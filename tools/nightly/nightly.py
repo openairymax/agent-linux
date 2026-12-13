@@ -830,13 +830,13 @@ def _helper_job(spec: Mapping[str, Any], man: Mapping[str, Any],
         problems.extend(
             _one_helper(spec, key, man, wf_text, gate, text, root))
         problems.extend(
-            _self_hosted_probs(spec, key, man, jobs.get(spec["name"], {})))
+            _selfhost_probs(spec, key, man, jobs.get(spec["name"], {})))
     return problems
 
 
-def _self_hosted_probs(spec: Mapping[str, Any], key: str,
-                       man: Mapping[str, Any],
-                       job: Mapping[str, Any]) -> list[str]:
+def _selfhost_probs(spec: Mapping[str, Any], key: str,
+                    man: Mapping[str, Any],
+                    job: Mapping[str, Any]) -> list[str]:
     """需 self-hosted 的 helper 落地后不得再挂回托管 job。
 
     72h soak 的时长契约与托管 runner 的 6 小时硬上限不可同时成立：两者不是

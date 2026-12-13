@@ -93,7 +93,7 @@ jobs:
 
 helpers:
   formal-verify:
-    path: tools/formal-verify.py
+    path: ci/tools/formal_verify.py
     status: deferred
     argv:
       - "--target"
@@ -103,29 +103,29 @@ helpers:
   # requires_self_hosted 因此是 helper 的属性，落地时由本清单的校验器
   # 拒绝把它挂回托管 job，避免出现「步名叫 72h、实际 6 小时被砍」的假绿。
   soak-runner:
-    path: tools/soak-runner.py
+    path: ci/tools/soak_runner.py
     status: deferred
     requires_self_hosted: true
     argv:
       - "--duration"
       - "--workload"
   chaos-runner:
-    path: tools/chaos-runner.py
+    path: ci/tools/chaos_runner.py
     status: deferred
     argv:
       - "--profile"
   auto-bisect:
-    path: tools/auto-bisect.py
+    path: ci/tools/auto_bisect.py
     status: deferred
     argv:
       - "--baseline"
   create-revert-pr:
-    path: tools/create-revert-pr.py
+    path: ci/tools/create_revert_pr.py
     status: deferred
     argv:
       - "--regression-commit"
   ci-budget-check:
-    path: tools/ci-budget-check.py
+    path: ci/tools/ci_budget_check.py
     status: deferred
     argv:
       - "--max-minutes"

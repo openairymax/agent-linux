@@ -46,7 +46,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 ci/
 ├── README.md            # 本文件：归属与规则
 ├── ci.sh                # 门禁分发器（--list 读取各门的「用法:」头）
-├── lint.sh              # CI 层自检（21 项，见文件头）
+├── lint.sh              # CI 层自检（22 项，见文件头）
 ├── gates/               # 一个文件一条判据，平铺，门禁 ID ≡ 文件名去 .sh
 ├── checks/              # Python 检查器
 ├── lib/                 # 共享实现（shell + python）
@@ -59,16 +59,22 @@ ci/
 
 ### 2.1 `ci/tools/` 取证工具清单
 
-`ci/tools/` 只放「被某条门禁调用、且产物是证据而不是判据本身」的取证工具。
-四件各有明确消费方，新增一件必须同时登记消费方，否则读者无从判断它为什么
-在这里：
+`ci/tools/` 只放「被某条门禁调用、且产物是证据而不是判据本身」的取证工具，
+外加随装机介质交付、在目标机上采集验收证据的运行时工具。四件各有明确消费方，
+新增一件必须同时登记消费方，否则读者无从判断它为什么在这里：
 
 | 工具 | 消费方 | 作用 |
 |------|--------|------|
 | `execstack_regress.py` | `gates/wx-policy.sh`、`tests/test_wx_policy.sh` | 复现 W^X 例外清单的栈执行取证 |
-| `tui_field_collect.sh` | `tests/test_tui_field.sh`、`tui-verify.yml`、`../distro/ci/run-field.sh`、`../distro/ci/run-image-ci.sh` | 目标机取证记录采集 |
-| `tui_sys_audit.sh` | `tests/test_tui_sys_audit.sh`、`../distro/ci/run-field.sh`、`../distro/ci/run-image-ci.sh` | TUI 直读面运行时取证（AC-A7） |
+| `tui_field_collect.sh` | `tests/test_tui_field.sh`、`../distro/ci/run-field.sh`、`../distro/ci/run-image-ci.sh` | 目标机取证记录采集 |
+| `tui_sys_audit.sh` | `tests/unit/test_tui_sys_audit.sh`、`../distro/ci/run-field.sh`、`../distro/ci/run-image-ci.sh` | TUI 直读面运行时取证（AC-A7） |
 | `wx-table-gen.py` | `tools/os-chk/gates.yaml` | 例外清单到内核只读表的生成器（路径已冻结，见 §4） |
+
+夜间线的六个 helper（`formal_verify.py`、`soak_runner.py`、`chaos_runner.py`、
+`auto_bisect.py`、`create_revert_pr.py`、`ci_budget_check.py`）尚未落地，
+`tools/nightly/manifest.yaml` 把它们登记为 `deferred` 并指向本目录；
+`ci/gates/nightly-helpers.sh` 目前走存在性守卫跳过，落地时按登记路径放入即可。
+路径候选写在这里的原因：它们是门禁驱动的取证工具，不属于 `tools/` 的命令面。
 
 共享桩（假 oras 等）落 `tests/lib/`，它服务的是夹具而不是门禁，因此不进
 `ci/tools/`。

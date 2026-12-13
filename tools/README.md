@@ -29,7 +29,8 @@ tools/
 │   ├── validate-ssot.py         # SSoT rule-ID consistency validator
 │   ├── aggregate-subrepo-ci.py  # Leaf-repo CI status aggregator
 │   ├── check-copyright.py       # Copyright/SPDX header gate
-│   ├── check-codeowners.py      # MAINTAINERS → CODEOWNERS projection (`--check` drift gate)│   ├── requirements-dev.txt     # Test dependency (pytest)
+│   ├── check-codeowners.py      # MAINTAINERS → CODEOWNERS projection (`--check` drift gate)
+│   ├── requirements-dev.txt     # Test dependency (pytest)
 │   ├── tests/                   # pytest suite (CODEOWNERS 投影契约)
 │   └── README.md                # Tool-group documentation
 ├── tap/                         # TAP toolchain (kselftest + KUnit evidence)
@@ -222,14 +223,20 @@ corresponding subsystem matures. Each skip also emits a `::warning::` annotation
 in the nightly run summary: a green nightly means "nothing failed", not "this
 capability was verified", and the annotation keeps the two apart.
 
-| Script | Workflow | Intended role |
-|--------|----------|---------------|
-| `formal-verify.py` | `nightly.yml` | seL4-style formal verification of a target source file (`--target`) |
-| `soak-runner.py` | `nightly.yml` | Long-running soak test runner (`--duration 72h`, `--workload`); the 72h contract requires a self-hosted runner, since hosted jobs are capped at 6 hours |
-| `chaos-runner.py` | `nightly.yml` | Chaos fault-injection runner (`--profile full`) |
-| `auto-bisect.py` | `nightly.yml` | Auto-bisect to locate a regression commit (`--baseline last-green`) |
-| `create-revert-pr.py` | `nightly.yml` | Create a revert PR for a regression commit (`--regression-commit`) |
-| `ci-budget-check.py` | `nightly.yml` | Check total CI time against the budget gate (`--max-minutes 60`, OS-STD-TEST-011) |
+They belong to `ci/tools/` rather than this directory: they are evidence
+collectors driven by a gate (`ci/gates/nightly-helpers.sh`), and the root level
+of `tools/` admits only the four command-surface files. The table below records
+the intended path and role so the contract in `tools/nightly/manifest.yaml`
+cannot drift into a location the layout forbids.
+
+| Directory | Entry | Workflow | Intended role |
+|-----------|-------|----------|---------------|
+| `ci/tools/` | `formal_verify.py` | `nightly.yml` | seL4-style formal verification of a target source file (`--target`) |
+| `ci/tools/` | `soak_runner.py` | `nightly.yml` | Long-running soak test runner (`--duration 72h`, `--workload`); the 72h contract requires a self-hosted runner, since hosted jobs are capped at 6 hours |
+| `ci/tools/` | `chaos_runner.py` | `nightly.yml` | Chaos fault-injection runner (`--profile full`) |
+| `ci/tools/` | `auto_bisect.py` | `nightly.yml` | Auto-bisect to locate a regression commit (`--baseline last-green`) |
+| `ci/tools/` | `create_revert_pr.py` | `nightly.yml` | Create a revert PR for a regression commit (`--regression-commit`) |
+| `ci/tools/` | `ci_budget_check.py` | `nightly.yml` | Check total CI time against the budget gate (`--max-minutes 60`, OS-STD-TEST-011) |
 
 ## 统一命令入口（tools/airy）
 
@@ -262,7 +269,7 @@ gate 按绝对路径调用，`tools/airy` 的引入不改变任何既有调用�
 
 ## 目录形态
 
-目录只表达「一组文件怎么协作」，不表达产品或版本归属。形态只有五种，
+目录只表达「一组文件怎么协作」，不表达产品或版本归属。形态只有六种，
 新增工具先在这张表里找到位置，找不到就说明它还不该独立成目录：
 
 | 形态 | 判定条件 | 成员 | 命名 |
@@ -272,6 +279,7 @@ gate 按绝对路径调用，`tools/airy` 的引入不改变任何既有调用�
 | 单工具 | 一个入口脚本 + 私有模块 + `tests/` + `README.md` | `os-chk/`、`codegen/`、`dsl/`、`abi-check/`、`sc-tri-compile/`、`defconfig-matrix/`、`ci-matrix/`、`btf-integration/`、`kbuild-version/`、`nightly/`、`repo-scaffold/`、`rollback/`、`flash/`、`qemu-farm/` | 主题的 kebab-case |
 | 夹具 | 只承载驱动上游判据的用例与文档，判据本体在上游仓 | `checkpatch/` | 主题的 kebab-case |
 | 套件 | 多个协作模块，无单一 CLI 入口 | `osaccrt/` | 主题名 |
+| 仓库守卫 | 校验本目录的表、命令面与磁盘一致，无命令入口，也不被工具 `import` | `tests/` | 固定名 |
 | 根级文件 | 命令面与引导，仅此四项 | `airy`、`commands.tsv`、`venv-bootstrap.sh`、`README.md` | 固定名 |
 
 五条约束：
