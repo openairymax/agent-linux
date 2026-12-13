@@ -25,17 +25,11 @@
 !.editorconfig
 !.clang-format
 !.markdownlint-cli2.jsonc
-!scripts/
-!scripts/**
 !ssot-registry.yaml
 !tools/
 !tools/**
-!build/
-!build/**
 !sdk/
 !sdk/**
-!oci/
-!oci/**
 # 仓库级 CI 门禁（ci/ci.sh 分发 + ci/gates/ 实现 + workflow 薄化校验）
 !ci/
 !ci/**

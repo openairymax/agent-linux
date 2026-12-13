@@ -138,7 +138,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -f "${root}/ci/ci.sh" ] || { err "缺少 ${root}/ci/ci.sh"; exit 5; }
-[ -n "${out}" ] || out="${SELF}/dist/gates"
+# 默认落在源码树之外：门禁日志是验证残渣，不随源码区沉积。
+: "${TMPDIR:=/tmp}"
+[ -n "${out}" ] || out="${AIRYMAX_CI_OUT:-${TMPDIR}/airymax-gates}"
 mkdir -p "${out}" || { err "无法创建输出目录: ${out}"; exit 5; }
 
 if [ -n "${only}" ]; then
