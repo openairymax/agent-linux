@@ -132,7 +132,6 @@ endgroup
 group "crd-schema: 安装接线"
 SPEC="${ROOT}/distro/specs/airymaxos-system.spec"
 FLOW="${ROOT}/.github/workflows/cloudnative-verify.yml"
-BUDGET="${ROOT}/ci/baseline/workflow-budgets.txt"
 for pattern in \
     '^Source108:[[:space:]]+cloudnative-%\{version\}\.tar\.gz$' \
     '^# spec-lint: source-bundle \.\./\.\./cloudnative$' \
@@ -146,8 +145,7 @@ done
 have 'crd-schema\.sh' "${FLOW}" "crd-schema: workflow 未监听门禁"
 have '^  crd:' "${FLOW}" "crd-schema: workflow 未新增 crd 作业"
 have 'ci/ci\.sh crd-schema' "${FLOW}" "crd-schema: workflow 未调用门禁"
-have '^cloudnative-verify\.yml[[:space:]]+0[[:space:]]+[0-9]+$' \
-    "${BUDGET}" "crd-schema: 预算未登记 cloudnative-verify"
+airy_budget cloudnative-verify.yml "crd-schema: "
 endgroup
 
 # ─── 6. 源码树卫生 ───────────────────────────────────────────────────

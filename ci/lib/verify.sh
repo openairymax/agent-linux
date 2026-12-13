@@ -109,6 +109,25 @@ airy_build_test()
     return "${rc}"
 }
 
+# airy_budget <workflow 文件> <消息前缀>
+#
+# 断言某条 workflow 已登记在内联预算表、且内联单元预算为 0（逻辑已迁出）。
+# 七个门禁曾各写一条锚到行尾的正则；表加一列（矩阵实例数）之后这些正则全部
+# 失效，判据报「预算未登记」——表在、行也在，只是列数变了。按字段判则不随
+# 列数漂移，登记与取值也才有可能分别报错。
+airy_budget()
+{
+    local name="$1" pre="$2"
+    local budget="${ROOT}/ci/baseline/workflow-budgets.txt" inline
+
+    inline="$(awk -v n="${name}" '$1 == n { print $2; exit }' "${budget}")"
+    if [ -z "${inline}" ]; then
+        bad "${pre}预算未登记 ${name}"
+    elif [ "${inline}" != 0 ]; then
+        bad "${pre}${name} 的内联预算为 ${inline}，应为 0"
+    fi
+}
+
 # airy_sec_wire <标签> <作业名> <门禁名> [spec 断言...]
 #
 # security 模块在 spec 与 security-verify 流水线里的接线是同一组断言：
@@ -120,7 +139,6 @@ airy_sec_wire()
     local label="$1" job="$2" gate="$3"
     local spec="${ROOT}/distro/specs/airymaxos-system.spec"
     local flow="${ROOT}/.github/workflows/security-verify.yml"
-    local budget="${ROOT}/ci/baseline/workflow-budgets.txt"
     local pattern
 
     shift 3
@@ -134,6 +152,5 @@ airy_sec_wire()
     have "${gate}\.sh" "${flow}" "${label}: workflow 未监听门禁"
     have "^  ${job}:" "${flow}" "${label}: workflow 未新增 ${job} 作业"
     have "ci/ci\.sh ${gate}" "${flow}" "${label}: workflow 未调用门禁"
-    have '^security-verify\.yml[[:space:]]+0[[:space:]]+[0-9]+$' "${budget}" \
-        "${label}: 预算未登记 security-verify"
+    airy_budget security-verify.yml "${label}: "
 }

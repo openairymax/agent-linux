@@ -27,6 +27,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 # shellcheck source=../lib/log.sh
 . "${ROOT}/ci/lib/log.sh"
+# shellcheck source=../lib/verify.sh
+. "${ROOT}/ci/lib/verify.sh"
 
 SYS="${ROOT}/system"
 PKG="${SYS}/ops/devstation"
@@ -34,7 +36,6 @@ ENTRY="${SYS}/bin/airy-station"
 SPEC="${ROOT}/distro/specs/airymaxos-system.spec"
 KICKSTART="${ROOT}/distro/kickstart/airymaxos-workstation.ks"
 FLOW="${ROOT}/.github/workflows/station-verify.yml"
-BUDGET="${ROOT}/ci/baseline/workflow-budgets.txt"
 README="${ROOT}/.github/workflows/README.md"
 
 need_cmd python3
@@ -273,7 +274,7 @@ have 'name: station-verify' "${FLOW}" "流水线名不符"
 have 'ci/ci\.sh station-ops' "${FLOW}" "流水线未调用门禁"
 have 'ci/gates/station-ops\.sh' "${FLOW}" "流水线未监听门禁脚本"
 have '^  station-verify:' "${FLOW}" "流水线未新增 station-verify 作业"
-have 'station-verify\.yml' "${BUDGET}" "预算未登记 station-verify.yml"
+airy_budget station-verify.yml "station-ops: "
 have 'station-verify' "${README}" "README 未同步 station-verify"
 for src in "${PKG}"/*.py "${ENTRY}" "${SYS}"'/tests/ops/test_station_'*.py \
     "${SYS}/tests/ops/station_support.py"; do

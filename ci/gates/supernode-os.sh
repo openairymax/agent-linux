@@ -291,7 +291,6 @@ done
 
 SPEC="${ROOT}/distro/specs/airymaxos-system.spec"
 FLOW="${ROOT}/.github/workflows/cloudnative-verify.yml"
-BUDGET="${ROOT}/ci/baseline/workflow-budgets.txt"
 for pattern in \
     'target airy-crdctl airy-shim airy-cni airy-supernode' \
     'cloudnative-build/supernode/airy-supernode' \
@@ -302,8 +301,7 @@ done
 have 'supernode-os\.sh' "${FLOW}" "supernode-os: workflow 未监听门禁"
 have '^  supernode:' "${FLOW}" "supernode-os: workflow 未新增作业"
 have 'ci/ci\.sh supernode-os' "${FLOW}" "supernode-os: workflow 未调用门禁"
-have '^cloudnative-verify\.yml[[:space:]]+0[[:space:]]+[0-9]+$' "${BUDGET}" \
-    "supernode-os: 预算未登记 cloudnative-verify"
+airy_budget cloudnative-verify.yml "supernode-os: "
 endgroup
 
 # ─── 9. 源码树卫生 ───────────────────────────────────────────────────

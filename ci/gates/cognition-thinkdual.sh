@@ -243,7 +243,6 @@ endgroup
 group "cognition-thinkdual: 接线"
 SPEC="${ROOT}/distro/specs/airymaxos-system.spec"
 FLOW="${ROOT}/.github/workflows/cognition-verify.yml"
-BUDGET="${ROOT}/ci/baseline/workflow-budgets.txt"
 for pattern in \
     '^# spec-lint: source-bundle \.\./\.\./cognition$' \
     '^Source109:[[:space:]]+cognition-%\{version\}\.tar\.gz$' \
@@ -257,8 +256,7 @@ done
 have 'cognition-thinkdual\.sh' "${FLOW}" "workflow 未监听门禁"
 have '^  thinkdual:' "${FLOW}" "workflow 未新增 thinkdual 作业"
 have 'ci/ci\.sh cognition-thinkdual' "${FLOW}" "workflow 未调用门禁"
-have '^cognition-verify\.yml[[:space:]]+0[[:space:]]+[0-9]+$' "${BUDGET}" \
-    "预算未登记 cognition-verify"
+airy_budget cognition-verify.yml "cognition-thinkdual: "
 endgroup
 
 # ─── 10. 源码树卫生 ──────────────────────────────────────────────────

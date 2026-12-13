@@ -6,8 +6,8 @@
 #
 # 钉住的判据：
 #   负向：缺模块/测试/出厂配置、入口不可执行、源文件缺 SPDX、函数名超 15 字节、
-#         spec 漏入口源、流水线未调用门禁或缺文件、预算/README 未登记、镜像缺
-#         系统包、包内残留桩标记或本机路径，均判 1。
+#         spec 漏入口源、流水线未调用门禁或缺文件、预算未登记或内联预算
+#         非零、README 未登记、镜像缺系统包、包内残留桩标记或本机路径，均判 1。
 #   正向：真实工作站包与接线自洽时判 0，八面板、渲染帧与权限审计按
 #         panels=8 ok、frame=30x100/4x8 ok、denied/ok 收敛。
 #
@@ -33,7 +33,7 @@ seed()
         "${FX}/distro/specs" "${FX}/distro/kickstart" "${FX}/ci/baseline" \
         "${FX}/.github/workflows"
     cp "${ROOT}/ci/gates/station-ops.sh" "${FX}/ci/gates/"
-    cp "${ROOT}/ci/lib/log.sh" "${FX}/ci/lib/"
+    cp -a "${ROOT}/ci/lib/." "${FX}/ci/lib/"
     cp -a "${ROOT}/system/ops/." "${FX}/system/ops/"
     cp -a "${ROOT}/system/tests/ops/." "${FX}/system/tests/ops/"
     cp -p "${ROOT}/system/bin/airy-station" "${FX}/system/bin/"
@@ -135,6 +135,14 @@ seed
 sed -i '/station-verify\.yml/d' "${FX}/ci/baseline/workflow-budgets.txt"
 out="$(run)"; rc=$?
 check "预算未登记判负" 1 "${rc}" "${out}" "预算未登记 station-verify.yml"
+
+# 负向：登记了但内联预算不为 0（表是四列，判据按字段，不锚行尾）
+seed
+sed -i 's/^\(station-verify\.yml[[:space:]]\+\)0/\11/' \
+    "${FX}/ci/baseline/workflow-budgets.txt"
+out="$(run)"; rc=$?
+check "内联预算非零判负" 1 "${rc}" "${out}" \
+    "station-verify.yml 的内联预算为 1，应为 0"
 
 # 负向：README 未同步
 seed

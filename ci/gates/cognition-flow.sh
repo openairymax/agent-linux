@@ -215,7 +215,6 @@ endgroup
 group "cognition-flow: 接线"
 SPEC="${ROOT}/distro/specs/airymaxos-system.spec"
 FLOWYML="${ROOT}/.github/workflows/cognition-verify.yml"
-BUDGET="${ROOT}/ci/baseline/workflow-budgets.txt"
 for pattern in \
     '^# spec-lint: source-bundle \.\./\.\./cognition$' \
     '^Source109:[[:space:]]+cognition-%\{version\}\.tar\.gz$' \
@@ -228,8 +227,7 @@ done
 have 'cognition-flow\.sh' "${FLOWYML}" "workflow 未监听门禁"
 have '^  cogflow:' "${FLOWYML}" "workflow 未新增 cogflow 作业"
 have 'ci/ci\.sh cognition-flow' "${FLOWYML}" "workflow 未调用门禁"
-have '^cognition-verify\.yml[[:space:]]+0[[:space:]]+[0-9]+$' "${BUDGET}" \
-    "预算未登记 cognition-verify"
+airy_budget cognition-verify.yml "cognition-flow: "
 endgroup
 
 # ─── 10. 源码树卫生 ──────────────────────────────────────────────────

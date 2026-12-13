@@ -158,7 +158,6 @@ endgroup
 group "shim-runtime: 安装接线"
 SPEC="${ROOT}/distro/specs/airymaxos-system.spec"
 FLOW="${ROOT}/.github/workflows/cloudnative-verify.yml"
-BUDGET="${ROOT}/ci/baseline/workflow-budgets.txt"
 for pattern in \
     'target airy-crdctl airy-shim' \
     'cloudnative-build/shim/airy-shim' \
@@ -168,8 +167,7 @@ done
 have 'shim-runtime\.sh' "${FLOW}" "shim-runtime: workflow 未监听门禁"
 have '^  shim:' "${FLOW}" "shim-runtime: workflow 未新增 shim 作业"
 have 'ci/ci\.sh shim-runtime' "${FLOW}" "shim-runtime: workflow 未调用门禁"
-have '^cloudnative-verify\.yml[[:space:]]+0[[:space:]]+[0-9]+$' "${BUDGET}" \
-    "shim-runtime: 预算未登记 cloudnative-verify"
+airy_budget cloudnative-verify.yml "shim-runtime: "
 endgroup
 
 # ─── 7. 源码树卫生 ───────────────────────────────────────────────────
