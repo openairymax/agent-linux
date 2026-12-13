@@ -45,7 +45,8 @@
 #     文件末尾的 `#[cfg(test)]` 模块与 name_lint 同一口径排除；
 #     shell 同样先剥掉引号内的字面量再计数（引号可跨行）：内嵌 awk 程序
 #     原文里的 `if`、`||` 属于另一种语言，算进 shell 分支是把「写了多少
-#     awk」误读成「shell 有多绕」；
+#     awk」误读成「shell 有多绕」；heredoc 正文同一道理按数据整段跳过，
+#     正文里的 `name()` 也不会被当成函数定义；
 #     嵌套定义的判定点只计入它自己，不摊给外层；
 #   · 重复窗口按内容登记：改名会让旧窗口退役、新窗口登记，因此 --update
 #     只比总量——数量不增即可换登记，数量增加即判红；
@@ -86,6 +87,12 @@ PY_STEP = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.IfExp,
 PY_IMPORT = re.compile(r"^(?:from\s+\S+\s+import\s+.+|import\s+\S+)$")
 SH_DEF = re.compile(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*\)")
 SH_STEP = re.compile(r"(?<![\w-])(?:if|elif|for|while|until|case)(?![\w-])|&&|\|\|")
+# heredoc 起始：`<<` 后接可带引号的定界符，`<<-` 记一个制表符缩进位。
+# 前后断言排掉 `<<<`（here-string）与 `<<=`（算术左移赋值）；裸定界符只认
+# 标识符起始，`<< 2`（左移）因此不会命中。
+HEREDOC = re.compile(
+    r"(?<!<)<<(?!<)(-?)(?:'([^']*)'|\"([^\"]*)\"|\\([A-Za-z_][A-Za-z0-9_]*)"
+    r"|([A-Za-z_][A-Za-z0-9_]*))")
 SCAFFOLD = frozenset(("fi", "done", "then", "else", "esac", "do", "{", "}"))
 
 # 判定点：if/for/while/loop 按词边界；match 臂按 `=>`；布尔运算按出现次数；
@@ -144,7 +151,37 @@ def py_scan(path):
     return got, norm(text.splitlines(), doc_rows(tree))
 
 
-def sh_lit(line, state):
+def sh_end(line, here):
+    """heredoc 正文是否在此行收束；`<<-` 允许前导制表符。"""
+    delim, dash = here
+    return (line.lstrip("\t") if dash else line).rstrip() == delim
+
+
+def sh_quoted(line, i, state):
+    """跳过引号内的一个字符，返回 (下一位置, 新的引号状态)。"""
+    if line[i] == "\\" and state == '"':
+        return i + 2, state
+    if line[i] == state:
+        return i + 1, None
+    return i + 1, state
+
+
+def sh_mark(line, i, here):
+    """在 `<<` 处登记 heredoc 定界符，返回其后下标；不是 heredoc 时返回 None。
+
+    定界符可能自带引号（`<<'EOF'`），必须在剥引号之前登记，剥完就只剩
+    `<<` 两个字符。`<<<` 是 here-string、`<<=` 与算术左移都不是 heredoc，
+    正则已排除。
+    """
+    hit = HEREDOC.match(line, i)
+    if not hit:
+        return None
+    delim = hit.group(2) or hit.group(3) or hit.group(4) or hit.group(5)
+    here.append((delim, hit.group(1) == "-"))
+    return hit.end()
+
+
+def sh_line(line, state, here):
     """剥掉引号内的字面量，返回 (剩余 shell 文本, 跨行引号状态)。
 
     引号里的 `if`、`&&` 不是 shell 判定点：内嵌 awk 程序只能用单引号书写，
@@ -152,32 +189,40 @@ def sh_lit(line, state):
     正确代码）。双引号内只有 `$` 展开是 shell，这里按字面量整体剥掉——
     展开里的分支极少，真出现时会被漏计，代价远小于按行剥离造成的虚增。
     引号状态必须跨行传递；双引号内的单引号是字面字符，不能当作引号起点。
+    起点处的 heredoc 由 sh_mark 登记进 here，供调用方整段跳过正文。
     """
     out, i = [], 0
     while i < len(line):
         ch = line[i]
         if state:
-            if ch == "\\" and state == '"':
-                i += 2
-                continue
-            if ch == state:
-                state = None
-            i += 1
-            continue
-        if ch in "'\"":
-            state = ch
-            i += 1
-            continue
-        out.append(ch)
-        i += 1
+            i, state = sh_quoted(line, i, state)
+        elif ch in "'\"":
+            state, i = ch, i + 1
+        else:
+            end = sh_mark(line, i, here)
+            if end is None:
+                out.append(ch)
+                i += 1
+            else:
+                i = end
     return "".join(out), state
 
 
 def sh_funcs(path):
-    """行内关键字近似；`}` 顶格行视为函数结束，避免把尾部调用段计入最后一个函数。"""
-    out, name, cc, state = [], None, 1, None
+    """行内关键字近似；`}` 顶格行视为函数结束，避免把尾部调用段计入最后一个函数。
+
+    heredoc 正文整段跳过：正文是数据不是脚本，里面既可能有 `name()` 形态的
+    说明或调用行（会被当成函数定义，凭空多出函数名），也可能有内嵌 python／
+    awk 的 `if`／`&&`（会被记到外层函数头上，att_facts 因此虚增 5 点）。
+    正文之外的部分照旧按行计数，`cat <<EOF` 那一行仍在代码里。
+    """
+    out, name, cc, state, here = [], None, 1, None, []
     text = path.read_text(encoding="utf-8", errors="replace")
     for line in text.splitlines():
+        if here:
+            if sh_end(line, here[0]):
+                here.pop(0)
+            continue
         hit = SH_DEF.match(line)
         if hit:
             if name:
@@ -191,7 +236,7 @@ def sh_funcs(path):
             name, cc, state = None, 1, None
             continue
         if not line.lstrip().startswith("#"):
-            code, state = sh_lit(line, state)
+            code, state = sh_line(line, state, here)
             cc += len(SH_STEP.findall(code))
     if name:
         out.append((name, cc))

@@ -287,6 +287,135 @@ mv "${FX}/busy.sh" "${FX}/real.sh"
 out="$(run)"
 check "引号旁的 shell 分支仍计入" 1 "$?" "${out}" "quality/cc: "
 
+# heredoc 正文是数据不是脚本：正文里的 `name()` 形说明行会被旧判据当成函数
+# 定义（凭空多出一个函数名），正文里的 if/&& 会被记到外层函数头上。下面一组
+# 正反例分别锁住这两半：正文里的假定义与关键字必须放行且不登记，正文之外的
+# 真分支仍必须判红。
+seed
+run --update >/dev/null
+cat >"${FX}/here.sh" <<'OUT'
+#!/usr/bin/env bash
+banner()
+{
+    cat <<'TXT'
+fake()
+{
+    if a; then b; fi
+    if b; then c; fi
+    if c; then d; fi
+    if d; then e; fi
+    if e; then f; fi
+    if f; then g; fi
+    if g; then h; fi
+    if h; then i; fi
+    if i; then j; fi
+    if j; then k; fi
+    if k; then l; fi
+}
+TXT
+}
+OUT
+out="$(run)"
+check "heredoc 正文里的假定义不计入度量" 0 "$?" "${out}" "棘轮通过"
+out="$(run --update)"
+check "含 heredoc 的文件可建档" 0 "$?" "${out}" "基线已写入"
+if grep -q '"fake"' "${BASE}"; then
+    bad "heredoc 正文里的假定义被登记为函数"
+else
+    ok "heredoc 正文里的假定义不进基线"
+fi
+
+seed
+run --update >/dev/null
+cat >"${FX}/body.sh" <<'OUT'
+#!/usr/bin/env bash
+usage()
+{
+    cat <<'TXT'
+      if one
+      if two
+      if three
+      if four
+      if five
+      if six
+      if seven
+      if eight
+      if nine
+      if ten
+      if eleven
+TXT
+}
+OUT
+out="$(run)"
+check "heredoc 正文里的关键字不计入外层" 0 "$?" "${out}" "棘轮通过"
+
+seed
+run --update >/dev/null
+cat >"${FX}/after.sh" <<'OUT'
+#!/usr/bin/env bash
+after()
+{
+    cat <<'TXT'
+if body line
+TXT
+    if [ "${x}" = 1 ]; then echo 1; fi
+    if [ "${x}" = 2 ]; then echo 2; fi
+    if [ "${x}" = 3 ]; then echo 3; fi
+    if [ "${x}" = 4 ]; then echo 4; fi
+    if [ "${x}" = 5 ]; then echo 5; fi
+    if [ "${x}" = 6 ]; then echo 6; fi
+    if [ "${x}" = 7 ]; then echo 7; fi
+    if [ "${x}" = 8 ]; then echo 8; fi
+    if [ "${x}" = 9 ]; then echo 9; fi
+    if [ "${x}" = 10 ]; then echo 10; fi
+    if [ "${x}" = 11 ]; then echo 11; fi
+}
+OUT
+out="$(run)"
+check "heredoc 收束后的真分支仍计入" 1 "$?" "${out}" "quality/cc: "
+
+# `<<-` 的终止符可带前导制表符：认错终止符会把后面的整段真代码当正文吞掉，
+# 函数因此只剩 cc=1，判据退化成永远放行。这里把 11 个真分支放在正文之后。
+seed
+run --update >/dev/null
+{
+    printf '#!/usr/bin/env bash\n'
+    printf 'tabbed()\n{\n'
+    printf '    cat <<-TXT\n'
+    printf '\tif body line\n'
+    printf '\tTXT\n'
+    for _i in $(seq 1 11); do
+        printf '    if [ "${x}" = %d ]; then echo %d; fi\n' "${_i}" "${_i}"
+    done
+    printf '}\n'
+} >"${FX}/tabbed.sh"
+out="$(run)"
+check "制表符缩进的终止符可识别" 1 "$?" "${out}" "quality/cc: "
+
+# `<<<` 是 here-string，不是 heredoc：把它当起点会把同一函数剩下的分支全吞掉。
+seed
+run --update >/dev/null
+cat >"${FX}/str.sh" <<'OUT'
+#!/usr/bin/env bash
+row()
+{
+    IFS='|' read -r a b <<<"${1}"
+    if [ "${a}" = 1 ]; then echo 1; fi
+    if [ "${a}" = 2 ]; then echo 2; fi
+    if [ "${a}" = 3 ]; then echo 3; fi
+    if [ "${a}" = 4 ]; then echo 4; fi
+    if [ "${a}" = 5 ]; then echo 5; fi
+    if [ "${a}" = 6 ]; then echo 6; fi
+    if [ "${a}" = 7 ]; then echo 7; fi
+    if [ "${a}" = 8 ]; then echo 8; fi
+    if [ "${a}" = 9 ]; then echo 9; fi
+    if [ "${a}" = 10 ]; then echo 10; fi
+    if [ "${a}" = 11 ]; then echo 11; fi
+}
+OUT
+out="$(run)"
+check "here-string 不吃掉后续分支" 1 "$?" "${out}" "quality/cc: "
+
 if [ "${fails}" -eq 0 ]; then
     printf 'ok   %s\n' "quality-metrics 回归全部通过"
 else
