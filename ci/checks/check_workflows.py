@@ -795,6 +795,25 @@ def gate_callers() -> set[str]:
     return out
 
 
+def read_row(rel: Path, no: int, raw: str,
+             subs: set[str]) -> tuple[str, set[str]] | str:
+    """解析台账一行：合法返回 (门禁, 读点)，否则返回错误消息。"""
+    parts = raw.split("\t")
+    if len(parts) != 2:
+        return f"{rel}:{no}: 列数须为 2（门禁名/读点），实际 {len(parts)}"
+    gate = parts[0].strip()
+    if not (CIGATES / f"{gate}.sh").exists():
+        return f"{rel}:{no}: 登记的门禁 {gate} 无对应 ci/gates/{gate}.sh"
+    reads = parts[1].strip().split()
+    if reads == ["-"]:
+        reads = []
+    bad = [s for s in reads if s not in subs]
+    if bad:
+        return (f"{rel}:{no}: 未知子模块读点 {', '.join(bad)}"
+                "（须来自 .gitmodules）")
+    return gate, set(reads)
+
+
 def parse_reads() -> tuple[dict[str, set[str]], list[str]]:
     """读门禁读点台账：门禁名 → 直接读取的子模块集合，另返回格式错误。"""
     if not GATE_READS.exists():
@@ -806,27 +825,15 @@ def parse_reads() -> tuple[dict[str, set[str]], list[str]]:
     for no, raw in enumerate(code_lines(GATE_READS.read_text()).splitlines(), 1):
         if not raw.strip():
             continue
-        parts = raw.split("\t")
-        if len(parts) != 2:
-            errors.append(
-                f"{rel}:{no}: 列数须为 2（门禁名/读点），实际 {len(parts)}")
+        row = read_row(rel, no, raw, subs)
+        if isinstance(row, str):
+            errors.append(row)
             continue
-        gate = parts[0].strip()
-        if not (CIGATES / f"{gate}.sh").exists():
-            errors.append(f"{rel}:{no}: 登记的门禁 {gate} 无对应 ci/gates/{gate}.sh")
-            continue
-        reads = parts[1].strip().split()
-        if reads == ["-"]:
-            reads = []
-        bad = [s for s in reads if s not in subs]
-        if bad:
-            errors.append(
-                f"{rel}:{no}: 未知子模块读点 {', '.join(bad)}（须来自 .gitmodules）")
-            continue
+        gate, reads = row
         if gate in out:
             errors.append(f"{rel}:{no}: 门禁 {gate} 重复登记")
             continue
-        out[gate] = set(reads)
+        out[gate] = reads
     return out, errors
 
 
@@ -901,13 +908,10 @@ def job_needs(body: list[str], ledger: dict[str, set[str]],
     return need, gates
 
 
-def check_reads(name: str, text: str) -> list[str]:
-    """作业读点与触发 paths 必须覆盖所调门禁需要的子模块。"""
-    ledger, parse_errors = parse_reads()
-    if parse_errors:
-        return []
-    subs = submodule_paths()
-    cache: dict[str, set[str]] = {}
+def job_reads(name: str, text: str, ledger: dict[str, set[str]],
+              cache: dict[str, set[str]],
+              subs: list[str]) -> tuple[list[str], set[str]]:
+    """逐个作业核对读点覆盖，返回错误与全部作业的读点并集。"""
     errors: list[str] = []
     all_need: set[str] = set()
     for job, no, body in job_blocks(text):
@@ -922,6 +926,12 @@ def check_reads(name: str, text: str) -> list[str]:
                 f"（门禁 {'/'.join(sorted(gates))} 读取这些子模块，须由"
                 " checkout submodules: recursive 或 ci/ci.sh submodules"
                 " --read/--assemble 覆盖）")
+    return errors, all_need
+
+
+def trigger_reads(name: str, text: str, all_need: set[str]) -> list[str]:
+    """触发 paths 须覆盖作业读点需要的全部子模块。"""
+    errors: list[str] = []
     for key in ("pull_request", "push"):
         paths = trigger_paths(text, key)
         if not paths:
@@ -933,6 +943,18 @@ def check_reads(name: str, text: str) -> list[str]:
             errors.append(
                 f"{name}: {key} 判据未覆盖子模块 {d}"
                 "（作业读点需要它，子模块改动不会触发本流水线）")
+    return errors
+
+
+def check_reads(name: str, text: str) -> list[str]:
+    """作业读点与触发 paths 必须覆盖所调门禁需要的子模块。"""
+    ledger, parse_errors = parse_reads()
+    if parse_errors:
+        return []
+    subs = submodule_paths()
+    cache: dict[str, set[str]] = {}
+    errors, all_need = job_reads(name, text, ledger, cache, subs)
+    errors += trigger_reads(name, text, all_need)
     return errors
 
 

@@ -46,7 +46,7 @@ crd-schema	kernel cloudnative distro
 dead-code	system
 desktop-capability	distro
 desktop-status	distro
-distro-lint	kernel services system distro
+distro-lint	kernel security cognition services system cloudnative distro
 doc-contract	system
 docs-links	-
 ebpf-probe	kernel system
@@ -106,7 +106,7 @@ perf-hooks	system
 pool-seed	-
 pool-state	-
 publish-run	-
-python-verify	system
+python-verify	kernel memory security cognition services system cloudnative tests-linux distro
 qemu-setup	-
 quality-metrics	services system distro
 release-005	system distro
