@@ -55,11 +55,19 @@ def _w(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _build(base: Path, entry: dict) -> None:
-    name, text, source = _BUILD[rs.KINDS_BY_ENTRY[entry["build_entry"]]]
-    _w(base / name, text)
+def _one_build(base: Path, name: str, tag: str) -> None:
+    _, text, source = _BUILD[rs.KINDS_BY_ENTRY[name]]
+    _w(base / name, text.replace("demo", tag))
     if source:
-        _w(base / source, "int demo(void) { return 0; }\n")
+        _w(base / source.replace("demo", tag),
+           f"int {tag}(void) {{ return 0; }}\n")
+
+
+def _build(base: Path, entry: dict) -> None:
+    _one_build(base, entry["build_entry"], "demo")
+    extra = entry.get(rs.EXTRA_KEY)
+    if extra:
+        _one_build(base, extra, "extra")
     probe = entry.get(rs.PROBE_KEY)
     if probe:
         _w(base / probe, "int main(void) { return 0; }\n")
@@ -142,6 +150,22 @@ def test_schema_rejects_unknown_build_entry() -> None:
     result = rs.check_schema(man)
     assert not result.passed
     assert "build_entry" in result.details
+
+
+def test_schema_rejects_unknown_extra_entry() -> None:
+    man = _man()
+    _spec(man, SERVICES)[rs.EXTRA_KEY] = "meson.build"
+    result = rs.check_schema(man)
+    assert not result.passed
+    assert "extra_entry" in result.details
+
+
+def test_schema_rejects_duplicate_extra_entry() -> None:
+    man = _man()
+    _spec(man, SECURITY)[rs.EXTRA_KEY] = "Kbuild"
+    result = rs.check_schema(man)
+    assert not result.passed
+    assert "不能与 build_entry 相同" in result.details
 
 
 def test_schema_rejects_unknown_skeleton() -> None:
@@ -295,6 +319,13 @@ def test_build_detects_empty_entry(repo: Path) -> None:
     assert "空入口" in result.details
 
 
+def test_build_detects_missing_extra_entry(repo: Path) -> None:
+    (repo / SECURITY / "CMakeLists.txt").unlink()
+    result = rs.check_build(_man(), repo)
+    assert not result.passed
+    assert "CMakeLists.txt" in result.details
+
+
 # ─── Entry: CMake ──────────────────────────────────────────────────────────
 
 
@@ -358,6 +389,13 @@ def test_entry_detects_missing_kbuild_source(repo: Path) -> None:
     result = rs.check_entry(_man(), repo)
     assert not result.passed
     assert "源文件不存在 demo.c" in result.details
+
+
+def test_entry_detects_missing_extra_source(repo: Path) -> None:
+    (repo / SECURITY / "extra.c").unlink()
+    result = rs.check_entry(_man(), repo)
+    assert not result.passed
+    assert "源文件不存在 extra.c" in result.details
 
 
 def test_entry_accepts_kbuild_module_dir(repo: Path) -> None:

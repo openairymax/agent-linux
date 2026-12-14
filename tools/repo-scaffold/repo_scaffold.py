@@ -70,6 +70,7 @@ MANIFEST_KEYS = frozenset({
 })
 REPO_KEYS = frozenset({"path", "skeleton", "license", "build_entry"})
 PROBE_KEY = "entry_probe"
+EXTRA_KEY = "extra_entry"
 LICENSE_KEYS = frozenset({"file", "marker"})
 
 KINDS_BY_ENTRY = {
@@ -113,8 +114,9 @@ class RepoSpec:
         skeleton: 必须存在的公共骨架文件。
         license_file: 许可证文件（相对子仓根）。
         marker: 许可证文件必须包含的标识。
-        build_entry: 构建入口文件（决定解析方式）。
+        build_entry: 主构建入口文件（决定解析方式）。
         probe: Linux 原生入口探针（相对子仓根）。
+        extra_entry: 辅助构建入口文件（可选，与主入口同受校验）。
     """
 
     path: str
@@ -123,6 +125,13 @@ class RepoSpec:
     marker: str
     build_entry: str
     probe: str = ""
+    extra_entry: str = ""
+
+    def entries(self) -> tuple[str, ...]:
+        """返回全部构建入口：主入口在前，辅助入口在后。"""
+        if self.extra_entry:
+            return (self.build_entry, self.extra_entry)
+        return (self.build_entry,)
 
 
 class ScaffoldError(Exception):
@@ -269,29 +278,45 @@ def _repo_refs(entry: Mapping[str, Any], label: str, names: set[str],
             f"{entry.get('license')!r}")
 
 
-def _probe_entry(entry_file: Any, label: str, problems: list[str]) -> None:
-    """build_entry 必须登记在 KINDS_BY_ENTRY 内。"""
-    if entry_file not in KINDS_BY_ENTRY:
+def _entry_name(value: Any, field: str, label: str,
+                problems: list[str]) -> None:
+    """入口字段必须登记在 KINDS_BY_ENTRY 内。"""
+    if not isinstance(value, str) or value not in KINDS_BY_ENTRY:
         problems.append(
-            f"subrepos[{label}].build_entry 必须是 "
+            f"subrepos[{label}].{field} 必须是 "
             f"{sorted(KINDS_BY_ENTRY)} 之一")
 
 
 def _probe_value(entry_file: Any, probe: Any, label: str,
                  problems: list[str]) -> None:
     """entry_probe 只对 native 入口有意义；其余入口出现即为误配。"""
-    if KINDS_BY_ENTRY.get(entry_file) == "native":
+    kind = (KINDS_BY_ENTRY.get(entry_file)
+            if isinstance(entry_file, str) else None)
+    if kind == "native":
         if not _rel_ok(probe):
             problems.append(f"subrepos[{label}].entry_probe 必须合法且非空")
     elif probe is not None:
         problems.append(f"subrepos[{label}].entry_probe 仅 Makefile 入口可用")
 
 
+def _extra_entry(entry: Mapping[str, Any], label: str,
+                 problems: list[str]) -> None:
+    """辅助入口：取值合法且不得与主入口重复。"""
+    extra = entry.get(EXTRA_KEY)
+    if extra is None:
+        return
+    _entry_name(extra, EXTRA_KEY, label, problems)
+    if isinstance(extra, str) and extra == entry.get("build_entry"):
+        problems.append(
+            f"subrepos[{label}].{EXTRA_KEY} 不能与 build_entry 相同")
+
+
 def _repo_probe(entry: Mapping[str, Any], label: str,
                 problems: list[str]) -> None:
-    """子仓入口：build_entry 取值与 entry_probe 适用性两项判定。"""
+    """子仓入口：主入口、辅助入口与 entry_probe 适用性三项判定。"""
     entry_file = entry.get("build_entry")
-    _probe_entry(entry_file, label, problems)
+    _entry_name(entry_file, "build_entry", label, problems)
+    _extra_entry(entry, label, problems)
     _probe_value(entry_file, entry.get(PROBE_KEY), label, problems)
 
 
@@ -300,7 +325,7 @@ def _schema_repo(entry: Any, names: set[str],
     if not isinstance(entry, dict):
         return ["subrepos 条目必须是映射"]
     problems = _need(entry, REPO_KEYS, "subrepos[].")
-    unknown = set(entry) - REPO_KEYS - {PROBE_KEY}
+    unknown = set(entry) - REPO_KEYS - {PROBE_KEY, EXTRA_KEY}
     problems += [f"subrepos[] 未登记字段: {key}" for key in sorted(unknown)]
     label = _repo_path(entry, problems)
     _repo_refs(entry, label, names, lics, problems)
@@ -400,6 +425,7 @@ def _repo_specs(man: Mapping[str, Any]) -> list[RepoSpec]:
             marker=lic["marker"],
             build_entry=entry["build_entry"],
             probe=entry.get(PROBE_KEY, ""),
+            extra_entry=entry.get(EXTRA_KEY, ""),
         ))
     return specs
 
@@ -499,15 +525,23 @@ def check_license(man: Mapping[str, Any], root: Path) -> CheckResult:
     return _result(NAME_LICENSE, problems)
 
 
+def _entry_file(spec_path: str, base: Path, name: str) -> list[str]:
+    """单个构建入口：缺失与空文件各出一条。"""
+    path = base / name
+    if not path.is_file():
+        return [f"{spec_path}: 缺少 {name}"]
+    if path.stat().st_size == 0:
+        return [f"{spec_path}: 空入口 {name}"]
+    return []
+
+
 def check_build(man: Mapping[str, Any], root: Path) -> CheckResult:
-    """校验构建入口存在且非空。"""
+    """校验构建入口（含辅助入口）存在且非空。"""
     problems: list[str] = []
     for spec in _repo_specs(man):
-        path = root / spec.path / spec.build_entry
-        if not path.is_file():
-            problems.append(f"{spec.path}: 缺少 {spec.build_entry}")
-        elif path.stat().st_size == 0:
-            problems.append(f"{spec.path}: 空入口 {spec.build_entry}")
+        base = root / spec.path
+        for name in spec.entries():
+            problems.extend(_entry_file(spec.path, base, name))
     return _result(NAME_BUILD, problems)
 
 
@@ -692,9 +726,10 @@ def _native_entry(spec: RepoSpec, base: Path) -> list[str]:
     return []
 
 
-def _kind_probs(spec: RepoSpec, base: Path, entry: Path) -> list[str]:
+def _kind_probs(spec: RepoSpec, base: Path, entry: Path,
+                name: str) -> list[str]:
     """按入口类型分派：native 走探针，cmake 与 kbuild 各自解析。"""
-    kind = KINDS_BY_ENTRY[spec.build_entry]
+    kind = KINDS_BY_ENTRY[name]
     if kind == "native":
         return _native_entry(spec, base)
     if kind == "cmake":
@@ -703,13 +738,14 @@ def _kind_probs(spec: RepoSpec, base: Path, entry: Path) -> list[str]:
 
 
 def check_entry(man: Mapping[str, Any], root: Path) -> CheckResult:
-    """校验构建入口真实引用存在且非空的源文件。"""
+    """校验构建入口（含辅助入口）真实引用存在且非空的源文件。"""
     problems: list[str] = []
     for spec in _repo_specs(man):
         base = root / spec.path
-        entry = base / spec.build_entry
-        if entry.is_file():
-            problems += _kind_probs(spec, base, entry)
+        for name in spec.entries():
+            entry = base / name
+            if entry.is_file():
+                problems += _kind_probs(spec, base, entry, name)
     return _result(NAME_ENTRY, problems)
 
 

@@ -20,6 +20,7 @@
 #   skeletons   骨架剖面：文件名集合（附录 A + 双语 README）
 #   licenses    许可证剖面：file + marker（首部必须出现的标识）
 #   subrepos[]  八子仓：path / skeleton / license / build_entry
+#   extra_entry 辅助构建入口（可选，如 security 双入口同受校验）
 #   entry_probe 原生入口探针（仅 Linux fork 使用，证明源码树非空壳）
 #
 # kernel 为 Linux 6.6 完整 fork（Model A），采用上游原生布局：
@@ -74,7 +75,10 @@ subrepos:
   - path: security
     skeleton: standard
     license: dual
+    # 内核 LSM 走 Kbuild，用户态 landlock/ipc 走 CMakeLists.txt；
+    # 双入口均在此登记并同受构建入口与可编译入口检查。
     build_entry: Kbuild
+    extra_entry: CMakeLists.txt
   - path: memory
     skeleton: standard
     license: dual

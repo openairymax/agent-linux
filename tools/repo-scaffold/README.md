@@ -37,8 +37,8 @@ system / tests-linux）是 AirymaxOS 的组装单元。每个子仓必须在检�
 | 3 | 八子仓已检出 | 每个 `path` 都是目录 |
 | 4 | 公共骨架 | 每个骨架文件存在且非空 |
 | 5 | 许可证标识 | 许可证文件首部包含规定标识 |
-| 6 | 构建入口 | `CMakeLists.txt` / `Kbuild` / `Makefile` 存在且非空 |
-| 7 | 可编译入口 | 入口真实引用存在且非空的源文件 |
+| 6 | 构建入口 | `CMakeLists.txt` / `Kbuild` / `Makefile`（含可选 `extra_entry` 辅助入口）存在且非空 |
+| 7 | 可编译入口 | 主入口与辅助入口均真实引用存在且非空的源文件 |
 
 清单 schema 不合法时仅报告该项并短路其余检查，避免在脏数据上生成噪声结论。
 
@@ -86,6 +86,10 @@ python3 tools/repo-scaffold/repo_scaffold.py --check \
 - **新增子仓**：先在 `subrepos` 登记 `path` / `skeleton` / `license` /
   `build_entry`，再在 `.gitmodules` 添加 submodule，最后运行 `--check`
   确认无漂移；`subrepos` 必须恰好 8 项，若子仓集合变化须同步决策 F1 文档。
+- **双构建入口子仓**：在条目中追加 `extra_entry`（须为
+  `KINDS_BY_ENTRY` 已登记名称且不得与 `build_entry` 重复），构建入口与
+  可编译入口检查会同时覆盖两个入口（当前为 `security` 的 `Kbuild` +
+  `CMakeLists.txt`）。
 - **调整骨架**：修改 `skeletons` 剖面后，须同步仓库内真实文件；`linux`
   剖面只在 kernel 原生布局变化时调整。
 - **新增构建入口类型**：在 `KINDS_BY_ENTRY` 与 `check_entry` 增加解析分支，
