@@ -196,7 +196,7 @@ jobs:
       - name: checkpatch.pl --strict
         run: ci/ci.sh kernel-analyze --kind checkpatch --log "$RUNNER_TEMP/checkpatch.log"
 
-      - name: sparse C=2 W=2 on Airymax objects
+      - name: sparse C=2 on Airymax objects
         run: ci/ci.sh kernel-analyze --kind sparse --log "$RUNNER_TEMP/sparse.log"
 
       - name: Coccinelle on Airymax directories
