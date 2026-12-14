@@ -9,6 +9,9 @@
 # 注释、字符串、测试上下文与 vendor/ 里的同名形态，断言不误判。unsafe 的豁免另有
 # 三条：登记且带 SAFETY 说明放行，缺登记、缺说明各判负。
 #
+# 非 Rust 三门（Go／Python／TypeScript）各有一条自述形态，负例与「注释里的不算、
+# 块注释里的不算」的放行例成对出现。
+#
 # 用法: bash ci/tests/test_no_stub.sh
 # 退出码: 0 全部通过；1 有断言失败。
 # ===========================================================================
@@ -215,6 +218,43 @@ printf 'pub fn later() -> u8 {\n    todo!()\n}\n' >"${tmp}/src/vendor/a.rs"
 printf 'pub fn later() -> u8 {\n    todo!()\n}\n' >"${tmp}/src/target/a.rs"
 out="$(run "${tmp}/src")"
 check "vendor 与 target 不参与扫描" 0 "$?" "${out}" "0 issue(s)"
+
+# 非 Rust 三门各一条自述形态，注释里的不算、字符串里的算：判据在去注释后的
+# 文本上匹配，字符串保留——语料本身就写在字符串里。
+fresh
+printf 'package airyx\n\nfunc Later() byte {\n\tpanic("not implemented")\n}\n' \
+    >"${tmp}/src/a.go"
+out="$(run "${tmp}/src")"
+check "Go panic 自述未实现判拒绝" 1 "$?" "${out}" "G001"
+
+fresh
+printf 'package airyx\n\nfunc Later() byte {\n\tpanic("boom")\n}\n' \
+    >"${tmp}/src/a.go"
+out="$(run "${tmp}/src")"
+check "Go 非桩 panic 放行" 0 "$?" "${out}" "0 issue(s)"
+
+fresh
+printf 'def later():\n    # raise NotImplementedError\n    return 1\n' \
+    >"${tmp}/src/a.py"
+out="$(run "${tmp}/src")"
+check "Python 注释里的自述放行" 0 "$?" "${out}" "0 issue(s)"
+
+fresh
+printf 'def later():\n    raise NotImplementedError\n' >"${tmp}/src/a.py"
+out="$(run "${tmp}/src")"
+check "Python raise NotImplementedError 判拒绝" 1 "$?" "${out}" "G002"
+
+fresh
+printf 'export function later(): void {\n  throw new Error("not implemented");\n}\n' \
+    >"${tmp}/src/a.ts"
+out="$(run "${tmp}/src")"
+check "TypeScript throw 自述未实现判拒绝" 1 "$?" "${out}" "G003"
+
+fresh
+printf '/*\n  throw new Error("not implemented");\n*/\nexport const x = 1;\n' \
+    >"${tmp}/src/a.ts"
+out="$(run "${tmp}/src")"
+check "TypeScript 块注释里的自述放行" 0 "$?" "${out}" "0 issue(s)"
 
 # 守护入口按 crate 嵌套路径放置：扫描必须走到 crates/<名>/src/ 与
 # crates/<名>/tests/，不能只扫工作区根下的一层。

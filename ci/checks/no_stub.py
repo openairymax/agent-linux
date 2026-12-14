@@ -25,6 +25,17 @@
 #                            即判负。判定范围限产品代码：测试脚手架里的空断言
 #                            辅助函数不承载功能语义。
 #
+# Rust 的五条判据靠词法，其他三门的桩有各自的自述形态，编译期同样合法、
+# 运行到才炸，故按语言各给一条：
+#
+#   G001 Go `panic("… not implemented …")`
+#   G002 Python `raise NotImplementedError`
+#   G003 TypeScript `throw new Error("… not implemented …")`
+#
+# 三门的扫描先按各自口径去掉注释再匹配，保留字符串字面量：桩惯用法本身
+# 就写在字符串里，连字符串一起抹掉等于把判据抹掉。注释去掉只减不增，
+# 唯一代价是块注释里提到的惯用法不会命中。
+#
 # 清理器只处理词法，不建语法树：注释（含嵌套块注释）、普通字符串、原始字符串
 # （`r"…"`、`r#"…"#`、`b"…"` 等）与字符字面量都被替换为空格，长度与换行保持
 # 不变，故行号与原文一致。`'a` 这类生命周期不按字符字面量处理。
@@ -33,6 +44,9 @@
 # vendor/ 与 target/ 一律不扫——前者是第三方快照，后者是构建产物。kernel/
 # 同为第三方快照（ALK 分支的上游 Linux 树），其 Rust 代码不由本项目定标，
 # 静态判据由 kernel-verify 承担，故并列排除。
+#
+# 扩展名四门：.rs 与 .go／.py／.ts。后三门今天只有 sdk/ 的生成绑定，不带
+# 函数体，但判据面不能靠「今天没有」来省——生成器换了模板就带上了。
 #
 # 扫描根默认是整仓：零桩是铁律，铁律不能只对一个 crate 生效。此前缺省只扫
 # system/tui，sdk/ 的 FFI 绑定就不在判定面内，`unsafe` 与桩件都能豁免于判据。
@@ -65,6 +79,18 @@ TODO = re.compile(r"\btodo!")
 UNIMPL = re.compile(r"\bunimplemented!")
 UNREACH = re.compile(r"\bunreachable!")
 UNSAFE = re.compile(r"\bunsafe\b")
+
+# 非 Rust 三门的桩自述：语料都在字符串字面量里，故只去注释、不动字符串。
+IDIOMS = (
+    (".go", re.compile(r'panic\(\s*"[^"\n]*not\s+implemented[^"\n]*"', re.I),
+     "G001 panic 自述未实现，是桩，须实现或删除"),
+    (".py", re.compile(r"^\s*raise\s+NotImplementedError\b"),
+     "G002 raise NotImplementedError 是桩，须实现或删除"),
+    (".ts", re.compile(r'throw\s+new\s+Error\(\s*["\'`][^"\'`\n]*not\s+implemented',
+                       re.I),
+     "G003 throw Error 自述未实现，是桩，须实现或删除"),
+)
+LANGS = (".go", ".py", ".ts")
 
 # 豁免登记册的文件名。登记册按文件就近生效：从文件所在目录逐级上溯到仓根，
 # 遇到的第一份 UNSAFE.md 管这一段子树，登记条目相对该册所在目录写。各子树
@@ -287,6 +313,52 @@ def macros(path: Path, clean: str, cut, raw: str, allowed: bool) -> list[str]:
     return held
 
 
+def cut_hash(text: str) -> str:
+    """Python 口径去注释：`#` 到行尾换空格，换行保留。"""
+    out = []
+    for line in text.splitlines(True):
+        body = line.rstrip("\n")
+        tail = "\n" if line.endswith("\n") else ""
+        cut = body.find("#")
+        if cut >= 0:
+            body = body[:cut] + " " * (len(body) - cut)
+        out.append(body + tail)
+    return "".join(out)
+
+
+def cut_c(text: str) -> str:
+    """C 系口径去注释：`//` 行注释与 `/* */` 块注释换空格。"""
+    out = list(text)
+    i = 0
+    while i < len(text):
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = len(text) if end < 0 else end + 2
+        else:
+            i += 1
+            continue
+        hide(out, i, end)
+        i = end
+    return "".join(out)
+
+
+def idioms(path: Path) -> list[str]:
+    """G001–G003：按扩展名取一门判据，逐行匹配去注释后的文本。"""
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    text = cut_hash(raw) if path.suffix == ".py" else cut_c(raw)
+    held = []
+    for suffix, pat, why in IDIOMS:
+        if suffix != path.suffix:
+            continue
+        held += [f"{path}:{no}: {why}"
+                 for no, line in enumerate(text.splitlines(), 1)
+                 if pat.search(line)]
+    return held
+
+
 def judge(path: Path, base: Path, exempt: bool) -> list[str]:
     raw = path.read_text(encoding="utf-8", errors="replace")
     lines = raw.splitlines()
@@ -305,10 +377,13 @@ def main(argv: list[str]) -> int:
     issues = bad
     for base in bases:
         seen: dict[Path, set[str]] = {}
-        for path in scan_src.sources(base, (".rs",), NOSCAN):
+        for path in scan_src.sources(base, (".rs",) + LANGS, NOSCAN):
             files += 1
             try:
-                found = judge(path, base, allowed(path, ROOT, seen))
+                if path.suffix == ".rs":
+                    found = judge(path, base, allowed(path, ROOT, seen))
+                else:
+                    found = idioms(path)
             except OSError as exc:
                 print(f"{path}: {exc}", file=sys.stderr)
                 issues += 1
