@@ -33,7 +33,6 @@ input-matrix	build	cargo test 驱动键盘/语音/API/批处理四通道各成�
 ipc-reconcile	build	cmake 构建 airy-reconcile 后 ctest 与坏输入=3、用法错=2
 iso-publish	host	切块后经 oras 推送 ghcr 并按 annotation 三元组判幂等
 kernel-airy	build	断言构建产物 11 个 CONFIG、CONFIG_LSM 含 airy、vmlinux .BTF 与六个 built-in.a
-kernel-analyze	build	对 refbuild 的 .o 跑 sparse 与 10 个 coccinelle 脚本，解析 checkpatch errors 计数
 kernel-build	build	按 (config,arch,compiler) 实编 Kbuild 一格并判 error: 与自有路径 warning
 kernel-consistency	build	默认 all 含 uapi 的 headers_install+cc 自包含编译，另比对版本/矩阵/ABI/codegen 生成物
 kernel-deps	host	用 apt 安装或仅校验交叉工具链/sparse/coccinelle/virtme-ng

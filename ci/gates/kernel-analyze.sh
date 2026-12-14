@@ -16,11 +16,18 @@
 #   checkpatch  --strict 下只要有 ERROR/WARNING/CHECK 就返回 1，所以门禁
 #               不能看退出码，必须解析 total 行的 errors 计数；只卡
 #               ERROR，WARNING/CHECK 仅报告（L-11 归一化）。
-#   sparse      仅对 refbuild 产出的 .o 触发 C=2 W=2，命中 Airymax 路径
-#               的 warning/error 即失败；没有目标文件直接失败，避免
-#               「零对象零告警」的假绿。
-#   coccinelle  10 个脚本 × 6 个目录；coccicheck 把 SPFLAGS 追加在最后，
-#               用 --dir 把默认的整树扫描收窄到单个目录。
+#   sparse      仅对 refbuild 产出的 .o 触发 C=2，命中 Airymax 路径
+#               的 warning/error 即失败。没有目标文件、make 未跑完、或
+#               CHECK 行数少于目标数都直接失败——三种形态都会让「零告警」
+#               只是「零检查」，是本门最危险的假绿。
+#               不再带 W=2：它把全局 -Werror 打开，上游头文件在本版内核里
+#               必然触发一条 type-limits，prepare 在 asm-offsets 处中止，
+#               sparse 一个 Airymax 文件都附着不上；编译器告警由参考构建
+#               与 checkpatch 两段分别承担。
+#   coccinelle  10 个脚本 × 每个存在的 Airymax 目录；coccicheck 把 SPFLAGS
+#               追加在最后，用 --dir 把默认的整树扫描收窄到单个目录。日志里
+#               的 spatch 命令行条数少于「脚本数 × 目录数」即判负：中途失败
+#               被忽略时，剩下一段没跑的部分不能读成干净。
 #
 # 退出码: 0 通过；1 发现问题；5 参数不满足。
 # ===========================================================================
@@ -146,25 +153,39 @@ run_checkpatch()
 run_sparse()
 {
     local log="${LOG:-sparse.log}"
-    local objs=()
-    local c
+    local objs=() srcs=()
+    local c seen
+
     for d in "${AIRY_DIRS[@]}"; do
         [ -d "${d}" ] || continue
         while IFS= read -r c; do
-            [ -f "${c%.c}.o" ] && objs+=("${c%.c}.o")
+            [ -f "${c%.c}.o" ] || continue
+            srcs+=("${c}")
+            objs+=("${c%.c}.o")
         done < <(find "${d}" -name '*.c')
     done
-    # 没有目标文件说明参考构建没跑或产物被清掉了。此时 C=2 会「零对象零
-    # 告警」地通过，是最危险的假绿，必须显式失败。
+    # 没有目标文件说明参考构建没跑或产物被清掉了。此时 sparse 一个文件都
+    # 不碰，是最危险的假绿，必须显式失败。
     [ "${#objs[@]}" -gt 0 ] || die "找不到已编译的 Airymax 目标文件，先跑 kernel-refbuild.sh"
 
+    # kbuild 把 sparse 挂在编译规则里：目标已是最新时整条规则都不执行，
+    # 日志里只剩 prerequisite 的构建噪声，后面的告警匹配自然一条不中。
+    # 改时间戳而不改内容，让这几份 .o 重编一次，sparse 随编译各跑一遍。
+    touch -c -- "${srcs[@]}"
+
     say "sparse 目标: ${#objs[@]} 个目标文件"
-    make ARCH=x86_64 C=2 W=2 -j"$(nproc)" "${objs[@]}" 2>&1 | tee "${log}"
+    if ! make ARCH=x86_64 C=2 -j"$(nproc)" "${objs[@]}" 2>&1 | tee "${log}"; then
+        die "sparse 未跑完（见 ${log}）"
+    fi
+    seen="$(grep -cE '^[[:space:]]*CHECK[[:space:]]' "${log}")"
+    [ "${seen}" -ge "${#objs[@]}" ] ||
+        die "sparse 只检查了 ${seen} 个源文件（应 ${#objs[@]} 个），判据未覆盖全部目标"
+
     local pat='^(security/airy|kernel/(superv|syscalls|corekern|log|ipc))/[^:]+:[0-9]+:[0-9]+: (warning|error):'
     if grep -E "${pat}" "${log}"; then
         die "sparse 在 Airymax 代码上报告了问题"
     fi
-    say "sparse 通过（仅 Airymax 目标）"
+    say "sparse 通过（${#objs[@]} 个 Airymax 目标各检查一次）"
 }
 
 run_coccinelle()
@@ -182,12 +203,16 @@ run_coccinelle()
         scripts/coccinelle/null/deref_null.cocci
         scripts/coccinelle/null/kmerr.cocci
     )
-    local s d
+    local s d seen want
+    local -a dirs=()
+    for d in "${AIRY_DIRS[@]}"; do
+        [ -d "${d}" ] && dirs+=("${d}")
+    done
+    [ "${#dirs[@]}" -gt 0 ] || die "Airymax 目录一个都不存在，coccinelle 无从附着"
     : >"${log}"
     for s in "${scripts[@]}"; do
         [ -f "${s}" ] || die "缺少 coccinelle 脚本: ${s}"
-        for d in "${AIRY_DIRS[@]}"; do
-            [ -d "${d}" ] || continue
+        for d in "${dirs[@]}"; do
             # coccicheck 把 SPFLAGS 追加在最后，spatch 冲突时取最后一个选项，
             # 由此把默认的 --dir $srctree 收窄到单个 Airymax 目录。
             make -s ARCH=x86_64 coccicheck MODE=report J=1 \
@@ -196,6 +221,13 @@ run_coccinelle()
     done
     grep -q '^coccicheck failed' "${log}" &&
         die "coccicheck 未跑完即中止（见 ${log}）"
+    # 脚本与目录两重循环一共该起多少轮 spatch，日志里就该有多少条命令行。
+    # 少了说明中途失败被 `|| true` 吞掉：只看「有没有 Airymax 发现」会把
+    # 没跑完的那部分当成干净。
+    want=$(( ${#scripts[@]} * ${#dirs[@]} ))
+    seen="$(grep -c 'spatch -D report' "${log}")"
+    [ "${seen}" -ge "${want}" ] ||
+        die "coccicheck 只跑了 ${seen} 轮（应 ${want} 轮），判据未覆盖全部脚本"
     local pat='^(security/airy|kernel/(superv|syscalls|corekern|log|ipc))/[^:]+:[0-9]+:[0-9]+'
     if grep -E "${pat}" "${log}"; then
         die "Coccinelle 在 Airymax 代码上有发现"
