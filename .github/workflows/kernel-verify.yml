@@ -31,7 +31,9 @@
 # ===========================================================================
 # 说明：kernel 与 distro 在管理仓中是 gitlink（submodule 指针），父仓无法
 # 枚举其内部文件，因此路径过滤器必须显式包含二者以捕获指针变更：内核门禁
-# 读 kernel，kernel-consistency 另读 distro 的版本与配置基线。
+# 读 kernel，kernel-consistency 另读 distro 的版本与配置基线。检出按作业
+# 定向（ci/ci.sh submodules --read）而非递归，读点与 gate-reads.tsv 同源，
+# 由 check_workflows 规则 29 核对。
 # ===========================================================================
 
 name: kernel-verify
@@ -52,6 +54,7 @@ on:
       - 'ci/policy/**'
       - 'ci/ci.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
   push:
     branches: [main]
     paths:
@@ -69,6 +72,7 @@ on:
       - 'ci/policy/**'
       - 'ci/ci.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
 
 # 最小权限：矩阵只读内核源码与工具，构建产物走 artifact，不碰仓库写接口。
 permissions:
@@ -113,7 +117,8 @@ jobs:
             compiler: gcc
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read kernel
 
       - name: Install build dependencies and toolchain
         run: ci/ci.sh kernel-deps --kind build --arch ${{ matrix.arch }} --compiler ${{ matrix.compiler }}
@@ -152,7 +157,10 @@ jobs:
       KSFT_INSTALL: ${{ github.workspace }}/kselftest-install
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive, fetch-depth: 2 }
+        # fetch-depth: 2 供提交信息门禁读取 PR 头提交的父提交；子仓按读点定向检出。
+        with: { fetch-depth: 2 }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read kernel distro
 
       - name: Install analysis and runtime test tools
         run: ci/ci.sh kernel-deps --kind verify

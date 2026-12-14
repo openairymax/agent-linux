@@ -31,8 +31,9 @@ on:
       # 父仓真实存在的路径，写进 gitlink 内部的 glob 永远不会命中。
       - 'kernel'
       - 'ci/gates/kernel-*.sh'
-      - 'ci/ci.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
+      - 'ci/ci.sh'
       # 矩阵表与 ci/lib/kernel.sh 的 REQUIRED_CONF 互为比对对象（见下）：
       # 矩阵源改了就重编，否则 defconfig 漂移要等下一次内核升级才暴露。
       - 'tools/defconfig-matrix/**'
@@ -44,8 +45,9 @@ on:
       - '.gitmodules'
       - 'kernel'
       - 'ci/gates/kernel-*.sh'
-      - 'ci/ci.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
+      - 'ci/ci.sh'
       # 矩阵表与 ci/lib/kernel.sh 的 REQUIRED_CONF 互为比对对象（见下）：
       # 矩阵源改了就重编，否则 defconfig 漂移要等下一次内核升级才暴露。
       - 'tools/defconfig-matrix/**'
@@ -94,7 +96,8 @@ jobs:
       APT_TIMEOUT: "2400"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read kernel
       - name: Install build dependencies and cross toolchain
         run: ci/ci.sh kernel-deps --kind build --arch ${{ matrix.arch }}
       # 键名与 kernel-verify 的 airy_defconfig 格一致：该组合的构建搬到这里
@@ -122,6 +125,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read kernel
       - name: Audit SPDX identifiers
         run: ci/ci.sh kernel-airy --kind style

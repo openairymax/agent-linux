@@ -42,8 +42,10 @@ jobs:
     timeout-minutes: 360   # 托管 runner 单 job 硬上限（6 小时）
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          submodules: recursive
+
+      # 契约自校验不读子模块，helper 只读内核源码；按读点定向检出 kernel。
+      - name: Checkout submodules read by nightly helpers
+        run: ci/ci.sh submodules --read kernel
 
       - name: Validate nightly contract
         run: ci/ci.sh nightly-contract

@@ -22,6 +22,8 @@
 #     记为不适用。判负（1）与环境失败（5）不受影响，不把跳过读成通过。
 #   * 60 分钟上限内自持：一次检出、一个目标目录，QG-01/08/09 共用同一份
 #     编译缓存；超过上限说明某一步真的卡住了，而不是判据变慢。
+#   * 检出按读点定向（ci/ci.sh submodules --read）：十门编排器读八个子仓，
+#     不读 kernel（内核判据由 kernel-verify 承担），不递归克隆全部九个子仓。
 # ===========================================================================
 
 name: gate-set-verify
@@ -77,7 +79,9 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      # 读点取自 ci/baseline/gate-reads.tsv：十门编排器读八个子仓，不读 kernel。
+      - name: Checkout submodules read by this gate
+        run: ci/ci.sh submodules --read memory security cognition services system cloudnative tests-linux distro
 
       # 半数门禁的判定本体是 Python，版本漂移会让同一份脚本落到不同的
       # 标准库语义上；与 os-chk-verify 取同一版本，结论才可比。
