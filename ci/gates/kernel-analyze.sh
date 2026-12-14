@@ -52,6 +52,21 @@ readonly AIRY_DIRS=(
     kernel/ipc
 )
 
+# coccinelle 规则清单：misc／free／locks／null 四类里与内核并发、内存、
+# 返回值语义相关的那十条。脚本数参与轮数断言，增删都要同步改。
+readonly COCCI_SCRIPTS=(
+    scripts/coccinelle/misc/doubleinit.cocci
+    scripts/coccinelle/misc/ifcol.cocci
+    scripts/coccinelle/misc/minmax.cocci
+    scripts/coccinelle/misc/returnvar.cocci
+    scripts/coccinelle/misc/semicolon.cocci
+    scripts/coccinelle/misc/uninitialized_var.cocci
+    scripts/coccinelle/free/ifnullfree.cocci
+    scripts/coccinelle/locks/double_lock.cocci
+    scripts/coccinelle/null/deref_null.cocci
+    scripts/coccinelle/null/kmerr.cocci
+)
+
 usage()
 {
     cat <<'EOF'
@@ -188,43 +203,47 @@ run_sparse()
     say "sparse 通过（${#objs[@]} 个 Airymax 目标各检查一次）"
 }
 
+# 存在的 Airymax 目录；一个都没有时由调用点判负。
+cocci_dirs()
+{
+    local d
+
+    for d in "${AIRY_DIRS[@]}"; do
+        [ -d "${d}" ] && printf '%s\n' "${d}"
+    done
+}
+
+# coccicheck 把 SPFLAGS 追加在最后，spatch 冲突时取最后一个选项，由此把
+# 默认的 --dir $srctree 收窄到单个 Airymax 目录。
+cocci_run()
+{
+    local s="${1}" d="${2}" log="${3}"
+
+    [ -f "${s}" ] || die "缺少 coccinelle 脚本: ${s}"
+    make -s ARCH=x86_64 coccicheck MODE=report J=1 \
+        COCCI="${s}" SPFLAGS="--dir ${d}" >>"${log}" 2>&1
+}
+
 run_coccinelle()
 {
     local log="${LOG:-cocci.log}"
-    local scripts=(
-        scripts/coccinelle/misc/doubleinit.cocci
-        scripts/coccinelle/misc/ifcol.cocci
-        scripts/coccinelle/misc/minmax.cocci
-        scripts/coccinelle/misc/returnvar.cocci
-        scripts/coccinelle/misc/semicolon.cocci
-        scripts/coccinelle/misc/uninitialized_var.cocci
-        scripts/coccinelle/free/ifnullfree.cocci
-        scripts/coccinelle/locks/double_lock.cocci
-        scripts/coccinelle/null/deref_null.cocci
-        scripts/coccinelle/null/kmerr.cocci
-    )
     local s d seen want
     local -a dirs=()
-    for d in "${AIRY_DIRS[@]}"; do
-        [ -d "${d}" ] && dirs+=("${d}")
-    done
+
+    mapfile -t dirs < <(cocci_dirs)
     [ "${#dirs[@]}" -gt 0 ] || die "Airymax 目录一个都不存在，coccinelle 无从附着"
     : >"${log}"
-    for s in "${scripts[@]}"; do
-        [ -f "${s}" ] || die "缺少 coccinelle 脚本: ${s}"
+    for s in "${COCCI_SCRIPTS[@]}"; do
         for d in "${dirs[@]}"; do
-            # coccicheck 把 SPFLAGS 追加在最后，spatch 冲突时取最后一个选项，
-            # 由此把默认的 --dir $srctree 收窄到单个 Airymax 目录。
-            make -s ARCH=x86_64 coccicheck MODE=report J=1 \
-                COCCI="${s}" SPFLAGS="--dir ${d}" >>"${log}" 2>&1 || true
+            cocci_run "${s}" "${d}" "${log}"
         done
     done
     grep -q '^coccicheck failed' "${log}" &&
         die "coccicheck 未跑完即中止（见 ${log}）"
     # 脚本与目录两重循环一共该起多少轮 spatch，日志里就该有多少条命令行。
-    # 少了说明中途失败被 `|| true` 吞掉：只看「有没有 Airymax 发现」会把
-    # 没跑完的那部分当成干净。
-    want=$(( ${#scripts[@]} * ${#dirs[@]} ))
+    # 少了说明中途失败被忽略：只看「有没有 Airymax 发现」会把没跑完的那
+    # 部分当成干净。
+    want=$(( ${#COCCI_SCRIPTS[@]} * ${#dirs[@]} ))
     seen="$(grep -c 'spatch -D report' "${log}")"
     [ "${seen}" -ge "${want}" ] ||
         die "coccicheck 只跑了 ${seen} 轮（应 ${want} 轮），判据未覆盖全部脚本"
@@ -232,7 +251,7 @@ run_coccinelle()
     if grep -E "${pat}" "${log}"; then
         die "Coccinelle 在 Airymax 代码上有发现"
     fi
-    say "Coccinelle 通过（${#scripts[@]} 脚本 × Airymax 目录）"
+    say "Coccinelle 通过（${#COCCI_SCRIPTS[@]} 脚本 × Airymax 目录）"
 }
 
 case "${KIND}" in

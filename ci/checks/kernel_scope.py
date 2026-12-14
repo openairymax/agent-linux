@@ -189,21 +189,40 @@ def parse(argv: list[str]):
     return ap.parse_args(argv)
 
 
+def tree_of(opt) -> Path:
+    """内核子模块目录，相对路径按仓库根展开。"""
+    kernel = opt.kernel or Path("kernel")
+    return kernel if kernel.is_absolute() else opt.root / kernel
+
+
+def checked(kernel: Path) -> bool:
+    """该目录确实以 git 仓库形式检出。"""
+    return kernel.is_dir() and git(kernel, "rev-parse", "--git-dir") is not None
+
+
+def base_of(opt, kernel: Path, table: dict) -> tuple[str | None, int]:
+    """基线引用；不可达且补取失败时按不适用返回 (None, 3)。"""
+    base = opt.base or table["base"]
+    if not legal(base):
+        return None, fail(f"kernel-scope: 基线不是合法引用: {base}", 5)
+    if has(kernel, base):
+        return base, 0
+    if opt.fetch and fetch_base(kernel, base) and has(kernel, base):
+        return base, 0
+    return None, fail(f"kernel-scope: 基线提交不可达: {base}，不适用", 3)
+
+
 def ctx(opt):
     """解析出 (内核目录, 基线, 策略表)；前置条件不成立时返回 (None, 退出码)。"""
     table, code = policy_of(opt)
     if table is None:
         return None, code
-    kernel = opt.kernel or Path("kernel")
-    kernel = kernel if kernel.is_absolute() else opt.root / kernel
-    if not kernel.is_dir() or git(kernel, "rev-parse", "--git-dir") is None:
+    kernel = tree_of(opt)
+    if not checked(kernel):
         return None, fail(f"kernel-scope: 子模块未检出: {kernel}，不适用", 3)
-    base = opt.base or table["base"]
-    if not legal(base):
-        return None, fail(f"kernel-scope: 基线不是合法引用: {base}", 5)
-    if not has(kernel, base):
-        if not opt.fetch or not fetch_base(kernel, base) or not has(kernel, base):
-            return None, fail(f"kernel-scope: 基线提交不可达: {base}，不适用", 3)
+    base, code = base_of(opt, kernel, table)
+    if base is None:
+        return None, code
     return (kernel, base, table), 0
 
 
