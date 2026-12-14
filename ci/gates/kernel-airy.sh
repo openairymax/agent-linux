@@ -50,8 +50,8 @@ readonly AIRY_DIRS=(
 )
 
 readonly SYM_MODS=(
-    security/airy/airy.o
-    kernel/superv/airy_superv.o
+    security/airy/built-in.a
+    kernel/superv/built-in.a
 )
 
 usage()
@@ -127,7 +127,8 @@ check_syms()
         [ -f "${mod}" ] || die "缺少 ${mod}"
     done
     # 两个模块共同链入 vmlinux：全局符号一旦重合，链接顺序就会决定谁生效。
-    # 断言落在模块产物上，文件级重构不再需要同步修改本门禁。
+    # 断言落在目录内的 built-in.a 上：组合对象只参与链接分组、不单独落盘，
+    # 模块产物就是这份归档，文件级重构不再需要同步修改本门禁。
     tmp="$(mktemp -d)"
     a="${tmp}/a.sym"
     b="${tmp}/b.sym"
