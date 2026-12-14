@@ -13,6 +13,8 @@
 # ---------------------------------------------------------------------------
 # 监听面取 security gitlink 而不是 security/**：父仓只能看到子模块指针的
 # 移动，按子目录过滤等于永不触发。
+# 检出按作业定向（ci/ci.sh submodules --read）而非递归：只取门禁实际读到的
+# 子仓，读点由 ci/baseline/gate-reads.tsv 登记并由 check_workflows 规则 29 核对。
 # ===========================================================================
 
 name: security-verify
@@ -27,6 +29,7 @@ on:
       - 'ci/gates/landlock-sandbox.sh'
       - 'ci/gates/ipc-reconcile.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - 'ci/baseline/workflow-budgets.txt'
       - '.github/workflows/security-verify.yml'
@@ -40,6 +43,7 @@ on:
       - 'ci/gates/landlock-sandbox.sh'
       - 'ci/gates/ipc-reconcile.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - 'ci/baseline/workflow-budgets.txt'
       - '.github/workflows/security-verify.yml'
@@ -60,7 +64,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read distro security
 
       # 门禁覆盖策略解析正负例、handled 裁剪、规则上限、出树构建与 ctest、
       # 出厂策略 check、status 读数、spec 与预算接线，以及源码树卫生。
@@ -73,7 +78,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read distro security
 
       # 门禁覆盖 Ring/Capability 差异检测、修复动作顺序与失败语义、三类
       # 消息 TTL、超时降级、容量上限与空输入幂等，以及 spec 与预算接线。

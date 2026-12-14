@@ -29,6 +29,7 @@ on:
       - 'ci/gates/agent-ops.sh'
       - 'ci/gates/memory-ops.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - '.github/workflows/agent-verify.yml'
   push:
@@ -41,6 +42,7 @@ on:
       - 'ci/gates/agent-ops.sh'
       - 'ci/gates/memory-ops.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - '.github/workflows/agent-verify.yml'
 
@@ -60,7 +62,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read distro system
 
       # 门禁覆盖 8 态状态机、六因素健康分降权、令牌与调优、日志组权限与
       # 归档、13 项配置覆盖、迁移/升级本版边界，以及三条失败路径的退出码。
@@ -73,7 +76,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read distro system
 
       # 门禁覆盖块格式与索引一致、碎片整理真实回收、项级迁移与敏感项拒绝、
       # 三级擦除与审计证据、crypto 显式拒绝，以及打包接线的静态判定。

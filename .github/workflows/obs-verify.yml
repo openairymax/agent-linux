@@ -18,6 +18,8 @@
 # 监听面取 system gitlink 而不是 system/obs/**：父仓只能看到子模块指针
 # 的移动，按子目录过滤等于永不触发。其余 system 改动由 c-verify 承担，这里
 # 只多承担一次指针变动后的入口复验。
+# 检出按作业定向（ci/ci.sh submodules --read）而非递归：只取各门禁实际读到的
+# 子仓，读点由 ci/baseline/gate-reads.tsv 登记并由 check_workflows 规则 29 核对。
 # ===========================================================================
 
 name: obs-verify
@@ -34,6 +36,7 @@ on:
       - 'ci/gates/token-obs.sh'
       - 'ci/gates/mem-obs.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - '.github/workflows/obs-verify.yml'
   push:
@@ -48,6 +51,7 @@ on:
       - 'ci/gates/token-obs.sh'
       - 'ci/gates/mem-obs.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - '.github/workflows/obs-verify.yml'
 
@@ -67,7 +71,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read kernel system
 
       # 门禁先判契约（挂载点、tracepoint 字段顺序、map 规格、释放路径），
       # 再以 clang -target bpf 出树编译并核产物，两步都过才算通过。
@@ -82,7 +87,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read system
 
       # 先判「只编排上游 perf、只产出机器可读」，再出树编译并走帮助、
       # 坏参数、缺输入三条入口；宿主有 perf 时追加一次 1 秒真实采样。
@@ -98,7 +104,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read kernel system
 
       - name: token meter contract, build and CLI paths
         run: ci/ci.sh token-obs
@@ -112,7 +119,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read kernel system
 
       - name: memory meter contract, build and CLI paths
         run: ci/ci.sh mem-obs

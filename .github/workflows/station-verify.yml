@@ -22,6 +22,7 @@ on:
       - 'distro'
       - 'ci/gates/station-ops.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - '.github/workflows/station-verify.yml'
   push:
@@ -33,6 +34,7 @@ on:
       - 'distro'
       - 'ci/gates/station-ops.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - '.github/workflows/station-verify.yml'
 
@@ -52,7 +54,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read distro system
 
       # 门禁覆盖八面板 fixture 读数与缺源 unavailable、view/operate/admin
       # 排序与 --yes 二次确认、审计留痕、Web/远程显式拒绝、坏配置退出 3、

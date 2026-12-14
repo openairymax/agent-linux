@@ -28,6 +28,7 @@ on:
       - 'ci/gates/cognition-thinkdual.sh'
       - 'ci/gates/cognition-flow.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - 'ci/baseline/workflow-budgets.txt'
       - '.github/workflows/cognition-verify.yml'
@@ -42,6 +43,7 @@ on:
       - 'ci/gates/cognition-thinkdual.sh'
       - 'ci/gates/cognition-flow.sh'
       - 'ci/lib/**'
+      - 'ci/gates/submodules.sh'
       - 'ci/ci.sh'
       - 'ci/baseline/workflow-budgets.txt'
       - '.github/workflows/cognition-verify.yml'
@@ -62,7 +64,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read cognition distro kernel
 
       # 门禁覆盖文档边界 0.315 的评分、五类模式判定、策略逐字段与默认值
       # 回退、热/冷两种策略更新、审计账本不落原文、退出码，以及 spec、
@@ -76,7 +79,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { submodules: recursive }
+      - name: Checkout submodules read by this job
+        run: ci/ci.sh submodules --read cognition distro kernel
 
       # 门禁覆盖 FAST 单节点与 SLOW 三节点、守卫拒绝、深度超限、补偿后
       # 重试、无备用规划的执行中止、计数与账本一致性、规划与状态退出码，
