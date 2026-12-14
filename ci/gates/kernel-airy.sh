@@ -49,9 +49,9 @@ readonly AIRY_DIRS=(
     kernel/ipc
 )
 
-readonly SYM_OBJS=(
-    security/airy/airy_cap_check.o
-    kernel/superv/airy_cap_check_superv.o
+readonly SYM_MODS=(
+    security/airy/airy.o
+    kernel/superv/airy_superv.o
 )
 
 usage()
@@ -122,20 +122,25 @@ check_arts()
 
 check_syms()
 {
-    local obj
-    for obj in "${SYM_OBJS[@]}"; do
-        [ -f "${obj}" ] || die "缺少 ${obj}"
+    local mod tmp a b
+    for mod in "${SYM_MODS[@]}"; do
+        [ -f "${mod}" ] || die "缺少 ${mod}"
     done
-    # 重命名后的 *_superv 变体不得与宿主模块同名导出：两层用同一份工程
-    # 规范，符号一旦重合，链接顺序就会决定谁生效。
-    nm -g --defined-only "${SYM_OBJS[0]}" | awk '{print $3}' | LC_ALL=C sort -u >a.sym
-    nm -g --defined-only "${SYM_OBJS[1]}" | awk '{print $3}' | LC_ALL=C sort -u >b.sym
-    if comm -12 a.sym b.sym | grep . >/dev/null; then
-        comm -12 a.sym b.sym >&2
-        rm -f a.sym b.sym
-        die "两个对象存在同名全局符号"
+    # 两个模块共同链入 vmlinux：全局符号一旦重合，链接顺序就会决定谁生效。
+    # 断言落在模块产物上，文件级重构不再需要同步修改本门禁。
+    tmp="$(mktemp -d)"
+    a="${tmp}/a.sym"
+    b="${tmp}/b.sym"
+    nm -A -g --defined-only "${SYM_MODS[0]}" | awk 'NF >= 3 { print $3 }' |
+        LC_ALL=C sort -u >"${a}"
+    nm -A -g --defined-only "${SYM_MODS[1]}" | awk 'NF >= 3 { print $3 }' |
+        LC_ALL=C sort -u >"${b}"
+    if comm -12 "${a}" "${b}" | grep . >/dev/null; then
+        comm -12 "${a}" "${b}" >&2
+        rm -rf "${tmp}"
+        die "security/airy 与 kernel/superv 存在同名全局符号"
     fi
-    rm -f a.sym b.sym
+    rm -rf "${tmp}"
     say "符号无冲突"
 }
 
