@@ -68,7 +68,7 @@ iso-publish	-
 kernel-airy	kernel
 kernel-analyze	kernel
 kernel-build	kernel
-kernel-consistency	kernel distro
+kernel-consistency	kernel distro security
 kernel-debugfs	kernel
 kernel-deps	-
 kernel-kselftest	kernel

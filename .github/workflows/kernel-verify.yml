@@ -29,10 +29,12 @@
 # 拆开就要在流水线之间传制品，代价高于收益。矩阵增删由
 # ci/checks/check_workflows.py 约束，不在这里手工放宽。
 # ===========================================================================
-# 说明：kernel 与 distro 在管理仓中是 gitlink（submodule 指针），父仓无法
-# 枚举其内部文件，因此路径过滤器必须显式包含二者以捕获指针变更：内核门禁
-# 读 kernel，kernel-consistency 另读 distro 的版本与配置基线。检出按作业
-# 定向（ci/ci.sh submodules --read）而非递归，读点与 gate-reads.tsv 同源，
+# 说明：kernel、distro、security 在管理仓中是 gitlink（submodule 指针），父仓
+# 无法枚举其内部文件，因此路径过滤器必须显式包含三者以捕获指针变更：内核
+# 门禁读 kernel，kernel-consistency 另读 distro 的版本与配置基线、security
+# 的能力 ID 契约源——run_codegen --check 以 security 的契约为源比对 kernel 与
+# 父仓 sdk/ 的生成产物，漏检出 security 会在 codegen 阶段以缺源失败。检出按
+# 作业定向（ci/ci.sh submodules --read）而非递归，读点与 gate-reads.tsv 同源，
 # 由 check_workflows 规则 29 核对。
 # ===========================================================================
 
@@ -44,6 +46,7 @@ on:
       - '.gitmodules'
       - 'kernel'
       - 'distro'
+      - 'security'
       - 'tools/ci-matrix/**'
       - 'tools/tap/kunit-tap-*.tap'
       - 'tools/tap/kunit_tap_diff.py'
@@ -62,6 +65,7 @@ on:
       - '.gitmodules'
       - 'kernel'
       - 'distro'
+      - 'security'
       - 'tools/ci-matrix/**'
       - 'tools/tap/kunit-tap-*.tap'
       - 'tools/tap/kunit_tap_diff.py'
@@ -160,7 +164,7 @@ jobs:
         # fetch-depth: 2 供提交信息门禁读取 PR 头提交的父提交；子仓按读点定向检出。
         with: { fetch-depth: 2 }
       - name: Checkout submodules read by this job
-        run: ci/ci.sh submodules --read kernel distro
+        run: ci/ci.sh submodules --read kernel distro security
 
       - name: Install analysis and runtime test tools
         run: ci/ci.sh kernel-deps --kind verify
