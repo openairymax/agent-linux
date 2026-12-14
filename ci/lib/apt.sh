@@ -20,6 +20,7 @@
 
 : "${APT_TIMEOUT:=900}"
 : "${APT_TRIES:=3}"
+: "${APT_SRC_DIR:=/etc/apt/sources.list.d}"
 APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30
           -o Acquire::https::Timeout=30)
 
@@ -55,9 +56,40 @@ _apt_run()
     return 1
 }
 
+# 托管 runner 镜像预装了 packages.microsoft.com 源；该源返回 403 时 apt 判
+# 「no longer signed」并令 update 整轮退 100，连 Ubuntu 源里的交叉工具链也
+# 一起装不上。本仓依赖全部来自发行版归档，update 时把该第三方源隔离到临时
+# sourceparts：不改宿主 /etc/apt，也不吞掉归档源自身的失败。
+_apt_srcparts()
+{
+    local src="$1" dst="$2" f name
+
+    mkdir -p "${dst}" || return 1
+    [ -d "${src}" ] || return 0
+    for f in "${src}"/*.list "${src}"/*.sources; do
+        [ -f "${f}" ] || continue
+        name="${f##*/}"
+        if [ "${GITHUB_ACTIONS:-}" = true ] &&
+            grep -qs 'packages\.microsoft\.com' "${f}"; then
+            _apt_note "跳过托管 runner 的第三方源（不可达会令 update 整轮失败）: ${name}"
+            continue
+        fi
+        ln -s "${f}" "${dst}/${name}" || return 1
+    done
+}
+
 apt_sync()
 {
-    _apt_run update -qq
+    local dir rc=0
+
+    dir="$(mktemp -d)" || return 1
+    if ! _apt_srcparts "${APT_SRC_DIR}" "${dir}"; then
+        rm -rf "${dir}"
+        return 1
+    fi
+    _apt_run update -qq -o "Dir::Etc::sourceparts=${dir}" || rc=$?
+    rm -rf "${dir}"
+    return "${rc}"
 }
 
 apt_install()

@@ -16,6 +16,7 @@
 #
 # PATH 收窄到只有桩与必需工具：宿主机若真装了 qemu，第三个用例就失去了
 # 意义。sudo 桩对 `-n chmod` 一律拒绝，让 KVM 分支走确定的降级路径。
+# mktemp/ln/grep 是 apt_sync 建临时 sourceparts 的依赖，必须留在窄 PATH 里。
 #
 # 用法: bash ci/tests/test_qemu_setup.sh
 # 退出码: 0 全部通过；1 有断言失败。
@@ -40,7 +41,7 @@ cp "${ROOT}/ci/lib/log.sh" "${ROOT}/ci/lib/host.sh" "${ROOT}/ci/lib/apt.sh" \
 : >"${STUB_NINST}"
 
 # 收窄后的 PATH：只放门禁真正用到的那几条命令，其余一律不可见。
-for c in bash env dirname id timeout head chmod wc mkdir cat rm; do
+for c in bash env dirname id timeout head chmod wc mkdir cat rm mktemp ln grep; do
     ln -s "$(command -v "${c}")" "${tmp}/bin/${c}"
 done
 
