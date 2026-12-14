@@ -16,6 +16,10 @@
 #          平台功能面 P-07 的调试面交付物。每条单独记出处，避免读者误以为
 #          它在卡片声明里。
 #
+# 基线一旦落到卡片提交之后，allow 的命中数会自然为 0——卡片文件集不再位于
+# diff 窗口内。这不算白名单失效：allow 是本版的声明集索引，不是当次运行的
+# 统计量；窗口内改动的合规性由 grant 逐文件承担。
+#
 # 判据只读 `Kconfig*` 里新增的 CONFIG_*：`.kunitconfig` 是给 KUnit 选择既有
 # 符号，不是往内核里加开关。
 #
@@ -91,3 +95,111 @@ source = "平台功能面 P-07（注册与摘除两条 KUnit）"
 [[grant]]
 path = "kernel/security/airy/.kunitconfig"
 source = "平台功能面 P-07（调试面用例需要既有 CONFIG_DEBUG_FS）"
+
+# 静态告警清偿（§17.24.97 七）：判据启用后的首次真跑暴露 30 条存量告警，
+# 逐条按根因处置的结果落在下面四组。删类改动全部依据 DR-1「仅有实现而无
+# 调用方视为未交付」——留着它们，22 条「未声明符号」就永远收敛不了，只能
+# 靠登记表把它们写成长期豁免，而那正是登记表不该承担的事。
+[[grant]]
+path = "kernel/kernel/log/airy_log_internal.h"
+source = "§17.24.97 七（内部头补 airy_log_* 声明）"
+
+[[grant]]
+path = "kernel/kernel/log/airy_log_kern.c"
+source = "§17.24.97 七（改用内部头，消三条未声明符号）"
+
+[[grant]]
+path = "kernel/kernel/corekern/locking/airy_locking.h"
+source = "§17.24.97 七（锁声明内联到私有头）"
+
+[[grant]]
+path = "kernel/kernel/corekern/locking/airy_locking.c"
+source = "§17.24.97 七（锁声明内联到私有头）"
+
+[[grant]]
+path = "kernel/kernel/corekern/api/airy_kern_api.c"
+source = "§17.24.97 七（改由私有头声明，删重复定义）"
+
+[[grant]]
+path = "kernel/kernel/corekern/Kbuild"
+source = "§17.24.97 七（移除已删子目录的构建项）"
+
+[[grant]]
+path = "kernel/kernel/corekern/bpf/Kbuild"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/bpf/airy_bpf_probe.c"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/bpf/airy_struct_ops.c"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/irq/Kbuild"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/irq/airy_irq.c"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/memory/Kbuild"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/memory/airy_mem_alloc.c"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/object/Kbuild"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/object/airy_object.c"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/time/Kbuild"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/time/airy_time.c"
+source = "§17.24.97 七（DR-1：无调用方，整目录移除）"
+
+[[grant]]
+path = "kernel/kernel/corekern/sched/Kbuild"
+source = "§17.24.97 七（移除 MCS 映射项的构建项）"
+
+[[grant]]
+path = "kernel/kernel/corekern/sched/stc_mcs_map.c"
+source = "§17.24.97 七（DR-1：0.0.5 不实装 MCS）"
+
+[[grant]]
+path = "kernel/kernel/superv/Kbuild"
+source = "§17.24.97 七（移除已删包装的构建项）"
+
+[[grant]]
+path = "kernel/kernel/superv/airy_cap_check_superv.c"
+source = "§17.24.97 七（SSoT：capability 检查已直达 security/airy，包装成第二入口）"
+
+[[grant]]
+path = "kernel/kernel/superv/airy_eventfd_superv.c"
+source = "§17.24.97 七（SSoT：eventfd 已直达 security/airy，包装成第二入口）"
+
+[[grant]]
+path = "kernel/kernel/superv/airy_ipc_freeze_superv.c"
+source = "§17.24.97 七（SSoT：IPC 冻结已直达 security/airy，包装成第二入口）"
+
+[[grant]]
+path = "kernel/security/airy/airy_lsm.c"
+source = "§17.24.97 七（稀疏类型告警：指针宽度转换显式化）"
+
+[[grant]]
+path = "kernel/security/airy/airy_eventfd.c"
+source = "§17.24.97 七（文件尾换行）"
+
+[[grant]]
+path = "kernel/README_zh.md"
+source = "§17.24.97 七（计数与流水线名对齐实况）"
