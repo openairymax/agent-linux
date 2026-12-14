@@ -73,7 +73,7 @@ want()
     local out="$1" code="$2" what="$3"; shift 3
     local pat
     for pat in "$@"; do
-        printf '%s\n' "${out}" | grep -qxF "${pat}" ||
+        grep -qxF <<<"${out}" "${pat}" ||
             bad "${what}: 缺行 \"${pat}\""
     done
     [ "${RC}" -eq "${code}" ] ||
@@ -172,8 +172,8 @@ want "${out}" 0 "屏幕背光可用" "CLASS backlight PASS node=intel_backlight,
 
 good
 out=$(run --json); RC=$?
-printf '%s\n' "${out}" | grep -q '"classes"' || bad "JSON: 缺 classes"
-printf '%s\n' "${out}" | grep -q '"accept": true' || bad "JSON: 选机结论缺失"
+grep -q <<<"${out}" '"classes"' || bad "JSON: 缺 classes"
+grep -q <<<"${out}" '"accept": true' || bad "JSON: 选机结论缺失"
 [ "${RC}" -eq 0 ] || bad "JSON: 退出码 ${RC}"
 
 out=$(run --class nosuch); RC=$?

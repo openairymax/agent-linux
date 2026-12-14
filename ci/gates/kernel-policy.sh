@@ -118,7 +118,7 @@ chk_generated()
         bad "示例与内核侧生成物不一致，请重跑 dsl_compile.py"
     fi
     for f in "${EXAMPLE_HDR}" "${KERNEL_HDR}"; do
-        sed -n '1p' "${f}" | grep -q 'SPDX-License-Identifier:' ||
+        sed -n '1p' "${f}" | grep 'SPDX-License-Identifier:' >/dev/null ||
             bad "$(basename "${f}"): 首行缺少 SPDX"
         have 'DO NOT EDIT' "${f}" "$(basename "${f}"): 缺少禁止手改标记"
         have 'airy_policy_uring_guard_table' "${f}" \
@@ -196,7 +196,7 @@ chk_headers()
 
     group "文件头与流水线"
     for f in "${CONSUMER}" "${KERNEL_HDR}"; do
-        sed -n '1,5p' "${f}" | grep -q 'Copyright' ||
+        sed -n '1,5p' "${f}" | grep 'Copyright' >/dev/null ||
             bad "$(basename "${f}"): 缺少版权行"
     done
     have 'ci/ci\.sh kernel-policy' "${WORKFLOW}" \

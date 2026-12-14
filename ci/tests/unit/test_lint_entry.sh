@@ -24,7 +24,7 @@ if [ "${rc}" -ne 2 ]; then
     printf 'FAIL 未知开关未抵达参数解析（rc=%s）\n%s\n' "${rc}" "${out}" >&2
     exit 1
 fi
-if ! printf '%s' "${out}" | grep -q '未知参数'; then
+if ! grep -q <<<"${out}" '未知参数'; then
     printf 'FAIL 未知开关的拒绝理由未出现\n%s\n' "${out}" >&2
     exit 1
 fi

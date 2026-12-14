@@ -204,7 +204,7 @@ run --tag v0.0.4 --repo o/r --dir "${OUT}" >/dev/null 2>&1
 cp "${OUT}/channel.json" "${OUT}/channel-aarch64.json"
 out="$(run --tag v0.0.4 --repo o/r --dir "${OUT}" --name channel-aarch64.json)"
 check "aarch64 清单独立挂载" 0 "$?" "${out}" "已发布"
-awk '$2 == "channel-aarch64.json"' "${FAKE}/state/rel" | grep -q . &&
+awk '$2 == "channel-aarch64.json"' "${FAKE}/state/rel" | grep . >/dev/null &&
     ok "页面出现 channel-aarch64.json" || bad "页面缺 channel-aarch64.json"
 [ "$(count)" -eq 1 ] && ok "x86_64 清单仍在" || bad "x86_64 清单被顶替"
 
@@ -220,7 +220,7 @@ if grep -q stale "${FAKE}/state/bytes/3" 2>/dev/null; then
 else
     ok "旧资产连同字节一并收回"
 fi
-awk '$2 == "channel.json" && $1 != 3' "${FAKE}/state/rel" | grep -q . &&
+awk '$2 == "channel.json" && $1 != 3' "${FAKE}/state/rel" | grep . >/dev/null &&
     ok "页面指向新资产 id" || bad "页面仍指向旧 id"
 
 # 历史轮次可能留下多件同名资产：一次清空，而不是只删第一件。

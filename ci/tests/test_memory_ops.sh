@@ -51,7 +51,7 @@ check()
         printf '%s\n' "${out}" >&2
         return
     fi
-    if [ -n "${needle}" ] && ! printf '%s' "${out}" | grep -qF -- "${needle}"; then
+    if [ -n "${needle}" ] && ! grep -qF <<<"${out}" -- "${needle}"; then
         bad "${name}（输出缺「${needle}」）"
         printf '%s\n' "${out}" >&2
         return
@@ -63,11 +63,11 @@ check()
 seed
 out="$(run)"; rc=$?
 check "真实树判 0" 0 "${rc}" "${out}" "memory-ops 门禁通过"
-printf '%s' "${out}" | grep -qF 'format=ok index=ok' &&
+grep -qF <<<"${out}" 'format=ok index=ok' &&
     ok "块格式与索引一致" || bad "数据面未跑"
-printf '%s' "${out}" | grep -qF 'crypto=3' &&
+grep -qF <<<"${out}" 'crypto=3' &&
     ok "crypto 显式拒绝为 3" || bad "crypto 样本未跑"
-printf '%s' "${out}" | grep -qF 'sensitive=rejected' &&
+grep -qF <<<"${out}" 'sensitive=rejected' &&
     ok "敏感项迁移被拒" || bad "敏感项样本未跑"
 
 # 负向：缺模块

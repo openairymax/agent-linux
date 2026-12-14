@@ -79,7 +79,7 @@ matrix()
             expect="${expect} airymaxos-kernel-${sub}"
         done
         for pkg in ${expect}; do
-            printf '%s\n' "${got}" | grep -qx "${pkg} ${arch}" ||
+            grep -qx <<<"${got}" "${pkg} ${arch}" ||
                 die "${arch} 缺少 ${pkg}"
         done
         set -- ${expect}

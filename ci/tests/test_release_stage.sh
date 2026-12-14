@@ -179,7 +179,7 @@ check()
         fails=$((fails + 1))
         return 0
     fi
-    if [ -n "${pat}" ] && ! printf '%s' "${out}" | grep -qF -- "${pat}"; then
+    if [ -n "${pat}" ] && ! grep -qF <<<"${out}" -- "${pat}"; then
         printf 'FAIL %s: 输出缺少 "%s"\n%s\n' "${name}" "${pat}" "${out}"
         fails=$((fails + 1))
         return 0

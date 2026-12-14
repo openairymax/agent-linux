@@ -89,7 +89,7 @@ expect()
         printf '%s\n' "${out}" >&2
         return
     fi
-    if [ -n "${want_text}" ] && ! printf '%s' "${out}" | grep -qF -- "${want_text}"; then
+    if [ -n "${want_text}" ] && ! grep -qF <<<"${out}" -- "${want_text}"; then
         bad "${name}（输出缺「${want_text}」）"
         printf '%s\n' "${out}" >&2
         return

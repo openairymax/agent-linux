@@ -68,7 +68,7 @@ has()
 {
     local name="$1" line="$2"
 
-    if printf '%s\n' "${out}" | grep -qxF -- "${line}"; then
+    if grep -qxF <<<"${out}" -- "${line}"; then
         ok "${name}"
     else
         bad "${name}（缺行「${line}」）"
@@ -80,7 +80,7 @@ lacks()
 {
     local name="$1" line="$2"
 
-    if printf '%s\n' "${out}" | grep -qxF -- "${line}"; then
+    if grep -qxF <<<"${out}" -- "${line}"; then
         bad "${name}（不应出现「${line}」）"
         printf '%s\n' "${out}" >&2
     else

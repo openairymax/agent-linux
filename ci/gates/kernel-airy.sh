@@ -103,7 +103,7 @@ check_btf()
     group "BTF 基线"
     # Linux 6.6 由 gen_btf() 把 BTF 内嵌进 .BTF 段，不产出独立文件
     # （OS-KER-106 / OS-OBS-012），因此断言段存在而不是断言文件存在。
-    readelf -S vmlinux | grep -q '\.BTF' ||
+    readelf -S vmlinux | grep '\.BTF' >/dev/null ||
         die "vmlinux 缺少 .BTF 段（CONFIG_DEBUG_INFO_BTF 未生效）"
     say "vmlinux 带 .BTF 段"
     endgroup
@@ -130,7 +130,7 @@ check_syms()
     # 规范，符号一旦重合，链接顺序就会决定谁生效。
     nm -g --defined-only "${SYM_OBJS[0]}" | awk '{print $3}' | LC_ALL=C sort -u >a.sym
     nm -g --defined-only "${SYM_OBJS[1]}" | awk '{print $3}' | LC_ALL=C sort -u >b.sym
-    if comm -12 a.sym b.sym | grep -q .; then
+    if comm -12 a.sym b.sym | grep . >/dev/null; then
         comm -12 a.sym b.sym >&2
         rm -f a.sym b.sym
         die "两个对象存在同名全局符号"
@@ -163,7 +163,7 @@ check_spdx()
     shift
     local f bad=0
     for f in "$@"; do
-        head -1 "${f}" | grep -qF "SPDX-License-Identifier: ${expected}" || {
+        head -1 "${f}" | grep -F "SPDX-License-Identifier: ${expected}" >/dev/null || {
             note "${f} 须声明 'SPDX-License-Identifier: ${expected}'"
             bad=1
         }

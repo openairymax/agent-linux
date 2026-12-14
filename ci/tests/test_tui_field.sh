@@ -90,11 +90,11 @@ expect "采集器夹具写入退出 0" 0 "$?" "${out}"
 REC="${tmp}/out/x86_64-fixture-ime-recover.field"
 if [ -f "${REC}" ]; then
     ok "记录落盘"
-    head -n 1 "${REC}" | grep -qx 'AIRYMAX-TUI-FIELD/1' && ok "起始标记" || bad "起始标记"
+    head -n 1 "${REC}" | grep -x 'AIRYMAX-TUI-FIELD/1' >/dev/null && ok "起始标记" || bad "起始标记"
     grep -qx 'evidence=fixture' "${REC}" && ok "夹具标记" || bad "夹具标记"
     grep -qx 'case=fixture-ime-recover' "${REC}" && ok "用例前缀" || bad "用例前缀"
     grep -Eq '^screenshot=[0-9a-f]{64}$' "${REC}" && ok "截图摘要" || bad "截图摘要"
-    tail -n 1 "${REC}" | grep -qx 'AIRYMAX-TUI-FIELD-END' && ok "结束标记" || bad "结束标记"
+    tail -n 1 "${REC}" | grep -x 'AIRYMAX-TUI-FIELD-END' >/dev/null && ok "结束标记" || bad "结束标记"
 else
     bad "记录未落盘: ${REC}"
 fi

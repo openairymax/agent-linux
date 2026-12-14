@@ -74,7 +74,7 @@ check()
         printf '%s\n' "${out}" >&2
         return
     fi
-    if [ -n "${needle}" ] && ! printf '%s' "${out}" | grep -qF -- "${needle}"; then
+    if [ -n "${needle}" ] && ! grep -qF <<<"${out}" -- "${needle}"; then
         bad "${name}（输出缺「${needle}」）"
         printf '%s\n' "${out}" >&2
         return

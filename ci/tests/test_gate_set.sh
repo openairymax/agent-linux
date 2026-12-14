@@ -47,7 +47,7 @@ assert()
 {
     local label="$1" want="$2" needle="$3"
 
-    if [ "${code}" -eq "${want}" ] && printf '%s' "${out}" | grep -qF "${needle}"; then
+    if [ "${code}" -eq "${want}" ] && grep -qF <<<"${out}" "${needle}"; then
         printf 'ok   %s\n' "${label}"
         return 0
     fi
@@ -133,7 +133,7 @@ pairs="$(sed -n '/^STEPS=(/,/^)/p' "${GATE}" \
 for script in "${ROOT}"/ci/gates/*.sh; do
     base="$(basename "${script}" .sh)"
     for id in $(sed -n '1,6p' "${script}" | grep -o 'QG-[0-9][0-9]' | sort -u); do
-        if printf '%s\n' "${pairs}" | grep -qx "${id} ${base}"; then
+        if grep -qx <<<"${pairs}" "${id} ${base}"; then
             printf 'ok   编号登记 %s → %s\n' "${id}" "${base}"
         else
             printf 'FAIL 编号登记 %s 不属于 %s\n' "${id}" "${base}" >&2

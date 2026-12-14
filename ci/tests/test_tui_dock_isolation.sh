@@ -44,7 +44,7 @@ want()
 {
     local label="$1" expect="$2" needle="$3"
 
-    if [ "${code}" -eq "${expect}" ] && printf '%s' "${out}" | grep -qF "${needle}"; then
+    if [ "${code}" -eq "${expect}" ] && grep -qF <<<"${out}" "${needle}"; then
         printf 'ok   %s\n' "${label}"
         return 0
     fi

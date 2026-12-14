@@ -106,7 +106,7 @@ endgroup
 [ -f arch/x86/boot/bzImage ] || die "缺少 arch/x86/boot/bzImage"
 [ -f vmlinux ] || die "缺少 vmlinux"
 
-readelf -S vmlinux | grep -q '\.BTF' ||
+readelf -S vmlinux | grep '\.BTF' >/dev/null ||
     die "vmlinux 缺少 .BTF 段（CONFIG_DEBUG_INFO_BTF 未生效）"
 
 say "产物就绪: bzImage + vmlinux(.BTF)"

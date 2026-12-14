@@ -84,7 +84,7 @@ has()
 
     shift 2
     out="$("$@" 2>&1)"
-    if printf '%s' "${out}" | grep -q -- "${pat}"; then
+    if grep -q <<<"${out}" -- "${pat}"; then
         ok=$(( ok + 1 ))
         printf 'ok   %s\n' "${desc}"
     else

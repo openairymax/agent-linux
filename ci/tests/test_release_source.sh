@@ -82,7 +82,7 @@ expect()
         printf '%s\n' "${out}" >&2
         return 0
     fi
-    if [ -n "${needle}" ] && ! printf '%s' "${out}" | grep -qF "${needle}"; then
+    if [ -n "${needle}" ] && ! grep -qF <<<"${out}" "${needle}"; then
         bad "${name}（输出缺少「${needle}」）"
         printf '%s\n' "${out}" >&2
         return 0
@@ -107,19 +107,19 @@ for want in agent-linux-0.0.4/ci/ci.sh \
             agent-linux-0.0.4/kernel/include/linux/sched.h \
             agent-linux-0.0.4/services/README.md \
             agent-linux-0.0.4/SOURCES; do
-    printf '%s\n' "${list}" | grep -qxF "${want}" && continue
+    grep -qxF <<<"${list}" "${want}" && continue
     bad "归档缺少 ${want}"
 done
 ok "子仓内容与 SOURCES 均在归档内"
 
-printf '%s\n' "${list}" | grep -q '/\.git/' &&
+grep -q <<<"${list}" '/\.git/' &&
     bad "归档混入 .git 目录" || ok "归档不含 .git"
 
 srcs="$(tar -xOf "${tarx}" agent-linux-0.0.4/SOURCES)"
 sub="$(git -C "${tmp}/super" rev-parse HEAD:kernel)"
-printf '%s' "${srcs}" | grep -qxF "agent-linux $(git -C "${tmp}/super" rev-parse HEAD)" &&
+grep -qxF <<<"${srcs}" "agent-linux $(git -C "${tmp}/super" rev-parse HEAD)" &&
     ok "SOURCES 记录了超项目提交" || bad "SOURCES 缺超项目提交"
-printf '%s' "${srcs}" | grep -qxF "${sub} kernel" &&
+grep -qxF <<<"${srcs}" "${sub} kernel" &&
     ok "SOURCES 记录了子仓 gitlink 提交" || bad "SOURCES 缺子仓提交"
 
 # 未初始化的子仓：git submodule status 以 `-` 开头，必须判负而不是少导出。

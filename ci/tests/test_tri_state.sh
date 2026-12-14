@@ -49,7 +49,7 @@ try()
 
 expect()
 {
-    if [ "${rc}" -ne "$2" ] || ! printf '%s' "${out}" | grep -qF "$3"; then
+    if [ "${rc}" -ne "$2" ] || ! grep -qF <<<"${out}" "$3"; then
         printf 'FAIL %s（rc=%s，期望 %s，判据「%s」）\n' "$1" "${rc}" "$2" "$3"
         printf '%s\n' "${out}" >&2
         fails=$((fails + 1))

@@ -52,7 +52,7 @@ check()
         printf '%s\n' "${out}" >&2
         return
     fi
-    if [ -n "${needle}" ] && ! printf '%s' "${out}" | grep -qF -- "${needle}"; then
+    if [ -n "${needle}" ] && ! grep -qF <<<"${out}" -- "${needle}"; then
         bad "${name}（输出缺「${needle}」）"
         printf '%s\n' "${out}" >&2
         return
@@ -64,9 +64,9 @@ check()
 seed
 out="$(run)"; rc=$?
 check "真实树判 0" 0 "${rc}" "${out}" "== system-inventory passed =="
-printf '%s' "${out}" | grep -qF '三面干净判 0' &&
+grep -qF <<<"${out}" '三面干净判 0' &&
     ok "行为面干净样本判 0" || bad "行为面干净样本未跑"
-printf '%s' "${out}" | grep -qF '证据缺失判 3' &&
+grep -qF <<<"${out}" '证据缺失判 3' &&
     ok "行为面缺证样本判 3" || bad "行为面缺证样本未跑"
 
 # 负向：包装脚本不转交 system

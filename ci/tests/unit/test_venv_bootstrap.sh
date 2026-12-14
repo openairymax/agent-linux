@@ -93,7 +93,7 @@ expect()
         printf '%s\n' "${out}" >&2
         return
     fi
-    if [ -n "${want_text}" ] && ! printf '%s' "${out}" | grep -qF -- "${want_text}"; then
+    if [ -n "${want_text}" ] && ! grep -qF <<<"${out}" -- "${want_text}"; then
         bad "${name}（输出缺「${want_text}」）"
         printf '%s\n' "${out}" >&2
         return
@@ -138,7 +138,7 @@ FAKE_PY=3.12.0 expect "解释器升级后重装" 0 "已安装 1 份依赖清单"
 # 树内目录必须拒绝：虚拟环境属于构建产物，不进源码树。
 out="$(run --dir "${FX}/tools/.venv")"
 rc=$?
-if [ "${rc}" = 1 ] && printf '%s' "${out}" | grep -qF "拒绝在源码树内"; then
+if [ "${rc}" = 1 ] && grep -qF <<<"${out}" "拒绝在源码树内"; then
     ok "拒绝树内目录"
 else
     bad "拒绝树内目录（rc=${rc}）"

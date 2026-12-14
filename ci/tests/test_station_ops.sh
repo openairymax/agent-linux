@@ -58,7 +58,7 @@ check()
         printf '%s\n' "${out}" >&2
         return
     fi
-    if [ -n "${needle}" ] && ! printf '%s' "${out}" | grep -qF -- "${needle}"; then
+    if [ -n "${needle}" ] && ! grep -qF <<<"${out}" -- "${needle}"; then
         bad "${name}（输出缺「${needle}」）"
         printf '%s\n' "${out}" >&2
         return
@@ -70,11 +70,11 @@ check()
 seed
 out="$(run)"; rc=$?
 check "真实树判 0" 0 "${rc}" "${out}" "station-ops 门禁通过"
-printf '%s' "${out}" | grep -qF 'panels=8 ok' &&
+grep -qF <<<"${out}" 'panels=8 ok' &&
     ok "八面板就绪" || bad "八面板未跑"
-printf '%s' "${out}" | grep -qF 'frame=30x100/4x8 ok' &&
+grep -qF <<<"${out}" 'frame=30x100/4x8 ok' &&
     ok "渲染帧尺寸收敛" || bad "渲染帧未跑"
-printf '%s' "${out}" | grep -qF 'default.conf=ok' &&
+grep -qF <<<"${out}" 'default.conf=ok' &&
     ok "出厂配置与默认一致" || bad "出厂配置未跑"
 
 # 负向：缺模块 / 缺测试

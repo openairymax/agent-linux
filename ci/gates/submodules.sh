@@ -69,7 +69,7 @@ if [ "${#read_set[@]}" -gt 0 ]; then
     [ -f .gitmodules ] || die ".gitmodules 不存在，读点无从对照"
     sub_paths=$(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}')
     for top in "${read_set[@]}"; do
-        printf '%s\n' "${sub_paths}" | grep -qx "${top}" ||
+        grep -qx <<<"${sub_paths}" "${top}" ||
             die "读点 ${top} 未在 .gitmodules 登记"
     done
     subs=("${read_set[@]}")
@@ -84,7 +84,7 @@ if [ "${assemble}" -eq 1 ]; then
     [ "${#declared[@]}" -gt 0 ] || die "distro/specs 未声明任何源码子树"
     sub_paths=$(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}')
     for top in "${declared[@]}"; do
-        if printf '%s\n' "${sub_paths}" | grep -qx "${top}"; then
+        if grep -qx <<<"${sub_paths}" "${top}"; then
             subs+=("${top}")
         elif [ ! -d "${top}" ]; then
             die "配方引用的源码树不在树内: ${top}"

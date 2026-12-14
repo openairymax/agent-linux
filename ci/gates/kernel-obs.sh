@@ -129,12 +129,12 @@ chk_headers()
     group "文件头"
     for f in "${OBS}"/*.c "${OBS}"/*.h; do
         [ -f "${f}" ] || continue
-        sed -n '1p' "${f}" | grep -q 'SPDX-License-Identifier: GPL-2.0-only' ||
+        sed -n '1p' "${f}" | grep 'SPDX-License-Identifier: GPL-2.0-only' >/dev/null ||
             bad "$(basename "${f}"): 首行缺少 SPDX"
-        sed -n '1,5p' "${f}" | grep -q 'Copyright' ||
+        sed -n '1,5p' "${f}" | grep 'Copyright' >/dev/null ||
             bad "$(basename "${f}"): 缺少版权行"
     done
-    sed -n '1p' "${OBS}/Kbuild" | grep -q 'SPDX-License-Identifier: GPL-2.0-only' ||
+    sed -n '1p' "${OBS}/Kbuild" | grep 'SPDX-License-Identifier: GPL-2.0-only' >/dev/null ||
         bad "Kbuild: 首行缺少 SPDX"
     endgroup
 }

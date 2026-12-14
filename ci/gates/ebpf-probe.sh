@@ -89,7 +89,7 @@ probe_ok()
         bad "${sym}: 未以非 static 符号定义"
         return
     fi
-    if printf '%s\n' "${ctx}" | grep -qE 'notrace|__always_inline'; then
+    if grep -qE <<<"${ctx}" 'notrace|__always_inline'; then
         bad "${sym}: 带 notrace/__always_inline，不可挂 kprobe"
     fi
 }
@@ -233,7 +233,7 @@ chk_obj()
     if [ "${size}" -ge 65536 ]; then
         bad "字节码 ${size} 字节，超过 64 KB（OS-KER-115）"
     fi
-    if ! readelf -S "${obj}" 2>/dev/null | grep -qF '.BTF'; then
+    if ! readelf -S "${obj}" 2>/dev/null | grep -F '.BTF' >/dev/null; then
         bad "字节码缺少 .BTF 段"
     fi
 }

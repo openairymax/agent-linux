@@ -53,7 +53,7 @@ check()
         printf '%s\n' "${out}" >&2
         return
     fi
-    if [ -n "${needle}" ] && ! printf '%s' "${out}" | grep -qF -- "${needle}"; then
+    if [ -n "${needle}" ] && ! grep -qF <<<"${out}" -- "${needle}"; then
         bad "${name}（输出缺「${needle}」）"
         printf '%s\n' "${out}" >&2
         return
@@ -65,9 +65,9 @@ check()
 seed
 out="$(run)"; rc=$?
 check "真实树判 0" 0 "${rc}" "${out}" "== model-manifest passed =="
-printf '%s' "${out}" | grep -qF 'install/status/verify 按 0/10 契约收敛' &&
+grep -qF <<<"${out}" 'install/status/verify 按 0/10 契约收敛' &&
     ok "实物面契约收敛" || bad "实物面未跑"
-printf '%s' "${out}" | grep -qF '篡改被识别为 digest-mismatch' &&
+grep -qF <<<"${out}" '篡改被识别为 digest-mismatch' &&
     ok "篡改判 1 被识别" || bad "篡改样本未跑"
 
 # 负向：入口丢失

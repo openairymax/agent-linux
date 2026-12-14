@@ -191,7 +191,7 @@ src_old()
     local d="$1"
 
     if sed '/^%changelog$/,$d' "${d}/distro/specs/airymaxos-release.spec" \
-        2>/dev/null | grep -qF 'airymaxos-default.jpg'; then
+        2>/dev/null | grep -F 'airymaxos-default.jpg' >/dev/null; then
         bad "papers/legacy: 配方仍引用旧别名 airymaxos-default.jpg"
     fi
     if grep -rqF 'airymaxos-default.jpg' "${d}/distro/desktop/wallpaper" \

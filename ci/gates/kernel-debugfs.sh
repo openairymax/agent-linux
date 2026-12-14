@@ -131,7 +131,7 @@ chk_headers()
     sed -n '1p' "${DBG}" |
         grep -q 'SPDX-License-Identifier: GPL-2.0-only' ||
         bad "调试面源文件首行缺少 SPDX"
-    sed -n '1,5p' "${DBG}" | grep -q 'Copyright' ||
+    sed -n '1,5p' "${DBG}" | grep 'Copyright' >/dev/null ||
         bad "调试面源文件缺少版权行"
     endgroup
 }

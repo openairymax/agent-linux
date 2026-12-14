@@ -128,7 +128,7 @@ scan_asc()
     local name="$1" hit="$2"
 
     [ -s "${hit}" ] || die "空署名或空公钥: ${name}"
-    if head -n 1 "${hit}" | grep -q 'BEGIN PGP PUBLIC KEY BLOCK'; then
+    if head -n 1 "${hit}" | grep 'BEGIN PGP PUBLIC KEY BLOCK' >/dev/null; then
         SUM_KEYS=$((SUM_KEYS + 1))
         return 0
     fi

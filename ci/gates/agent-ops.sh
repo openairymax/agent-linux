@@ -175,7 +175,7 @@ for verb in migrate upgrade; do
     rc=0
     text="$(agent "${verb}" 1 2>&1 >/dev/null)" || rc=$?
     [ "${rc}" -eq 3 ] || bad "${verb} 退出码 ${rc}，期望 3"
-    printf '%s\n' "${text}" | grep -q '本版单节点不提供' \
+    grep -q <<<"${text}" '本版单节点不提供' \
         || bad "${verb} 未声明本版边界"
 done
 endgroup

@@ -93,7 +93,7 @@ check_art()
     names="$(gh api --paginate "repos/${REPO}/actions/runs/${RUN}/artifacts?per_page=100" \
         --jq '.artifacts[].name' 2>/dev/null)" ||
         die "读不到运行 ${RUN} 的制品清单（${REPO}）"
-    printf '%s\n' "${names}" | grep -qxF "${ART}" ||
+    grep -qxF <<<"${names}" "${ART}" ||
         {
             err "运行 ${RUN} 不含制品 ${ART}：publish_run 须指向产出该制品的 release 构建轮"
             exit "${EINVAL}"

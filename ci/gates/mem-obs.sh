@@ -154,7 +154,7 @@ chk_lit_keys()
 	fi
 	for p in agent_id used_kb quota_kb alert_state usage_ppm \
 		 l2_page_in_total l3_read_bytes l4_pattern_drop_total; do
-		printf '%s\n' "${lit}" | grep -qx "${p}" ||
+		grep -qx <<<"${lit}" "${p}" ||
 			bad "缺少键 ${p}"
 	done
 }
@@ -174,7 +174,7 @@ chk_entry_keys()
 	fi
 	for p in $(grep -o '"[a-z0-9_]*_kb"' "${SRC}" |
 		   LC_ALL=C sort -u | tr -d '"'); do
-		printf '%s\n' "${lit}" | grep -qx "${p}" ||
+		grep -qx <<<"${lit}" "${p}" ||
 			bad "内核未输出入口使用的键 ${p}"
 	done
 }

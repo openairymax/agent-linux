@@ -47,7 +47,7 @@ check()
         printf '%s\n' "${out}" >&2
         return
     fi
-    if [ -n "${needle}" ] && ! printf '%s' "${out}" | grep -qF -- "${needle}"; then
+    if [ -n "${needle}" ] && ! grep -qF <<<"${out}" -- "${needle}"; then
         bad "${name}（输出缺「${needle}」）"
         printf '%s\n' "${out}" >&2
         return
@@ -66,7 +66,7 @@ printf 'pub fn w(s: &str) -> usize { s.unicode_width().unwrap_or(0) }\n' \
     >>"${FX}/system/tui/crates/airy-ui/src/ui.rs"
 out="$(run)"; rc=$?
 check "unicode_width 判负" 1 "${rc}" "${out}" "列宽必须走 wcwidth::display_width"
-printf '%s' "${out}" | grep -qF 'ui.rs' &&
+grep -qF <<<"${out}" 'ui.rs' &&
     ok "判负输出点名文件" || bad "判负输出未点名 ui.rs"
 
 # 负向：字符计数冒充列宽

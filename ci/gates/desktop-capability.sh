@@ -128,7 +128,7 @@ mark_is()
     local want="${TAG} $1" what="$2" line
 
     line=$(sed -n "s/^${TAG} //p" "${RUN}/xserver.log" 2>/dev/null)
-    printf '%s\n' "${OUT}" | grep -qxF "${want}" ||
+    grep -qxF <<<"${OUT}" "${want}" ||
         bad "${what}: stdout 缺标记 \"${want}\""
     [ "${line}" = "${want#* }" ] ||
         bad "${what}: 状态文件为 \"${line}\"，与标记不一致"
@@ -136,7 +136,7 @@ mark_is()
 
 has_arg()
 {
-    printf '%s\n' "${OUT}" | grep -qxF "ARG $1"
+    grep -qxF <<<"${OUT}" "ARG $1"
 }
 
 fbdev_is()
@@ -147,7 +147,7 @@ fbdev_is()
     mark_is "driver=fbdev reason=${gap} fb=${FB} conf=${CONF}" "${what}"
     has_arg -config && has_arg "${CONF}" ||
         bad "${what}: X 未拿到 -config ${CONF}"
-    printf '%s\n' "${ERR}" | grep -qF "display gap ${gap}" ||
+    grep -qF <<<"${ERR}" "display gap ${gap}" ||
         bad "${what}: 告警里没有缺口 ${gap}"
     grep -qF 'Driver "fbdev"' "${CONF}" || bad "${what}: 配置不是 fbdev"
 }

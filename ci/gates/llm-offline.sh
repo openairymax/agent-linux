@@ -66,7 +66,7 @@ trap cleanup EXIT
 check_entry()
 {
     chk_entry "${AIRY}"
-    "${AIRY}" --help | grep -q 'selftest' ||
+    "${AIRY}" --help | grep 'selftest' >/dev/null ||
         die "命令行帮助里没有 selftest 子命令"
     say "入口可执行且暴露 selftest"
 }

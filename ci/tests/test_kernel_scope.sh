@@ -66,7 +66,7 @@ assert()
 {
     local label="$1" want="$2" needle="$3"
 
-    if [ "${code}" -eq "${want}" ] && printf '%s' "${out}" | grep -qF "${needle}"; then
+    if [ "${code}" -eq "${want}" ] && grep -qF <<<"${out}" "${needle}"; then
         printf 'ok   %s\n' "${label}"
         return 0
     fi

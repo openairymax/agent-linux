@@ -258,7 +258,7 @@ case_s5()
 
     out=$(runuser -u amuser -- "${BIN}" tui 2>&1)
     rc=$?
-    if [ "${rc}" -ne 3 ] || ! printf '%s' "${out}" | grep -q 'state=busy'; then
+    if [ "${rc}" -ne 3 ] || ! grep -q <<<"${out}" 'state=busy'; then
         kill "${holder}" 2>/dev/null
         rm -f "${DIR}/.switching"
         bad 5 忙碌拒绝 "用户侧 rc=${rc} out=${out}"
@@ -269,7 +269,7 @@ case_s5()
     rc=$?
     kill "${holder}" 2>/dev/null
     rm -f "${DIR}/.switching"
-    if [ "${rc}" -ne 3 ] || ! printf '%s' "${out}" | grep -q 'state=busy'; then
+    if [ "${rc}" -ne 3 ] || ! grep -q <<<"${out}" 'state=busy'; then
         bad 5 忙碌拒绝 "root 侧 rc=${rc} out=${out}"
         return
     fi

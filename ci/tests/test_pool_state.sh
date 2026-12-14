@@ -37,7 +37,7 @@ check()
         printf '%s\n' "${out}" >&2
         return
     fi
-    if [ -n "${needle}" ] && ! printf '%s' "${out}" | grep -qF -- "${needle}"; then
+    if [ -n "${needle}" ] && ! grep -qF <<<"${out}" -- "${needle}"; then
         bad "${name}（输出缺「${needle}」）"
         printf '%s\n' "${out}" >&2
         return
@@ -79,7 +79,7 @@ printf 'beta' >"${d2}/beta-2.0-1.x86_64.rpm"
 out="$(run --dir "${d2}")"; rc=$?
 check "两包退 0" 0 "${rc}" "${out}" "count=2"
 dg2="$(val digest "${out}")"
-printf '%s' "${dg2}" | grep -qE '^[0-9a-f]{64}$' &&
+grep -qE <<<"${dg2}" '^[0-9a-f]{64}$' &&
     ok "两包摘要为 sha256" || bad "两包摘要格式异常: ${dg2}"
 [ "$(val lock "${out}")" = 0 ] && ok "无清单时 lock=0" || bad "无清单却 lock=1"
 
