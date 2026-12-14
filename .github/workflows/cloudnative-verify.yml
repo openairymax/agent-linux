@@ -26,8 +26,8 @@
 # 当前四个作业的读点相同（cloudnative／kernel／distro），仍逐作业写全，
 # 不抽公共前置步骤：哪天门禁不再读内核头，只改那一个作业的读点即可。
 # ---------------------------------------------------------------------------
-# 监听面取 cloudnative gitlink 而不是 cloudnative/**：父仓只能看到子模块
-# 指针的移动，按子目录过滤等于永不触发。
+# 监听面取 kernel、cloudnative、distro 三个 gitlink 而不是其内部 glob：
+# 父仓只能看到子模块指针的移动，按子目录过滤等于永不触发。
 # ===========================================================================
 
 name: cloudnative-verify
@@ -37,6 +37,7 @@ on:
     paths:
       # 子模块声明决定检出地址，改动必须重跑本线。
       - '.gitmodules'
+      - 'kernel'
       - 'cloudnative'
       - 'distro'
       - 'ci/gates/crd-schema.sh'
@@ -53,6 +54,7 @@ on:
     paths:
       # 子模块声明决定检出地址，改动必须重跑本线。
       - '.gitmodules'
+      - 'kernel'
       - 'cloudnative'
       - 'distro'
       - 'ci/gates/crd-schema.sh'

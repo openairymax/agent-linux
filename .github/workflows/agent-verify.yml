@@ -13,8 +13,8 @@
 # 依赖；同一条流水线里挂五个作业会让一次失败淹没归属，也让无关改动触发
 # 全部重跑。分开后每条流水线只挂两个作业，失败可直接落到模块。
 #
-# 监听面取 system gitlink 而不是 system/**：父仓只能看到子模块指针的移动，
-# 按子目录过滤等于永不触发。
+# 监听面取 system 与 distro gitlink 而不是其内部 glob：父仓只能看到子模块
+# 指针的移动，按子目录过滤等于永不触发；两条门禁都读取这两个子仓。
 # ===========================================================================
 
 name: agent-verify
@@ -25,6 +25,7 @@ on:
       # 子模块声明决定检出地址，改动必须重跑本线。
       - '.gitmodules'
       - 'system'
+      - 'distro'
       - 'ci/gates/agent-ops.sh'
       - 'ci/gates/memory-ops.sh'
       - 'ci/lib/**'
@@ -36,6 +37,7 @@ on:
       # 子模块声明决定检出地址，改动必须重跑本线。
       - '.gitmodules'
       - 'system'
+      - 'distro'
       - 'ci/gates/agent-ops.sh'
       - 'ci/gates/memory-ops.sh'
       - 'ci/lib/**'

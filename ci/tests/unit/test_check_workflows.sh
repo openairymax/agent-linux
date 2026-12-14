@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/tests/unit/test_check_workflows.sh — ci/checks/check_workflows.py 规则 1、4、13–28 的负向回归
+# ci/tests/unit/test_check_workflows.sh — ci/checks/check_workflows.py 规则 1、4、13–29 的负向回归
 #
 # 这几条规则此前只有正向：真实树常年合规，规则写错、判反或者根本没接进
 # main() 都不会有人发现。本文件在一棵最小假树上逐条破坏，断言只看退出码
@@ -66,6 +66,16 @@ check()
     esac
 }
 
+# reads <门禁> [读点...] — 往读点台账追加一行；缺省记 `-`（不读子模块）。
+reads()
+{
+    local gate="$1"; shift
+    local list='-'
+
+    [ $# -gt 0 ] && list="$*"
+    printf '%s\t%s\n' "${gate}" "${list}" >>"${FX}/ci/baseline/gate-reads.tsv"
+}
+
 # reset — 清掉本用例写过的 workflow 与说明面，预算表由 flow 重写。
 reset()
 {
@@ -73,16 +83,37 @@ reset()
     mkdir -p "${FX}/.github/workflows"
     rm -f "${FX}/ci/baseline/gate-owners.tsv"
     : >"${FX}/ci/baseline/gate-fixtures.tsv"
+    : >"${FX}/ci/baseline/gate-reads.tsv"
+    cat >"${FX}/.gitmodules" <<'GITMODULES'
+[submodule "kernel"]
+    path = kernel
+[submodule "memory"]
+    path = memory
+[submodule "security"]
+    path = security
+[submodule "cognition"]
+    path = cognition
+[submodule "services"]
+    path = services
+[submodule "system"]
+    path = system
+[submodule "cloudnative"]
+    path = cloudnative
+[submodule "tests-linux"]
+    path = tests-linux
+[submodule "distro"]
+    path = distro
+GITMODULES
     printf 'runner:\n  label: ubuntu-24.04\n  hosted_ceiling_minutes: 360\n' \
         >"${FX}/tools/nightly/manifest.yaml"
 }
 
 # doc [规则号列表] [第 3 节清单行] [追加清单行] — 写第 3 节流水线清单与第 4 节规则表。
-# 默认登记规则 1..25，与脚本自述一致；清单默认登记 demo-verify.yml 的 gate。
+# 默认登记规则 1..29，与脚本自述一致；清单默认登记 demo-verify.yml 的 gate。
 ROW_OK='| `demo-verify.yml` | `gate` | `ci/ci.sh` |'
 doc()
 {
-    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28}"
+    local nums="${1:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29}"
     local row="${2:-${ROW_OK}}"
     local row2="${3:-}"
 
@@ -146,19 +177,19 @@ out=$(run)
 check "规则 14：-verify 不由 PR 触发" 1 "$?" "${out}" "不由 pull_request 触发"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,20,21,22,23,24,25,26,27,28
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,20,21,22,23,24,25,26,27,28,29
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 15：规则表漏登" 1 "$?" "${out}" "规则 19 未出现"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
-check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 29"
+check "规则 15：规则表多登" 1 "$?" "${out}" "不存在的规则 30"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 15：规则表重号" 1 "$?" "${out}" "重号 13"
@@ -272,6 +303,7 @@ printf '#!/bin/sh\n# 用法: ci/gates/remote-sync.sh\n' \
 : >"${FX}/ci/tests/test_remote_sync.sh"
 reset
 doc
+reads remote-sync
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 printf '      - run: ci/ci.sh remote-sync --ref v0.0.4\n' \
     >>"${FX}/.github/workflows/demo-verify.yml"
@@ -281,6 +313,7 @@ check "规则 19：remote-sync 缺 --kind" 1 "$?" "${out}" "未声明 --kind"
 
 reset
 doc
+reads remote-sync
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 printf '      - run: ci/ci.sh remote-sync --kind tags --ref v0.0.4\n' \
     >>"${FX}/.github/workflows/demo-verify.yml"
@@ -292,12 +325,13 @@ check "规则 19：显式 --kind 时通过" 0 "$?" "${out}" "检查通过"
 # 夹具里的门禁只放用法头：判据看的是「谁引用它」，脚本内容不参与。
 gate()
 {
-    local name="$1"
+    local name="$1"; shift
 
     mkdir -p "${FX}/ci/gates" "${FX}/ci/tests"
     printf '#!/bin/sh\n# 用法: ci/gates/%s.sh\n' "${name}" \
         >"${FX}/ci/gates/${name}.sh"
     : >"${FX}/ci/tests/test_${name//-/_}.sh"
+    reads "${name}" "$@"
 }
 
 # owners <行>... — 原样写入登记表；列数与分隔符由调用方给出的字面量决定。
@@ -353,13 +387,13 @@ ROW_DRIFT='| `demo-verify.yml` | `old-gate` | `ci/ci.sh` |'
 ROW_GHOST='| `ghost-verify.yml` | `gate` | `ci/ci.sh` |'
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28 "${ROW_DRIFT}"
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29 "${ROW_DRIFT}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：作业名与 YAML 漂移" 1 "$?" "${out}" "与 YAML 的"
 
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28 "${ROW_GHOST}"
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29 "${ROW_GHOST}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：清单漏登记流水线" 1 "$?" "${out}" "第 3 节未登记 demo-verify.yml"
@@ -367,7 +401,7 @@ check "规则 22：清单漏登记流水线" 1 "$?" "${out}" "第 3 节未登记
 # 同一文件登记两行时，后一行会静默覆盖前一行的作业表，读者读到哪一行取决于
 # 扫读顺序；这类重复不报，作业名漂移就可能被一行旧记录掩盖。
 reset
-doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28 "${ROW_OK}" "${ROW_OK}"
+doc 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29 "${ROW_OK}" "${ROW_OK}"
 flow demo-verify.yml ubuntu-24.04 "actions/checkout@${SHA}" " # v4" pr
 out=$(run)
 check "规则 22：清单重复登记流水线" 1 "$?" "${out}" "第 3 节重复登记 demo-verify.yml"
@@ -379,7 +413,9 @@ cn_flow()
     {
         printf 'name: demo-verify\n'
         printf 'on:\n  push:\n    paths:\n      - %s\n' "'ci/**'"
+        printf "      - 'cloudnative'\n      - 'distro'\n      - 'kernel'\n"
         printf '  pull_request:\n    paths:\n      - %s\n' "'ci/**'"
+        printf "      - 'cloudnative'\n      - 'distro'\n      - 'kernel'\n"
         printf 'permissions:\n  contents: read\n'
         printf 'concurrency:\n  group: ci\n  cancel-in-progress: true\n'
         printf 'jobs:\n  gate:\n    runs-on: ubuntu-24.04\n'
@@ -402,6 +438,8 @@ printf '#!/bin/sh\n# 用法: ci/gates/submodules.sh\n' \
 
 reset
 doc
+reads submodules
+reads cn-build cloudnative distro kernel
 cn_flow cloudnative distro
 out=$(run)
 check "规则 23：构建 cloudnative 的作业读点缺 kernel" 1 "$?" "${out}" \
@@ -409,6 +447,8 @@ check "规则 23：构建 cloudnative 的作业读点缺 kernel" 1 "$?" "${out}"
 
 reset
 doc
+reads submodules
+reads cn-build cloudnative distro kernel
 cn_flow cloudnative distro kernel
 out=$(run)
 check "规则 23：读点含 kernel 时通过" 0 "$?" "${out}" "检查通过"
@@ -618,6 +658,120 @@ gate demo
 flow_paths 'ci/gates/demo.sh' 'ci/ci.sh' 'ci/lib/**'
 out=$(run)
 check "规则 28：分发器与共享库均覆盖时通过" 0 "$?" "${out}" "检查通过"
+
+# 规则 29：作业读点与触发 paths 必须覆盖所调门禁实际读取的子模块。台账是
+# 读点的唯一事实源，调用闭包与 c-verify --module 的动态读点一并展开；paths
+# 漏掉子仓目录，子模块改动就不会触发这份判据。
+# flow_r29 <checkout 额外行> <额外步骤行> <门禁调用> <paths...>
+flow_r29()
+{
+    local checkout="$1" extra="$2" call="$3"; shift 3
+
+    {
+        printf 'name: demo-verify\n'
+        printf 'on:\n  push:\n    paths:\n'
+        for p in "$@"; do printf '      - %s\n' "'${p}'"; done
+        printf '  pull_request:\n    paths:\n'
+        for p in "$@"; do printf '      - %s\n' "'${p}'"; done
+        printf 'permissions:\n  contents: read\n'
+        printf 'concurrency:\n  group: ci\n  cancel-in-progress: true\n'
+        printf 'jobs:\n  gate:\n    runs-on: ubuntu-24.04\n'
+        printf '    timeout-minutes: 30\n    steps:\n'
+        printf '      - uses: actions/checkout@%s # v4\n' "${SHA}"
+        if [ -n "${checkout}" ]; then
+            printf '        with: { submodules: recursive }\n'
+        fi
+        if [ -n "${extra}" ]; then
+            printf '%s\n' "${extra}"
+        fi
+        printf '      - run: %s\n' "${call}"
+    } >"${FX}/.github/workflows/demo-verify.yml"
+    printf 'demo-verify.yml 0 1 1\n' >"${FX}/ci/baseline/workflow-budgets.txt"
+}
+
+rm -rf "${FX}/ci/gates" "${FX}/ci/tests"
+reset
+doc
+gate demo kernel
+flow_r29 rec "" 'ci/ci.sh demo' 'ci/**'
+out=$(run)
+check "规则 29：paths 未覆盖子模块" 1 "$?" "${out}" \
+    "判据未覆盖子模块 kernel"
+
+reset
+doc
+gate demo kernel
+flow_r29 "" "" 'ci/ci.sh demo' 'ci/**' 'kernel'
+out=$(run)
+check "规则 29：作业读点不足" 1 "$?" "${out}" "读点不足，缺 kernel"
+
+reset
+doc
+gate demo kernel
+flow_r29 rec "" 'ci/ci.sh demo' 'ci/**' 'kernel'
+out=$(run)
+check "规则 29：recursive 检出覆盖读点" 0 "$?" "${out}" "检查通过"
+
+reset
+doc
+gate demo kernel
+gate submodules
+flow_r29 "" "      - run: ci/ci.sh submodules --read kernel" \
+    'ci/ci.sh demo' 'ci/**' 'kernel'
+out=$(run)
+check "规则 29：submodules --read 覆盖读点" 0 "$?" "${out}" "检查通过"
+
+reset
+doc
+gate demo kernel
+gate submodules
+flow_r29 "" "      - run: ci/ci.sh submodules --assemble" \
+    'ci/ci.sh demo' 'ci/**' 'kernel'
+out=$(run)
+check "规则 29：submodules --assemble 覆盖全部" 0 "$?" "${out}" "检查通过"
+
+reset
+doc
+gate demo kernel distro system
+gate submodules
+flow_r29 "" "      - run: ci/ci.sh submodules" \
+    'ci/ci.sh demo' 'ci/**' 'kernel' 'distro' 'system'
+out=$(run)
+check "规则 29：裸 submodules 默认只读 distro system" 1 "$?" "${out}" \
+    "读点不足，缺 kernel"
+
+reset
+doc
+gate helper kernel
+gate demo
+printf 'ci/ci.sh helper\n' >>"${FX}/ci/gates/demo.sh"
+flow_r29 "" "" 'ci/ci.sh demo' 'ci/**' 'kernel'
+out=$(run)
+check "规则 29：门禁间接调用闭包展开" 1 "$?" "${out}" \
+    "读点不足，缺 kernel"
+
+reset
+doc
+gate c-verify
+flow_r29 "" "" 'ci/ci.sh c-verify --module cloudnative' 'ci/**' 'cloudnative'
+out=$(run)
+check "规则 29：c-verify --module 动态读点" 1 "$?" "${out}" \
+    "读点不足，缺 cloudnative"
+
+reset
+doc
+gate demo kernel
+rm -f "${FX}/ci/baseline/gate-reads.tsv"
+flow_r29 rec "" 'ci/ci.sh demo' 'ci/**' 'kernel'
+out=$(run)
+check "规则 29：读点台账缺失" 1 "$?" "${out}" "门禁读点台账缺失"
+
+reset
+doc
+gate demo nosuch
+flow_r29 rec "" 'ci/ci.sh demo' 'ci/**' 'kernel'
+out=$(run)
+check "规则 29：台账未知子模块" 1 "$?" "${out}" "未知子模块读点 nosuch"
 
 if [ "${fails}" -ne 0 ]; then
     printf 'test_check_workflows: %d 项失败\n' "${fails}" >&2

@@ -1,0 +1,157 @@
+# 门禁读点台账（check_workflows.py 第 29 条规则）
+#
+# 背景：workflow 作业只读取 checkout 下来的子模块内容。作业调用的门禁读取哪些
+# 子模块，若没有登记的单一事实源，YAML 里的读点与触发面只能逐条人工比对：
+# 少读子模块会在构建中途以缺头文件或空目录失败；paths 漏子模块则会让子模块
+# 的改动根本不触发判据。本表登记每个门禁直接读取的子模块目录，由第 29 条
+# 规则把读点并集反推到 checkout 读点与 push/pull_request 的 paths。
+#
+# 列（TAB 分隔，恰好两列）：
+#   * 第一列  门禁名，对应 ci/gates/<name>.sh
+#   * 第二列  该门禁直接读取的子模块目录名（空格分隔），不读子模块写 -
+#
+# 读点须按门禁实际访问的文件路径登记：读取自身源码树之外子模块内容的
+# 门禁才登记。门禁间接调用的其它门禁由第 29 条按调用闭包展开，不在此重复。
+# 新增门禁或改变读取范围时同步更新本表；改名或删除门禁须同步清理，否则
+# 第 29 条会以「登记悬空」或「读点不足」判红。
+#
+# gate	reads
+accept	distro
+agent-ops	system distro
+alert-d	system distro
+assemble	kernel memory security cognition services system cloudnative tests-linux distro
+attest	distro
+backlight	system distro
+backup	system
+base-eol	distro
+boot-annotate	distro
+build-budget	-
+build-drift	-
+build-provenance	distro
+c-verify	kernel
+card-budget	system
+channel-fetch	system
+channel-publish	-
+charset	system distro
+cni-policy	kernel cloudnative distro
+cognition-flow	kernel cognition distro
+cognition-thinkdual	kernel cognition distro
+commit-msg	-
+completeness	-
+config-d	services system
+container-load	-
+contract-conform	system
+coupling-scan	distro
+crd-schema	kernel cloudnative distro
+dead-code	system
+desktop-capability	distro
+desktop-status	distro
+distro-lint	kernel services system distro
+doc-contract	system
+docs-links	-
+ebpf-probe	kernel system
+evidence	-
+field-extract	-
+free-disk	-
+fw-closure	distro
+fw-preflight	distro
+gate-set	memory security cognition services system cloudnative tests-linux distro
+i18n	kernel services
+image-inputs	-
+image-verify	-
+ime-corpus	system
+incident	system
+input-matrix	system
+ipc-reconcile	security distro
+iso-checksum	-
+iso-publish	-
+kernel-airy	kernel
+kernel-analyze	kernel
+kernel-build	kernel
+kernel-consistency	kernel distro
+kernel-debugfs	kernel
+kernel-deps	-
+kernel-kselftest	kernel
+kernel-kunit	kernel
+kernel-obs	kernel
+kernel-policy	kernel
+kernel-refbuild	kernel
+kernel-scope	kernel
+kernel-uapi	kernel
+kernel-uevent	kernel
+landlock-sandbox	security distro
+lang-lock	distro
+ledger-check	-
+lint	kernel memory security cognition services system cloudnative tests-linux distro
+llm-accel	system
+llm-offline	system
+locale-matrix	system distro
+log-dump	-
+logger-d	services system
+macro-d	services system
+media-fetch	distro
+mem-obs	kernel system
+memory-ops	system distro
+mgmt-files	kernel memory security cognition services system cloudnative tests-linux distro
+mgmt-leaves	-
+model-manifest	system distro
+net-online	distro
+nightly-contract	-
+nightly-helpers	kernel
+no-stub	memory security cognition services system cloudnative tests-linux distro
+path-contract	system
+payload-publish	-
+payload-seed	distro
+perf-hooks	system
+pool-seed	-
+pool-state	-
+publish-run	-
+python-verify	system
+qemu-setup	-
+quality-metrics	services system distro
+release-005	system distro
+release-abi	kernel
+release-audit	-
+release-channel	-
+release-config	kernel
+release-deps	-
+release-kernel	kernel distro
+release-mode	-
+release-oci	-
+release-prune	-
+release-rpms	-
+release-sbom	kernel memory security cognition services system cloudnative tests-linux
+release-sign	-
+release-source	kernel memory security cognition services system cloudnative tests-linux distro
+release-stage	-
+release-verify	distro
+release-version	distro
+remote-sync	-
+rtc-probe	distro
+rust-sbom	system
+rust-vendor	system
+sdk-verify	-
+session-closure	distro
+shim-runtime	kernel cloudnative distro
+ssot-verify	-
+station-ops	system distro
+submodules	-
+supernode-os	kernel cloudnative distro
+tap-extract	-
+tests-linux	kernel tests-linux
+token-obs	kernel system
+tool-pack	-
+toolchain	distro
+tri-state	-
+tui-check	system
+tui-dock-isolation	system
+tui-e2e	system
+tui-field	system
+tui-frame	system
+uevent-daemon	kernel services
+ukui-lock	distro
+wallpaper-set	distro
+width-unify	system
+workflows	-
+wp-scope	-
+wx-policy	system distro

@@ -29,8 +29,9 @@
 # 拆开就要在流水线之间传制品，代价高于收益。矩阵增删由
 # ci/checks/check_workflows.py 约束，不在这里手工放宽。
 # ===========================================================================
-# 说明：kernel 在管理仓中是 gitlink（submodule 指针），父仓无法枚举其内部
-# 文件，因此路径过滤器必须显式包含 'kernel' 以捕获指针变更。
+# 说明：kernel 与 distro 在管理仓中是 gitlink（submodule 指针），父仓无法
+# 枚举其内部文件，因此路径过滤器必须显式包含二者以捕获指针变更：内核门禁
+# 读 kernel，kernel-consistency 另读 distro 的版本与配置基线。
 # ===========================================================================
 
 name: kernel-verify
@@ -40,6 +41,7 @@ on:
       # 子模块声明决定检出地址，改动必须重跑本线。
       - '.gitmodules'
       - 'kernel'
+      - 'distro'
       - 'tools/ci-matrix/**'
       - 'tools/tap/kunit-tap-*.tap'
       - 'tools/tap/kunit_tap_diff.py'
@@ -56,6 +58,7 @@ on:
       # 子模块声明决定检出地址，改动必须重跑本线。
       - '.gitmodules'
       - 'kernel'
+      - 'distro'
       - 'tools/ci-matrix/**'
       - 'tools/tap/kunit-tap-*.tap'
       - 'tools/tap/kunit_tap_diff.py'

@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 """ci/checks/check_workflows.py —— 守住 workflow 薄化与命名约束
 
-二十八条规则：
+二十九条规则：
 
 1. 结构上限：每个 workflow 的 job 数 ≤ 预算，内联 shell 单元数 ≤ 预算
    （预算见 ci/baseline/workflow-budgets.txt，只许下调）。内联单元既包括
@@ -151,6 +151,16 @@
    「分发器变了但流水线没起」的窗口里静默失效。宽泛写法 ``ci/**`` 与
    ``ci/*`` 视为已覆盖；无 ``paths``（全量触发或仅手动派发）不受此限。
 
+29. 作业读点与触发 paths 必须覆盖所调门禁实际读取的子模块。哪些门禁读哪个
+   子模块登记在 ``ci/baseline/gate-reads.tsv``；门禁间接调用的其它门禁按
+   调用闭包展开，``c-verify --module <子模块>`` 的动态读点也计入。作业须用
+   ``submodules: recursive``、``ci/ci.sh submodules --assemble``（覆盖全部）
+   或 ``--read <集合>``（裸调用默认 ``distro system``）覆盖读点并集，否则
+   构建要等到缺头文件或空目录才失败；声明了 ``paths`` 的 workflow 还必须在
+   每个带 paths 的触发器里列出这些子模块目录，否则子模块改动不会触发判据。
+   读点少一项，门禁对真实改动是失明的；paths 少一项，门禁在该改动上根本
+   不会被询问。
+
 为什么需要它：这些约束此前只存在于文档里，没有执行者。78 段内联 shell
 就是这样一段段长出来的——每一次单看都合理，合起来就没有人能在本地验证。
 """
@@ -173,6 +183,8 @@ BUDGETS = ROOT / "ci" / "baseline" / "workflow-budgets.txt"
 GATE_OWNERS = ROOT / "ci" / "baseline" / "gate-owners.tsv"
 # 夹具豁免登记：判据读取宿主现场或构建产物时，写清为什么造不出坏输入。
 GATE_FIXTURES = ROOT / "ci" / "baseline" / "gate-fixtures.tsv"
+# 门禁读点台账：workflow 作业的 checkout 读点与 paths 对照的唯一事实源。
+GATE_READS = ROOT / "ci" / "baseline" / "gate-reads.tsv"
 LINT = ROOT / "ci" / "lint.sh"
 TESTS = ROOT / "ci" / "tests"
 
@@ -232,7 +244,7 @@ JOB_TIMEOUT = re.compile(r"^    timeout-minutes:\s*\S")
 JOB_HEAD = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
 
 # 门禁引用：ci/ci.sh 后面紧跟的门禁名（``--list``、``-h`` 等选项不算）。
-GATE_REF = re.compile(r"ci/ci\.sh[\"']?\s+([a-z][a-z0-9-]*)")
+GATE_REF = re.compile(r"ci/ci\.sh[\"']?\s+([a-z][a-z0-9-]*)(?![./\w-])")
 # 直接执行：``bash .../ci/gates/<name>.sh``。只认 bash/sh 命令位的调用，
 # 赋值与注释里出现的路径不是执行者。
 GATE_RUN = re.compile(
@@ -249,6 +261,12 @@ CN_BUILD = re.compile(r"^\s*airy_build_test\s+\S+\s+\S+\s+cloudnative\s*$",
                       re.MULTILINE)
 # 作业内的读点声明：``ci/ci.sh submodules --read <子仓>...``。
 READ_SET = re.compile(r"submodules\s+--read\s+([^\n#]*)")
+# 子模块读点的四种写法的现场形态：checkout 选项、全量装配、按需读取、裸调用。
+SUB_REC = re.compile(r"submodules:\s*['\"]?recursive['\"]?\b")
+SUB_CALL = re.compile(r"ci/ci\.sh[\"']?\s+submodules\b([^\n]*)")
+CV_MOD = re.compile(
+    r"ci/ci\.sh[\"']?\s+c-verify\b[^\n]*?--module\s+([a-z][a-z0-9-]*)")
+DEFAULT_READS = frozenset({"distro", "system"})
 
 # 供应链：uses: 只认 40 位提交 SHA，且要带 ``# <版本>`` 溯源注释。
 USES = re.compile(r"^(\s*)(?:- )?uses:\s*(\S+)\s*(#\s*\S+)?\s*$")
@@ -777,6 +795,156 @@ def gate_callers() -> set[str]:
     return out
 
 
+def parse_reads() -> tuple[dict[str, set[str]], list[str]]:
+    """读门禁读点台账：门禁名 → 直接读取的子模块集合，另返回格式错误。"""
+    if not GATE_READS.exists():
+        return {}, ["ci/baseline/gate-reads.tsv: 文件不存在（门禁读点台账缺失）"]
+    rel = GATE_READS.relative_to(ROOT)
+    subs = set(submodule_paths())
+    out: dict[str, set[str]] = {}
+    errors: list[str] = []
+    for no, raw in enumerate(code_lines(GATE_READS.read_text()).splitlines(), 1):
+        if not raw.strip():
+            continue
+        parts = raw.split("\t")
+        if len(parts) != 2:
+            errors.append(
+                f"{rel}:{no}: 列数须为 2（门禁名/读点），实际 {len(parts)}")
+            continue
+        gate = parts[0].strip()
+        if not (CIGATES / f"{gate}.sh").exists():
+            errors.append(f"{rel}:{no}: 登记的门禁 {gate} 无对应 ci/gates/{gate}.sh")
+            continue
+        reads = parts[1].strip().split()
+        if reads == ["-"]:
+            reads = []
+        bad = [s for s in reads if s not in subs]
+        if bad:
+            errors.append(
+                f"{rel}:{no}: 未知子模块读点 {', '.join(bad)}（须来自 .gitmodules）")
+            continue
+        if gate in out:
+            errors.append(f"{rel}:{no}: 门禁 {gate} 重复登记")
+            continue
+        out[gate] = set(reads)
+    return out, errors
+
+
+def gate_needs(gate: str, ledger: dict[str, set[str]],
+               cache: dict[str, set[str]]) -> set[str]:
+    """门禁及其间接调用门禁的读点并集。"""
+    if gate in cache:
+        return cache[gate]
+    need = set(ledger.get(gate, set()))
+    cache[gate] = need
+    path = CIGATES / f"{gate}.sh"
+    if not path.exists():
+        return need
+    text = code_lines(path.read_text())
+    refs = set(GATE_REF.findall(text))
+    refs.update(GATE_RUN.findall(text))
+    refs.update(SET_SPEC.findall(text))
+    for ref in refs:
+        if ref != gate:
+            need |= gate_needs(ref, ledger, cache)
+    return need
+
+
+def sub_cover(line: str, subs: list[str]) -> set[str]:
+    """一行的 submodules 调用覆盖了哪些子模块。"""
+    m = SUB_CALL.search(line)
+    if not m:
+        return set()
+    rest = m.group(1)
+    if re.search(r"(?<!\S)--assemble\b", rest):
+        return set(subs)
+    toks = rest.split()
+    if "--read" not in toks:
+        return DEFAULT_READS & set(subs)
+    out: set[str] = set()
+    for tok in toks[toks.index("--read") + 1:]:
+        if tok.startswith(("-", "#")) or any(c in tok for c in ";&|$`"):
+            break
+        clean = tok.strip("'\"")
+        if clean in subs:
+            out.add(clean)
+    return out
+
+
+def job_cover(body: list[str], subs: list[str]) -> set[str]:
+    """作业实际覆盖的子模块读点。"""
+    out: set[str] = set()
+    for line in body:
+        if line.lstrip().startswith("#"):
+            continue
+        if SUB_REC.search(line):
+            return set(subs)
+        out |= sub_cover(line, subs)
+    return out
+
+
+def job_needs(body: list[str], ledger: dict[str, set[str]],
+              cache: dict[str, set[str]],
+              subs: list[str]) -> tuple[set[str], set[str]]:
+    """作业调用的门禁需要的子模块读点，以及门禁名集合。"""
+    need: set[str] = set()
+    gates: set[str] = set()
+    for line in body:
+        if line.lstrip().startswith("#"):
+            continue
+        found = set(GATE_REF.findall(line))
+        found.update(GATE_RUN.findall(line))
+        gates |= found
+        for gate in found:
+            need |= gate_needs(gate, ledger, cache)
+        need.update(m for m in CV_MOD.findall(line) if m in subs)
+    return need, gates
+
+
+def check_reads(name: str, text: str) -> list[str]:
+    """作业读点与触发 paths 必须覆盖所调门禁需要的子模块。"""
+    ledger, parse_errors = parse_reads()
+    if parse_errors:
+        return []
+    subs = submodule_paths()
+    cache: dict[str, set[str]] = {}
+    errors: list[str] = []
+    all_need: set[str] = set()
+    for job, no, body in job_blocks(text):
+        need, gates = job_needs(body, ledger, cache, subs)
+        if not need:
+            continue
+        all_need |= need
+        miss = sorted(need - job_cover(body, subs))
+        if miss:
+            errors.append(
+                f"{name}:{no}: 作业 {job} 读点不足，缺 {', '.join(miss)}"
+                f"（门禁 {'/'.join(sorted(gates))} 读取这些子模块，须由"
+                " checkout submodules: recursive 或 ci/ci.sh submodules"
+                " --read/--assemble 覆盖）")
+    for key in ("pull_request", "push"):
+        paths = trigger_paths(text, key)
+        if not paths:
+            continue
+        wide = any(p in ("**", "*") for p in paths)
+        for d in sorted(all_need):
+            if wide or d in paths:
+                continue
+            errors.append(
+                f"{name}: {key} 判据未覆盖子模块 {d}"
+                "（作业读点需要它，子模块改动不会触发本流水线）")
+    return errors
+
+
+def reads_errors() -> list[str]:
+    """台账须覆盖所有有调用方的门禁。"""
+    ledger, errors = parse_reads()
+    for gate in sorted(gate_callers() - set(ledger)):
+        errors.append(
+            f"ci/baseline/gate-reads.tsv: 门禁 {gate} 有调用方但未登记读点")
+    return errors
+
+
 def gate_owned() -> list[str]:
     """每个门禁须有调用方或登记；登记项须指向真实门禁。"""
     owners, errors = parse_owners()
@@ -1245,6 +1413,7 @@ def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
     errors += check_shared(name, text)
     errors += check_gate_refs(name, text)
     errors += read_errors(name, text)
+    errors += check_reads(name, text)
     errors += check_ref_kind(name, text)
     errors += check_order(name, text)
     errors += expr_errors(name, text)
@@ -1277,7 +1446,7 @@ def scan_workflows(files: list[str],
     顺序即错误报告顺序：跨文件问题只出现一次，排在单文件问题之前。
     """
     errors = check_gate_libs() + check_doc() + check_job_doc(files)
-    errors += gate_owned() + fixture_owned()
+    errors += gate_owned() + fixture_owned() + reads_errors()
     labels = runner_labels()
     if not labels:
         errors.append(

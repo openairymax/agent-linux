@@ -156,7 +156,9 @@ ci/
    新门禁既无夹具又无登记，第 21 条规则即判红。
 5. 在流水线里只加一步 `ci/ci.sh <name>`；新增作业时同步
    `baseline/workflow-budgets.txt` 与 `.github/workflows/README.md`，
-   任一处漂移 `check_workflows.py` 立即判红。只能在特定现场手工执行的判据
+   任一处漂移 `check_workflows.py` 立即判红。新门禁或读取范围变化时同步
+   `baseline/gate-reads.tsv`：第 29 条规则据此核对作业 checkout 读点与
+   触发 paths，漏登读点、漏列子仓目录都判红。只能在特定现场手工执行的判据
    （需要真机、两轮构建产物、宿主镜像出口）没有调用方，必须在
    `baseline/gate-owners.tsv` 登记 `manual` 与现场依赖；不登记即按无调用方
    判红，登记项指向不存在的门禁同样判红。

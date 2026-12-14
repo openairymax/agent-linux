@@ -75,6 +75,11 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      # helper 只读内核源码（形式化目标与回归窗口），按读点点名检出 kernel；
+      # 整棵递归检出只会为这一格多克隆八棵无关子仓。
+      - name: Checkout submodules read by nightly helpers
+        run: ci/ci.sh submodules --read kernel
+
       - name: Auto-bisect regression window (if nightly-test-suite failed)
         if: needs.nightly-test-suite.result == 'failure'
         run: ci/ci.sh nightly-helpers auto-bisect

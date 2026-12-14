@@ -11,8 +11,8 @@
 # Design: 判据全部在 ci/gates/，YAML 只做 checkout 与派遣。实现为纯
 #         用户态 C11，只读 [SC] 契约头；托管 runner 上可完整复算。
 # ---------------------------------------------------------------------------
-# 监听面取 cognition gitlink 而不是 cognition/**：父仓只能看到子模块指针
-# 的移动，按子目录过滤等于永不触发。
+# 监听面取 kernel、cognition、distro 三个 gitlink 而不是其内部 glob：
+# 父仓只能看到子模块指针的移动，按子目录过滤等于永不触发。
 # ===========================================================================
 
 name: cognition-verify
@@ -22,6 +22,7 @@ on:
     paths:
       # 子模块声明决定检出地址，改动必须重跑本线。
       - '.gitmodules'
+      - 'kernel'
       - 'cognition'
       - 'distro'
       - 'ci/gates/cognition-thinkdual.sh'
@@ -35,6 +36,7 @@ on:
     paths:
       # 子模块声明决定检出地址，改动必须重跑本线。
       - '.gitmodules'
+      - 'kernel'
       - 'cognition'
       - 'distro'
       - 'ci/gates/cognition-thinkdual.sh'

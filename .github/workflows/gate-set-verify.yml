@@ -12,9 +12,9 @@
 # 约束：
 #   * 单作业：编排器本身就是串行表，拆成矩阵会让「同一棵树」退化成十次独立
 #     检出，也就回到了拼绿点的老路。作业数上限登记为 1。
-#   * paths 含 system 与 distro 两个 gitlink：QG-01/08/09 判 TUI 工作区，
-#     QG-05 的语言政策读 distro/lockfile，指针一动重跑才成立。不写子模块
-#     内部 glob：父仓 diff 只呈现目录名一项。
+#   * paths 覆盖十门读点并集涉及的全部子仓 gitlink：QG-01/08/09 判 TUI
+#     工作区，QG-05 的语言政策读 distro/lockfile，多门还读取其余子仓；
+#     不写子模块内部 glob：父仓 diff 只呈现目录名一项。
 #   * QG-04（单卡行数）的判定对象是「一张卡的提交」，提交信息里不带卡号。
 #     缺省不给范围，该门如实退 3「不适用」并留日志；需要按卡核对时由派发
 #     输入 card_range 给出（如 base..tip），此时越界照常判红。
@@ -33,7 +33,13 @@ on:
       - '.gitmodules'
       - 'ci/**'
       - '.github/workflows/**'
+      - 'memory'
+      - 'security'
+      - 'cognition'
+      - 'services'
       - 'system'
+      - 'cloudnative'
+      - 'tests-linux'
       - 'distro'
   push:
     branches: [main]
@@ -42,7 +48,13 @@ on:
       - '.gitmodules'
       - 'ci/**'
       - '.github/workflows/**'
+      - 'memory'
+      - 'security'
+      - 'cognition'
+      - 'services'
       - 'system'
+      - 'cloudnative'
+      - 'tests-linux'
       - 'distro'
   workflow_dispatch:
     inputs:
