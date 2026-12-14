@@ -1,0 +1,30 @@
+# sparse 告警登记表（ci/gates/kernel-analyze.sh --kind sparse 消费）
+#
+# 背景：sparse 段从「日志里有没有 Airymax 形状的告警」改成真判据后，第一次
+# 真跑就暴露出存量告警。静态可判的一律按根因修掉（缺原型补内部头、位域用
+# __force、结尾缺换行补上、无调用方的包装整段删除），剩下这几条是 sparse
+# 的判据边界，不是代码缺陷，故登记而不是改代码。
+#
+# 列（TAB 分隔，恰好三列）：
+#   * 第一列  源文件路径，相对内核树根
+#   * 第二列  告警正文，即 "warning: " / "error: " 之后的整行内容；行号与列号
+#             故意不进键，同一处代码上下移动几行不该让登记失效
+#   * 第三列  理由编号，正文见下
+#
+# 三态判定：出现未登记的告警判负；登记了却没再复现也判负（陈旧）。加行必须
+# 先评估根因并写清理由，消掉的问题必须同步删行——这张表只减不增。
+#
+# 理由：
+#   SP-01  airy_cap_derive.c 的四个派生操作各自先取一把锁、再按锁种类选择
+#          spin_lock 还是 spin_lock_irqsave，由 ctx->locks[] 动态持有；释放侧
+#          按 ctx->locks[0] 与 ctx->flags 复原。sparse 的上下文跟踪是静态的，
+#          跨函数看不到这把锁是在别的函数里拿的，也无法对动态锁集建模，于是
+#          把每次 unlock 都读成「没有对应 lock」。__acquires/__releases 只接受
+#          静态锁表达式，注释在调用点只能压掉告警、不能表达语义。这条判据边界
+#          随派生操作的锁集收敛（单一锁类型）一并消除，届时同步删除本表对应行。
+#
+# file	message	reason
+security/airy/airy_cap_derive.c	warning: context imbalance in 'cap_derive_lock_add' - different lock contexts for basic block	SP-01
+security/airy/airy_cap_derive.c	warning: context imbalance in 'cap_derive_lock_end' - unexpected unlock	SP-01
+security/airy/airy_cap_derive.c	warning: context imbalance in 'cap_derive_lock_all' - different lock contexts for basic block	SP-01
+security/airy/airy_cap_derive.c	warning: context imbalance in 'cap_derive_unlock_all' - unexpected unlock	SP-01

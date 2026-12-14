@@ -20,6 +20,11 @@
 #               的 warning/error 即失败。没有目标文件、make 未跑完、或
 #               CHECK 行数少于目标数都直接失败——三种形态都会让「零告警」
 #               只是「零检查」，是本门最危险的假绿。
+#               告警本身走 ci/baseline/sparse-allow.tsv 三态判定：未登记
+#               判负，登记了却没再复现也判负（陈旧）。前者禁止把新问题
+#               混进来，后者禁止把登记表当垃圾桶——上下文敏感的告警（如
+#               sparse 无法跨函数跟踪的动态锁集）可以带理由登记，但静态
+#               可判的一律修掉，不留存量。
 #               不再带 W=2：它把全局 -Werror 打开，上游头文件在本版内核里
 #               必然触发一条 type-limits，prepare 在 asm-offsets 处中止，
 #               sparse 一个 Airymax 文件都附着不上；编译器告警由参考构建
@@ -41,6 +46,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 SRC="${REPO_ROOT}/kernel"
 KIND=""
 LOG=""
+# sparse 告警登记表。夹具用 AIRY_SPARSE_ALLOW 换掉，树里只有真表。
+readonly SPARSE_ALLOW="${AIRY_SPARSE_ALLOW:-${REPO_ROOT}/ci/baseline/sparse-allow.tsv}"
 
 # 参与检查的 Airymax 目录，三个 kind 共用同一份清单。
 readonly AIRY_DIRS=(
@@ -165,6 +172,49 @@ run_checkpatch()
     say "checkpatch 通过（仅卡 ERROR，WARNING/CHECK 只报告）"
 }
 
+# 日志里命中 Airymax 路径的告警，归一成「路径<TAB>正文」并去重。行号不进
+# 键：同一处代码上下移动几行，登记不该跟着失效。
+sparse_hits()
+{
+    sed -nE 's#^((security/airy|kernel/(superv|syscalls|corekern|log|ipc))/[^:]+):[0-9]+:[0-9]+: ((warning|error): .*)$#\1\t\4#p' \
+        "${1}" | LC_ALL=C sort -u
+}
+
+# 登记表参与比对的键，即前两列；注释行与空行跳过。
+sparse_keys()
+{
+    [ -r "${SPARSE_ALLOW}" ] || die "缺少 sparse 登记表: ${SPARSE_ALLOW}"
+    awk -F'\t' '/^#/ { next } NF >= 2 { print $1 "\t" $2 }' "${SPARSE_ALLOW}" |
+        LC_ALL=C sort -u
+}
+
+# 三态判定：未登记的告警判负；登记了却没再复现的判「陈旧」负。
+sparse_checked()
+{
+    local log="${1}" objs="${2}" dir new stale hit
+
+    dir="$(mktemp -d)"
+    sparse_hits "${log}" >"${dir}/hit"
+    sparse_keys >"${dir}/allow"
+    comm -23 "${dir}/hit" "${dir}/allow" >"${dir}/new"
+    comm -13 "${dir}/hit" "${dir}/allow" >"${dir}/stale"
+    hit="$(wc -l <"${dir}/allow")"
+    new="$(wc -l <"${dir}/new")"
+    stale="$(wc -l <"${dir}/stale")"
+    if [ "${new}" -gt 0 ]; then
+        sed 's/\t/ | /' "${dir}/new" >&2
+        rm -rf "${dir}"
+        die "sparse 有 ${new} 条未登记的告警（先评估根因，再登记或修掉）"
+    fi
+    if [ "${stale}" -gt 0 ]; then
+        sed 's/\t/ | /' "${dir}/stale" >&2
+        rm -rf "${dir}"
+        die "sparse 登记表有 ${stale} 条未复现的陈旧条目，请删除"
+    fi
+    rm -rf "${dir}"
+    say "sparse 通过（${objs} 个 Airymax 目标，${hit} 条告警均已登记评估）"
+}
+
 run_sparse()
 {
     local log="${LOG:-sparse.log}"
@@ -196,11 +246,7 @@ run_sparse()
     [ "${seen}" -ge "${#objs[@]}" ] ||
         die "sparse 只检查了 ${seen} 个源文件（应 ${#objs[@]} 个），判据未覆盖全部目标"
 
-    local pat='^(security/airy|kernel/(superv|syscalls|corekern|log|ipc))/[^:]+:[0-9]+:[0-9]+: (warning|error):'
-    if grep -E "${pat}" "${log}"; then
-        die "sparse 在 Airymax 代码上报告了问题"
-    fi
-    say "sparse 通过（${#objs[@]} 个 Airymax 目标各检查一次）"
+    sparse_checked "${log}" "${#objs[@]}"
 }
 
 # 存在的 Airymax 目录；一个都没有时由调用点判负。

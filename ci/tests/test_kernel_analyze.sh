@@ -45,8 +45,10 @@ for arg in "$@"; do
         ;;
     esac
 done
-[ "${mode}" = warn ] &&
-    printf "security/airy/demo.c:12:5: warning: symbol 'x' was not declared.\n"
+# warn 前缀的用例回放同一行告警，用它区分「未登记」与「已登记」两条分支。
+case "${mode}" in
+warn*) printf "security/airy/demo.c:12:5: warning: symbol 'x' was not declared.\n" ;;
+esac
 exit 0
 EOF
 chmod +x "${tmp}/bin/make"
@@ -67,9 +69,9 @@ tree()
 
 run()
 {
-    local kind="${2:-sparse}"
+    local kind="${2:-sparse}" allow="${3:-${tmp}/allow-none.tsv}"
 
-    STUB="$1" PATH="${tmp}/bin:${PATH}" \
+    AIRY_SPARSE_ALLOW="${allow}" STUB="$1" PATH="${tmp}/bin:${PATH}" \
         bash "${GATE}" --kind "${kind}" --src "${SRC}" --log "${tmp}/$1.log" \
         >"${tmp}/$1.out" 2>&1
     code=$?
@@ -90,11 +92,23 @@ assert()
 
 tree full
 SRC="${tmp}/full"
-run ok
-assert "两目标各检查一次即通过" 0 "sparse 通过（2 个 Airymax 目标各检查一次）" ok
+# 登记表按用例各自给：真表里的条目在这棵假树上永远不会复现，混进来只会让
+# 每个用例都判「陈旧」。allow-none 只有注释行，等价于「一条都不登记」。
+printf '# file\tmessage\treason\n' >"${tmp}/allow-none.tsv"
+printf '# file\tmessage\treason\nsecurity/airy/demo.c\twarning: %s\tT-01\n' \
+    "symbol 'x' was not declared." >"${tmp}/allow-hit.tsv"
 
-run warn
-assert "Airymax 告警判负" 1 "sparse 在 Airymax 代码上报告了问题" warn
+run ok
+assert "两目标各检查一次即通过" 0 "sparse 通过（2 个 Airymax 目标，0 条告警均已登记评估）" ok
+
+run warn sparse "${tmp}/allow-none.tsv"
+assert "未登记的 Airymax 告警判负" 1 "sparse 有 1 条未登记的告警" warn
+
+run warn-ok sparse "${tmp}/allow-hit.tsv"
+assert "已登记的告警不判负" 0 "1 条告警均已登记评估" warn-ok
+
+run stale sparse "${tmp}/allow-hit.tsv"
+assert "登记条目未复现判陈旧" 1 "1 条未复现的陈旧条目" stale
 
 run fail
 assert "make 未跑完判负" 1 "sparse 未跑完" fail
