@@ -208,6 +208,13 @@ def sh_line(line, state, here):
     return "".join(out), state
 
 
+def sh_emit(out, name, cc):
+    """收束一个已开启的函数；没有函数体开启时是空操作。"""
+    if not name:
+        return
+    out.append((name, cc))
+
+
 def sh_funcs(path):
     """行内关键字近似；`}` 顶格行视为函数结束，避免把尾部调用段计入最后一个函数。
 
@@ -225,8 +232,7 @@ def sh_funcs(path):
             continue
         hit = SH_DEF.match(line)
         if hit:
-            if name:
-                out.append((name, cc))
+            sh_emit(out, name, cc)
             name, cc, state = hit.group(1), 1, None
             continue
         if name is None:
@@ -238,8 +244,7 @@ def sh_funcs(path):
         if not line.lstrip().startswith("#"):
             code, state = sh_line(line, state, here)
             cc += len(SH_STEP.findall(code))
-    if name:
-        out.append((name, cc))
+    sh_emit(out, name, cc)
     return out
 
 

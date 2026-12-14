@@ -280,6 +280,21 @@ case_s5()
     ok 5 忙碌拒绝
 }
 
+# 故障事务回滚落定后的五项断言；任一不成立即记一条失败读数。
+s6_expect()
+{
+    local base="$1"
+
+    wait_idle 300 || { bad 6 回滚 "回滚未落定"; return; }
+    wait_mode tui 60 || { bad 6 回滚 "未回滚: $(mode)"; return; }
+    [ "$(cat "${DIR}/desired" 2>/dev/null)" = tui ] ||
+        { bad 6 回滚 "desired 未回滚"; return; }
+    wait_jcount airy-session-switch@gui.service 'switch=failed:' "$((base + 1))" 60 ||
+        { bad 6 回滚 "无 switch=failed"; return; }
+    [ "$(fg)" = 1 ] || { bad 6 回滚 "前台 $(fg)≠1"; return; }
+    ok 6 回滚
+}
+
 case_s6()
 {
     local conf=/etc/lightdm/lightdm.conf.d/50-airymax.conf
@@ -303,14 +318,7 @@ case_s6()
     rm -f "${backup}"
     # GUI 失败路径要等满就绪窗口才判负（GUI_WAIT 轮次每轮两个子进程，
     # 实测约 180 秒），预算小于它就必然在事务收尾前断言。
-    wait_idle 300 || { bad 6 回滚 "回滚未落定"; return; }
-    wait_mode tui 60 || { bad 6 回滚 "未回滚: $(mode)"; return; }
-    [ "$(cat "${DIR}/desired" 2>/dev/null)" = tui ] ||
-        { bad 6 回滚 "desired 未回滚"; return; }
-    wait_jcount airy-session-switch@gui.service 'switch=failed:' "$((base + 1))" 60 ||
-        { bad 6 回滚 "无 switch=failed"; return; }
-    [ "$(fg)" = 1 ] || { bad 6 回滚 "前台 $(fg)≠1"; return; }
-    ok 6 回滚
+    s6_expect "${base}"
 }
 
 case_s7()

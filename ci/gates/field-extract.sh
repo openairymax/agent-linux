@@ -328,33 +328,51 @@ store_chunk()
 
 # assemble LOG —— 把本日志暂存的分块按 rid 与序号拼回一条记录。
 #
+# chunk_strict DIR —— 任一块带行首令牌即为严格模式，回显 0/1。
+chunk_strict()
+{
+    local dir="$1" flag
+
+    for flag in "${dir}"/*.bare; do
+        [ -f "${flag}" ] || continue
+        if [ "$(cat "${flag}")" = "1" ]; then
+            printf 1
+            return 0
+        fi
+    done
+    printf 0
+}
+
+# chunk_join DIR TOTAL PAYLOAD —— 按序号拼接分块到 PAYLOAD，回显缺块序号串。
+chunk_join()
+{
+    local dir="$1" total="$2" payload="$3" seq miss=""
+
+    : >"${payload}"
+    for seq in $(seq 1 "${total}"); do
+        if [ -f "${dir}/${seq}" ]; then
+            cat "${dir}/${seq}" >>"${payload}"
+        else
+            miss="${miss} ${seq}"
+        fi
+    done
+    printf '%s' "${miss}"
+}
+
 # 任一块带行首令牌，说明直写副本在，缺块即判负；全部带前缀时只是转发
 # 副本残缺，按注记处理，覆盖缺口交给 --require 的总体判据。
 assemble()
 {
-    local log="$1" dir rid total payload seq miss flag strict
+    local log="$1" dir rid total payload miss
 
     for dir in "${TMP}"/chunk/*; do
         [ -d "${dir}" ] || continue
         rid="${dir##*/}"
         total="$(cat "${dir}/total" 2>/dev/null)"
         [ -n "${total}" ] || continue
-        strict=0
-        for flag in "${dir}"/*.bare; do
-            [ -f "${flag}" ] || continue
-            [ "$(cat "${flag}")" = "1" ] && { strict=1; break; }
-        done
-        STRICT="${strict}"
+        STRICT="$(chunk_strict "${dir}")"
         payload="${dir}/payload"
-        : >"${payload}"
-        miss=""
-        for seq in $(seq 1 "${total}"); do
-            if [ -f "${dir}/${seq}" ]; then
-                cat "${dir}/${seq}" >>"${payload}"
-            else
-                miss="${miss} ${seq}"
-            fi
-        done
+        miss="$(chunk_join "${dir}" "${total}" "${payload}")"
         if [ -n "${miss}" ]; then
             judge "${log}: 记录 ${rid} 缺块${miss}（共 ${total}）"
             continue
