@@ -12,6 +12,7 @@ on:
     paths:
       - 'sdk/**'
       - 'ci/gates/sdk-verify.sh'
+      - 'ci/ci.sh'
       - 'ci/lib/**'
       - '.github/workflows/sdk-verify.yml'
   push:
@@ -19,6 +20,7 @@ on:
     paths:
       - 'sdk/**'
       - 'ci/gates/sdk-verify.sh'
+      - 'ci/ci.sh'
       - 'ci/lib/**'
       - '.github/workflows/sdk-verify.yml'
 

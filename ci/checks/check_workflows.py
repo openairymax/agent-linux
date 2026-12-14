@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 """ci/checks/check_workflows.py —— 守住 workflow 薄化与命名约束
 
-二十七条规则：
+二十八条规则：
 
 1. 结构上限：每个 workflow 的 job 数 ≤ 预算，内联 shell 单元数 ≤ 预算
    （预算见 ci/baseline/workflow-budgets.txt，只许下调）。内联单元既包括
@@ -144,6 +144,12 @@
    本轮 image-build 运行 49157827494 即如此——输入校验步骤被上移到
    checkout 之前，两条架构的 ISO 都没产出。仓外工具（``git``、``curl``、
    ``python3``）不受此限，判据只看仓内路径的调用。
+
+28. 声明了 ``paths`` 的 workflow，只要步骤里调用 ``ci/ci.sh``，触发面就必须
+   同时覆盖 ``ci/ci.sh`` 与 ``ci/lib/``。分发器与共享库是所有门禁的共同入口：
+   改一行只被 ``os-chk`` 与 ``gate-set`` 看到、其余门禁不重跑，判据就会在
+   「分发器变了但流水线没起」的窗口里静默失效。宽泛写法 ``ci/**`` 与
+   ``ci/*`` 视为已覆盖；无 ``paths``（全量触发或仅手动派发）不受此限。
 
 为什么需要它：这些约束此前只存在于文档里，没有执行者。78 段内联 shell
 就是这样一段段长出来的——每一次单看都合理，合起来就没有人能在本地验证。
@@ -578,6 +584,32 @@ def check_triggers(name: str, text: str) -> list[str]:
                     errors.append(
                         f"{name}: {key} 判据 {p} 落在子模块 {d} 内部，"
                         "父仓 diff 只呈现目录名，该 glob 永不命中")
+    return errors
+
+
+def shared_missing(paths: list[str], need: str) -> bool:
+    """paths 是否覆盖共享入口 need（ci/ci.sh 或 ci/lib/）。"""
+    if any(p in ("ci/**", "ci/*", "**") for p in paths):
+        return False
+    if need == "ci/ci.sh":
+        return "ci/ci.sh" not in paths
+    return not any(p.startswith("ci/lib/") for p in paths)
+
+
+def check_shared(name: str, text: str) -> list[str]:
+    """调用分发器的 workflow，paths 必须覆盖分发器与共享库。"""
+    if "ci/ci.sh" not in code_lines(text):
+        return []
+    errors: list[str] = []
+    for key in ("pull_request", "push"):
+        paths = trigger_paths(text, key)
+        if not paths:
+            continue
+        for need in ("ci/ci.sh", "ci/lib/"):
+            if shared_missing(paths, need):
+                errors.append(
+                    f"{name}: {key} 判据未覆盖共享入口 {need}"
+                    "（调用 ci/ci.sh 的流水线须随分发器与库一起重跑）")
     return errors
 
 
@@ -1210,6 +1242,7 @@ def wf_checks(name: str, text: str, labels: set[str]) -> list[str]:
         errors += wf_label_rule(name, text, labels)
     errors += check_policy(name, text)
     errors += check_triggers(name, text)
+    errors += check_shared(name, text)
     errors += check_gate_refs(name, text)
     errors += read_errors(name, text)
     errors += check_ref_kind(name, text)

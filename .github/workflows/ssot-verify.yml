@@ -19,6 +19,8 @@ on:
       - 'ssot-registry.yaml'
       - 'tools/governance/validate-ssot.py'
       - 'ci/gates/ssot-verify.sh'
+      - 'ci/ci.sh'
+      - 'ci/lib/**'
       - '.github/workflows/ssot-verify.yml'
   push:
     branches: [main]
@@ -27,6 +29,8 @@ on:
       - 'ssot-registry.yaml'
       - 'tools/governance/validate-ssot.py'
       - 'ci/gates/ssot-verify.sh'
+      - 'ci/ci.sh'
+      - 'ci/lib/**'
       - '.github/workflows/ssot-verify.yml'
 
 permissions:

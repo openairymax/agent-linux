@@ -25,6 +25,7 @@ on:
       # 本 workflow 的两个 job 由 ci/gates/mgmt-*.sh 承担：改门禁自身必须
       # 先过 PR，否则「校验者不受校验」。
       - 'ci/gates/mgmt-*.sh'
+      - 'ci/ci.sh'
       - 'ci/lib/**'
   push:
     branches: [main]
@@ -43,6 +44,7 @@ on:
       # 本 workflow 的两个 job 由 ci/gates/mgmt-*.sh 承担：改门禁自身必须
       # 先过 PR，否则「校验者不受校验」。
       - 'ci/gates/mgmt-*.sh'
+      - 'ci/ci.sh'
       - 'ci/lib/**'
       - 'memory'
       - 'security'

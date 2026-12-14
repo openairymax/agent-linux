@@ -48,6 +48,7 @@ on:
       - 'ci/checks/abi_snapshot.py'
       - 'ci/checks/kernel_scope.py'
       - 'ci/policy/**'
+      - 'ci/ci.sh'
       - 'ci/lib/**'
   push:
     branches: [main]
@@ -63,6 +64,7 @@ on:
       - 'ci/checks/abi_snapshot.py'
       - 'ci/checks/kernel_scope.py'
       - 'ci/policy/**'
+      - 'ci/ci.sh'
       - 'ci/lib/**'
 
 # 最小权限：矩阵只读内核源码与工具，构建产物走 artifact，不碰仓库写接口。
