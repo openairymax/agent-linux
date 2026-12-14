@@ -200,6 +200,12 @@ source = "§17.24.97 七（稀疏类型告警：指针宽度转换显式化）"
 path = "kernel/security/airy/airy_eventfd.c"
 source = "§17.24.97 七（文件尾换行）"
 
+# 策略求值器随 C 命名门禁改名（§17.24.107 ②）：生成物由 DSL 生成器重出，
+# 三个求值器入口缩短到 15 字节以内，表内容与判定语义不变。
+[[grant]]
+path = "kernel/security/airy/security_policy_tables.h"
+source = "§17.24.107 ②（C 命名门禁：策略求值器短名）"
+
 [[grant]]
 path = "kernel/README_zh.md"
 source = "§17.24.97 七（计数与流水线名对齐实况）"
