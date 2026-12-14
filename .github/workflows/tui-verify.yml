@@ -121,15 +121,6 @@ jobs:
       - name: Fetch the TUI workspace
         run: ci/ci.sh submodules
 
-      # 依赖编译产物按锁文件与工具链钉版缓存：命中时跳过 vendor 依赖的
-      # 重复编译，工作区源码仍由 cargo 指纹按内容重编，判据不变。路径与
-      # ci/lib/tui_gate.sh 的 CARGO_TARGET_DIR 同源。
-      - name: Restore host target cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: /tmp/airy-tui-target
-          key: tui-host-${{ runner.os }}-${{ hashFiles('system/tui/Cargo.lock', 'system/tui/rust-toolchain.toml') }}
-
       - name: Formatting
         run: ci/ci.sh tui-check --kind fmt
 
@@ -184,13 +175,6 @@ jobs:
 
       - name: Fetch the TUI workspace
         run: ci/ci.sh submodules
-
-      # 每个目标三元组独占一份缓存键，避免不同架构的产物互相覆盖。
-      - name: Restore cross target cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: /tmp/airy-tui-target
-          key: tui-cross-${{ matrix.target }}-${{ runner.os }}-${{ hashFiles('system/tui/Cargo.lock', 'system/tui/rust-toolchain.toml') }}
 
       # 交叉链接器与目标标准库同属“目标工具链”，由 tui-check 的 cross 片
       # 一并保证；workflow 不写安装命令，保持薄化。
