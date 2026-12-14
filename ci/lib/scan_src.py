@@ -34,6 +34,10 @@ SKIP = frozenset(("tests", "fixture", "fixtures", "vendor", "target",
                   "__pycache__", ".git", "node_modules"))
 DEEP = frozenset(("vendor", "target", "__pycache__", ".git", "node_modules"))
 SUFFIX = (".sh", ".py", ".rs")
+# C/C++/汇编源码面单独成一个常量，供需要的门禁并入自己的取文件面：默认面
+# 不能扩大——no_stub 与 dead_code 按 rust 的语法假设解析，把 C 塞进默认面会
+# 让它们拿 `unreachable!`、`#[cfg(test)]` 的口径去扫 C，判出一堆假红。
+C_SUFFIX = (".c", ".h", ".cc", ".cpp", ".hpp", ".S")
 GEN_RE = re.compile(r"^\s*(?:#|//|/\*|\*|;|--)?\s*(?:@generated\b|DO NOT EDIT\b)")
 GEN_HEAD = 8
 

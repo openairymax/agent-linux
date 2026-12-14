@@ -70,6 +70,7 @@ class TestBuildContext:
     def test_table_subcontext(self) -> None:
         table = build_context(_program_ir())["tables"][0]
         assert table["prefix"] == "airy_policy_uring_guard"
+        assert table["eval_name"] == "airy_uring_eval"
         assert table["upper_name"] == "URING_GUARD"
         assert table["hook"] == "uring_cmd"
         assert table["field_names"] == ["op", "cmd_flags"]
@@ -109,7 +110,7 @@ class TestRenderProgram:
         assert "#ifndef AIRY_POLICY_MECHANISM_DEFINED" in header
         assert "#include <airymax/airy_policy.h>" in header
         assert "#define AIRY_POLICY_URING_GUARD_ROW_COUNT 2" in header
-        assert "static inline __u8 airy_policy_uring_guard_eval(const __u64 *fields)" in header
+        assert "static inline __u8 airy_uring_eval(const __u64 *fields)" in header
         assert header.rstrip().endswith("#endif /* AIRY_GENERATED_POLICY_POLICY_H */")
 
     def test_unused_macro_outside_mechanism_guard(self) -> None:

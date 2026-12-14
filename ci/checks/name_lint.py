@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
 # SPDX-FileCopyrightText: 2025-2026 SPHARX Ltd.
 # ===========================================================================
-# ci/checks/name_lint.py — 函数名长度门禁（N001，覆盖 shell、python 与 rust）
+# ci/checks/name_lint.py — 函数名长度门禁（N001，覆盖 shell、python、rust 与 C）
 #
 # 0.0.4 收尾时全仓有 139 个函数名超过 15 字节，改完之后没有任何机制拦住
 # 回潮：下一个 helper 只要叫 airy_assets_wanted，规范就被重新拉开一档，而
@@ -27,6 +27,23 @@
 # 行级扫描做不到，与其在词法上猜，不如把结构约束写进编码规范并在此断言。
 # 该判据与 quality_metrics.py 共用 ci/lib/rs_src.py 一份实现。
 #
+# C/C++/汇编只并入本门禁的取文件面，不并进 ci/lib/scan_src.py 的默认 SUFFIX：
+# 默认面是 no_stub 与 dead_code 的输入，它们按 rust 的语法假设解析，扩默认面
+# 等于让那两道门禁拿 `unreachable!`/`#[cfg(test)]` 的口径去读 C。扫描根同样
+# 不扩：cloudnative/、security/、cognition/、memory/、tests-linux/ 不在本条
+# 的根面里，C 侧先按现有根面清偿；一次把根面与语言面同时拉开，回潮与改名的
+# 因果就再也分不清了。
+#
+# C 按定义行判定，三条同时成立才算一个定义：行首无缩进（顶层）、行尾是 `{`
+# 或 `)`（函数体同行或签名换行后收在参数表末行）、左括号前最后一个标识符即
+# 名字。结构体/枚举定义与变量初始化没有左括号，天然不进判定；`#define` 等预
+# 处理行、else/do 之类的控制关键字，以及 `EXPORT_SYMBOL(`、`MODULE_LICENSE(`
+# 这类全大写宏调用都要放过——宏调用的「名字」是宏而非函数，故要求被认出的名
+# 字不是全大写标识符。行级近似而不做完整词法：C 的函数头可以跨行、可以被属性
+# 与宏包裹，真要判准得展开预处理并配平括号，那等于在本机重写半个编译器。近似
+# 只会漏判（名字行以逗号结尾、右括号后紧跟注释），不会误判——漏判由评审与
+# c-verify 作业兜底，误判则会让门禁长期为红而被人关掉。
+#
 # 不扫 tests/ 与 fixture(s)/：那里的函数名由被测语义决定（本门禁自己的回归就
 # 要故意造长名），按产品代码标准要求只会逼着人为了过门禁改写断言。
 # 不扫 vendor/ 与 target/：前者是第三方源码快照，规范只约束自有代码；后者是
@@ -37,6 +54,7 @@
 # 遍，改阈值时必然漏改一处。
 #
 # 用法: python3 ci/checks/name_lint.py [根...]（缺省 ci tools distro system sdk services）
+#       覆盖面: .sh .py .rs 与 C/C++/汇编源码（.c .h .cc .cpp .hpp .S）
 # 退出码: 0 通过；1 有超长名或文件读不出来（解析失败按缺陷计，不静默跳过）。
 #
 # Author: Liren Wang <wangliren@spharx.cn>
@@ -68,6 +86,14 @@ SH_DEF = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*\)")
 SH_KW = re.compile(r"^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(\s*\)|\{|$)")
 PY_DEF = (ast.FunctionDef, ast.AsyncFunctionDef)
 
+# C 定义行的三段判据：行尾收在 `{`/`)`、左括号前是「返回类型 + 名字」、名字不是
+# 控制关键字也不是全大写标识符。C_NAME 取左括号前最后一个标识符；C_HEAD 保证
+# 这一段只由标识符/空白/星号构成，`#define`、赋值与逗号表达式因此进不来。
+C_CTRL = frozenset(("if", "for", "while", "switch", "return", "sizeof",
+                    "else", "do", "case", "goto", "typedef", "defined"))
+C_NAME = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)$")
+C_HEAD = re.compile(r"[A-Za-z_][A-Za-z0-9_ \t\*]*$")
+
 
 def _sh(path: Path) -> list[tuple[int, str]]:
     found = []
@@ -92,16 +118,61 @@ def _rs(path: Path) -> list[tuple[int, str]]:
     return rs_src.defs(rs_src.split_tests(lines))
 
 
+def _c_head(line: str) -> str:
+    """取定义行左括号前的片段；不是顶层定义行时返回空串。
+
+    顶层定义的形状是「行首无缩进 + 行尾收在 `{`/`)` + 左括号前有名字」，这三条
+    拆在这里判，`_c` 只负责按行推进与注释状态。
+    """
+    if not line or not (line[0].isalpha() or line[0] == "_"):
+        return ""
+    if line[-1] not in "{)":
+        return ""
+    paren = line.find("(")
+    return line[:paren].rstrip() if paren >= 0 else ""
+
+
+def _c(path: Path) -> list[tuple[int, str]]:
+    found = []
+    in_comment = False
+    text = path.read_text(encoding="utf-8", errors="replace")
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        line = raw.rstrip()
+        # 块注释整段跳过：注释里的散文以 `)` 收尾是很常见的排版，按定义行读
+        # 会把它当成签名。只跟踪块注释的开合，不跟踪字符串——行级近似里
+        # `"/*"` 这种字面量最多让门禁漏判一段，不会把散文判成函数名。
+        if in_comment:
+            in_comment = "*/" not in line
+            continue
+        if line.startswith("/*"):
+            in_comment = "*/" not in line[2:]
+            continue
+        head = _c_head(line)
+        if not C_HEAD.fullmatch(head):
+            continue
+        name = C_NAME.search(head)
+        # 只有类型没有名字（`void (*fn)(int)` 的前半段）时 tokens 不足两个。
+        if not name or len(head.split()) < 2:
+            continue
+        if name.group(1) in C_CTRL or name.group(1).isupper():
+            continue
+        found.append((lineno, name.group(1)))
+    return found
+
+
 def judge(path: Path) -> list[tuple[int, str]]:
     if path.suffix == ".rs":
         return _rs(path)
+    if path.suffix in scan_src.C_SUFFIX:
+        return _c(path)
     return _py(path) if path.suffix == ".py" else _sh(path)
 
 
 def scan_base(base: Path) -> tuple[int, int]:
     files = 0
     total = 0
-    for path in scan_src.sources(base, skip_gen=True):
+    for path in scan_src.sources(base, suffix=scan_src.SUFFIX + scan_src.C_SUFFIX,
+                                 skip_gen=True):
         files += 1
         try:
             found = judge(path)

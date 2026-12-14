@@ -155,7 +155,7 @@ static const struct airy_policy_table airy_policy_uring_guard_table AIRY_POLICY_
 };
 
 /* First-match evaluation over airy_policy_uring_guard; falls back to default. */
-static inline __u8 airy_policy_uring_guard_eval(const __u64 *fields)
+static inline __u8 airy_uring_eval(const __u64 *fields)
 {
 	__u16 i;
 
@@ -199,7 +199,7 @@ static const struct airy_policy_table airy_policy_task_guard_table AIRY_POLICY_U
 };
 
 /* First-match evaluation over airy_policy_task_guard; falls back to default. */
-static inline __u8 airy_policy_task_guard_eval(const __u64 *fields)
+static inline __u8 airy_task_eval(const __u64 *fields)
 {
 	__u16 i;
 
@@ -243,7 +243,7 @@ static const struct airy_policy_table airy_policy_file_open_guard_table AIRY_POL
 };
 
 /* First-match evaluation over airy_policy_file_open_guard; falls back to default. */
-static inline __u8 airy_policy_file_open_guard_eval(const __u64 *fields)
+static inline __u8 airy_file_eval(const __u64 *fields)
 {
 	__u16 i;
 

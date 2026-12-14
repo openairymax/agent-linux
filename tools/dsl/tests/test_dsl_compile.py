@@ -47,7 +47,7 @@ _EXAMPLE_OUTPUT = Path("tools") / "dsl" / "examples" / "security_policy_tables.h
 class TestCompileText:
     def test_inline_source_renders_header(self) -> None:
         header = compile_text(_SRC, "policy.adl")
-        assert "airy_policy_uring_guard_eval" in header
+        assert "airy_uring_eval" in header
         assert "#ifndef AIRY_GENERATED_POLICY_POLICY_H" in header
 
 
@@ -111,7 +111,7 @@ class TestGeneratedHeader:
             "int main(void)\n"
             "{\n"
             "\t__u64 fields[2] = {0, 0};\n"
-            "\treturn (int)airy_policy_uring_guard_eval(fields);\n"
+            "\treturn (int)airy_uring_eval(fields);\n"
             "}\n",
             encoding="utf-8",
         )
@@ -149,9 +149,9 @@ int main(void)
 \t__u64 allow[2] = {0, 0};
 
 \tprintf("%u %u %u\\n",
-\t       airy_policy_uring_guard_eval(deny),
-\t       airy_policy_uring_guard_eval(audit),
-\t       airy_policy_uring_guard_eval(allow));
+\t       airy_uring_eval(deny),
+\t       airy_uring_eval(audit),
+\t       airy_uring_eval(allow));
 \treturn 0;
 }
 """,

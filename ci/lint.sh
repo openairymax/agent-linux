@@ -9,7 +9,8 @@
 # 检查二十二件事：
 #   1. workflow 薄化与命名约束（ci/checks/check_workflows.py）；
 #   2. ci/ 与 tools/ 下每个 shell 脚本可被 bash -n 解析；
-#   3. 函数名不超过 15 字节（ci/checks/name_lint.py，N001，覆盖 shell 与 python）；
+#   3. 函数名不超过 15 字节（ci/checks/name_lint.py，N001，覆盖 shell、python、
+#      rust 与 C/C++/汇编源码）；
 #   4. 代码度量棘轮（ci/gates/quality-metrics.sh → ci/checks/quality_metrics.py：新增
 #      超标函数与新增重复片段判红，存量按基线只减不增）；
 #   5. 验收剖面归一化的行为（ci/lib/profile.sh）；

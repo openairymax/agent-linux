@@ -93,6 +93,7 @@ def _table_context(table: TableIR) -> dict[str, Any]:
         "upper_name": table.name.upper(),
         "hook": table.hook,
         "prefix": table.prefix,
+        "eval_name": table.eval_name,
         "field_count": len(table.inputs),
         "field_names": [item.name for item in table.inputs],
         "row_count": len(table.rows),

@@ -155,7 +155,7 @@ static const struct airy_policy_table {{ table.prefix }}_table AIRY_POLICY_UNUSE
 };
 
 /* First-match evaluation over {{ table.prefix }}; falls back to default. */
-static inline __u8 {{ table.prefix }}_eval(const __u64 *fields)
+static inline __u8 {{ table.eval_name }}(const __u64 *fields)
 {
 	__u16 i;
 

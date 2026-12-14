@@ -348,6 +348,17 @@ class TableIR:
         """C 侧符号前缀（airy_policy_<table>）。"""
         return f"{TABLE_PREFIX}{self.name}"
 
+    @property
+    def eval_name(self) -> str:
+        """C 侧求值器名（airy_<钩子域>_eval）。
+
+        求值器不沿用 prefix：prefix 加 `_eval` 拼在 file_open_guard 上有 32
+        字节，远超「函数名一般不超过 15 字节」（C_Cpp_coding_style.md 3.3）。函数名
+        取钩子域（hook 首段），表名只留在数据符号上；生成头在求值器上方仍以
+        完整表名注释，调用点靠表名即可读懂求值对象。
+        """
+        return f"airy_{self.hook.split('_')[0]}_eval"
+
 
 @dataclass(frozen=True)
 class ProgramIR:

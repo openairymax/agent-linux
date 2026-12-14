@@ -176,6 +176,49 @@ printf 'def broken(\n' >"${FX}/tools/pkg/bad.py"
 out="$(run tools)"
 check "python 语法错误按缺陷计" 1 "$?" "${out}" "E001"
 
+# C 面：取文件面并入 .c/.h/.cc/.cpp/.hpp/.S，判据与 shell 相同（15 字节上界）。
+# 结构体定义、声明行（以 `;` 收尾）、全大写宏调用与控制关键字都不是函数定义，
+# 必须放过——误判会让门禁长期为红而被人关掉。
+tree
+cat >"${FX}/tools/pkg/good.h" <<'EOF'
+#ifndef _GOOD_H
+#define _GOOD_H
+#define AIRY_HELPER(x) ((x) + 1)
+struct airy_policy_cond {
+	int op;
+};
+int airy_long_decl_name(const void *fields);
+static int airy_guard_eval(const void *fields)
+{
+	return 0;
+}
+DEFINE_MUTEX(airy_dmn_lock_guard)
+#endif /* _GOOD_H */
+EOF
+out="$(run tools)"
+check "C 合规定义放行" 0 "$?" "${out}" "0 issue(s)"
+
+tree
+cat >"${FX}/tools/pkg/bad.c" <<'EOF'
+int airy_policy_guard_eval(const void *fields)
+{
+	return 0;
+}
+EOF
+out="$(run tools)"
+check "C 超长定名判拒绝" 1 "$?" "${out}" "bad.c:1: N001 airy_policy_guard_eval"
+
+tree
+cat >"${FX}/tools/pkg/bad.cpp" <<'EOF'
+static void airy_trailing_name_here(const char *p, int n)
+{
+	(void)p;
+	(void)n;
+}
+EOF
+out="$(run tools)"
+check "C 函数体另起一行同样判拒绝" 1 "$?" "${out}" "N001 airy_trailing_name_here"
+
 tree
 printf 'ok_name() { :; }\n' >"${FX}/ci/a.sh"
 out="$(run)"
