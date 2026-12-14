@@ -20,6 +20,14 @@
 #
 # Rules: OS-STD-TOOL-161（矩阵）/ OS-STD-TOOL-160（checkpatch）
 #        OS-STD-TOOL-081-CI（sparse）/ OS-TEST-001~022（KUnit + kselftest）
+#
+# 作业数：本文件声明 2 个 job，展开后 25 个运行单元（24 格矩阵 + 静态分析）。
+# 25 > 10 是有意的，理由记在这里以免下次被当成漏改：矩阵的 24 格由一份
+# matrix 定义展开，不是 24 份独立作业；拆成多条流水线等于把 combinations、
+# 失败聚合、concurrency 三处各写一遍，与「重复率 <3%」直接冲突。静态分析、
+# KUnit、kselftest 与参考构建之间有真实数据依赖（.o／bzImage／干净源码树），
+# 拆开就要在流水线之间传制品，代价高于收益。矩阵增删由
+# ci/checks/check_workflows.py 约束，不在这里手工放宽。
 # ===========================================================================
 # 说明：kernel 在管理仓中是 gitlink（submodule 指针），父仓无法枚举其内部
 # 文件，因此路径过滤器必须显式包含 'kernel' 以捕获指针变更。
