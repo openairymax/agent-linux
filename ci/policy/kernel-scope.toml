@@ -11,17 +11,23 @@
 #   allow  0.0.5 的 K-01／K-02 卡片声明的文件集，逐文件抄自任务方案 §6 的
 #          卡片「产出物」列。路径保留卡片里的 `kernel/` 前缀，判定时由检查器
 #          剥掉，因为 `git -C kernel diff` 给出的是子模块内相对路径。
-#   grant  ARL-H 显示启用修复的文件集。它不属于 K-01／K-02，但已由任务方案
-#          逐文件裁定；每条单独记出处，避免读者误以为它在卡片声明里。
+#   grant  已逐文件裁定、但不属任何卡片的改动。三类来源：ARL-H 显示启用修复
+#          （§17.24.9／§17.24.8）、发行树内核缺陷修复（§17.24.70），以及
+#          平台功能面 P-07 的调试面交付物。每条单独记出处，避免读者误以为
+#          它在卡片声明里。
+#
+# 判据只读 `Kconfig*` 里新增的 CONFIG_*：`.kunitconfig` 是给 KUnit 选择既有
+# 符号，不是往内核里加开关。
 #
 # K-02 还声明了两个父仓文件（ci/tools/wx-table-gen.py、
 # distro/lockfile/wx-exceptions.toml）。本门禁只看 kernel/ 子模块的 diff，
 # 父仓改动不在输入面，故不列入。
 #
 # 基线 548b8a75c659 是 0.0.5 抬基线前的提交；`--base` 可覆盖，但默认值必须
-# 在这里留档，否则「和谁比」会随 HEAD 漂移。kernel-verify 作业以
-# fetch-depth: 2 取子模块，恰好覆盖「基线 = 当前 HEAD^」；基线再往深处移时
-# 门禁会退 3（不适用），提醒同步加深检出，而不是静默放过。
+# 在这里留档，否则「和谁比」会随 HEAD 漂移。云端内核子模块按深度 1 检出，
+# 基线必然落在检出深度之外，故 kernel-verify 以 `--fetch` 调用门禁，由检查器
+# 按 SHA 补取基线那一个提交；本地树有完整历史，不需要补取。补取失败仍退 3，
+# 退 3 是「判不了」而不是「合规」。
 # ===========================================================================
 schema = 1
 base = "548b8a75c6593d57ab2e5c58e851f5633fec0aa9"
@@ -61,3 +67,27 @@ source = "§17.24.9（VBT 2.8 补 efp_index）"
 [[grant]]
 path = "kernel/drivers/gpu/drm/i915/soc/intel_pch.c"
 source = "§17.24.8 判定修正 1（intel_detect_pch 直置 PCH_MTP）"
+
+# 发行树内核缺陷修复（§17.24.70）：用户态包含路径重复定义 _IOC_TYPECHECK，
+# headers 包一旦发布就会让每一个吃 uapi 的 C 程序编不过。
+[[grant]]
+path = "kernel/include/asm-generic/ioctl.h"
+source = "§17.24.70（_IOC_TYPECHECK 守卫）"
+
+# 平台功能面 P-07（0.0.5-平台功能面范围.md）：观测面调试接口的交付物与其
+# KUnit 用例。它不属 K-01／K-02 卡片，但已由范围册逐条立项。
+[[grant]]
+path = "kernel/kernel/obs/airy_obs_debugfs.c"
+source = "平台功能面 P-07（调试面注册／摘除可重入）"
+
+[[grant]]
+path = "kernel/kernel/obs/airy_obs.h"
+source = "平台功能面 P-07（调试面接口声明）"
+
+[[grant]]
+path = "kernel/kernel/obs/airy_obs_test.c"
+source = "平台功能面 P-07（注册与摘除两条 KUnit）"
+
+[[grant]]
+path = "kernel/security/airy/.kunitconfig"
+source = "平台功能面 P-07（调试面用例需要既有 CONFIG_DEBUG_FS）"

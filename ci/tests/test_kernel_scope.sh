@@ -25,7 +25,7 @@ mkpol()
     cat >"${POL}" <<EOF
 schema = 1
 base = "$1"
-allow = ["kernel/drivers/demo.c"]
+allow = ["kernel/drivers/demo.c", "kernel/drivers/Kconfig", "kernel/drivers/.kunitconfig"]
 [[grant]]
 path = "kernel/drivers/gpu/demo.c"
 source = "§17.24.9"
@@ -41,6 +41,8 @@ build()
     mkdir -p "${REPO}/drivers/gpu"
     printf 'static int demo;\n' >"${REPO}/drivers/demo.c"
     printf 'static int gpu;\n' >"${REPO}/drivers/gpu/demo.c"
+    : >"${REPO}/drivers/Kconfig"
+    : >"${REPO}/drivers/.kunitconfig"
     git -C "${REPO}" add -A
     git -C "${REPO}" commit -q -m init
     BASE="$(git -C "${REPO}" rev-parse HEAD)"
@@ -89,13 +91,27 @@ run
 assert "白名单外文件判负" 1 "命中: 无"
 
 build cfg
-change drivers/demo.c 'CONFIG_FOO=y' "config"
+change drivers/Kconfig 'CONFIG_FOO=y' "config"
 run
-assert "新增 CONFIG_ 判负" 1 "新增 CONFIG_ CONFIG_FOO=y"
+assert "Kconfig 新增 CONFIG_ 判负" 1 "新增 CONFIG_ CONFIG_FOO=y"
+
+# 测试配置片段不是开关：`.kunitconfig` 只选择既有符号，判据不该把它算成
+# 「往内核里加了配置项」。
+build kunit
+change drivers/.kunitconfig 'CONFIG_DEBUG_FS=y' "kunit"
+run
+assert "测试片段不判新增 CONFIG_" 0 "新增 CONFIG_ 0"
 
 build unreach
 run --base 0123456789abcdef0123456789abcdef01234567
 assert "基线不可达退 3" 3 "不可达"
+
+# 云端浅检出的形态：基线在检出深度之外，`--fetch` 允许门禁按 SHA 补取。
+# 临时仓没有 origin，补取必然失败——此时仍须退 3，把「取不到」与「合规」
+# 分开，而不是让补取逻辑把判据吞掉。
+build shallow
+run --fetch --base 0123456789abcdef0123456789abcdef01234567
+assert "补取失败仍退 3" 3 "不可达"
 
 build nogit
 run --kernel "${tmp}/missing"

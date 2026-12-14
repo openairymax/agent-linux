@@ -147,8 +147,10 @@ jobs:
       # 范围判据（AC-A5）：kernel/ 改动只能落在 K-01／K-02 声明集与
       # §17.24.9／§17.24.8 授权集内，且不得新增 CONFIG_*。白名单与基线在
       # ci/policy/kernel-scope.toml，只看 diff，不产出构建对象，放在最前面。
+      # 子模块按深度检出，基线在内核推进后会落到更深处，故带 --fetch：门禁
+      # 按 SHA 补取基线一个提交；不加这个参数，内核每前进两提交本线就退 3。
       - name: Kernel change scope (AC-A5)
-        run: ci/ci.sh kernel-scope
+        run: ci/ci.sh kernel-scope --fetch
 
       # 观测面契约：注册时序、只读属性、Kbuild 清单与配置开关。静态判定，
       # 不产出构建对象，因此紧跟范围判据，契约不成立时尽快失败。

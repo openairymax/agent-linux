@@ -5,8 +5,8 @@
 # ci/checks/kernel_scope.py — kernel/ 改动范围与 CONFIG_ 新增的双断言（AC-A5）
 #
 # AC-A5 要求 0.0.5 的 kernel/ 改动只出现在 K-01／K-02 声明的文件集内，且
-# diff 无新增 CONFIG_*。此前这条判据只写在任务方案里，评审靠手工 diff 审计；
-# 手工审计不可重复，也无法在 CI 里留下证据，因此落成本检查器。
+# Kconfig 里无新增 CONFIG_*。此前这条判据只写在任务方案里，评审靠手工 diff
+# 审计；手工审计不可重复，也无法在 CI 里留下证据，因此落成本检查器。
 #
 # 白名单为什么含授权集：
 #   K-01／K-02 的卡片文件集是「本版任务声明会碰的 kernel/ 路径」。但
@@ -20,7 +20,13 @@
 # 根本没检出时，本判据无从比较。「不适用」不是通过——退 3 并打印原因，调用
 # 方必须把它与 0 区分对待。
 #
-# 用法: python3 ci/checks/kernel_scope.py [--kernel DIR] [--base REF] [--policy FILE] [--root DIR]
+# `--fetch` 给云端检出用：子模块按深度 1 取，基线随内核推进落到更深处就会
+# 不可达，判据随即退 3。门禁本身不发网络请求（本地树有完整历史，也不该为
+# 一次判定去连远端），故补取只在显式给 `--fetch` 时发生，且只补基线那一个
+# 提交——内核树的全量历史以 GB 计，加深整条检出比补一跳贵得多。补取失败仍
+# 退 3，不把「取不到」当成「合规」。
+#
+# 用法: python3 ci/checks/kernel_scope.py [--kernel DIR] [--base REF] [--policy FILE] [--root DIR] [--fetch]
 # 退出码: 0 全部合规；1 有越界文件或新增 CONFIG_*；3 子模块或基线不可达；
 #         5 参数、策略文件或仓库不满足。
 #
@@ -104,6 +110,19 @@ def policy_of(opt) -> tuple[dict | None, int]:
     return table, 0
 
 
+def fetch_base(kernel: Path, base: str) -> bool:
+    """按 SHA 补取基线这一个提交；成功返回 True。
+
+    浅克隆里 `cat-file` 失败并不代表提交不存在，只代表它没被取下来。
+    """
+    return git(kernel, "fetch", "--quiet", "--depth=1", "origin", base) is not None
+
+
+def has(kernel: Path, base: str) -> bool:
+    """基线提交在当前树里是否可达。"""
+    return git(kernel, "cat-file", "-e", f"{base}^{{commit}}") is not None
+
+
 def diff(kernel: Path, base: str) -> list[str] | None:
     """基线到 HEAD 的改动文件；范围不可读返回 None。"""
     text = git(kernel, "diff", "--name-only", "--no-renames", f"{base}..HEAD")
@@ -112,11 +131,24 @@ def diff(kernel: Path, base: str) -> list[str] | None:
 
 
 def configs(kernel: Path, base: str) -> list[str] | None:
-    """diff 里新增的 CONFIG_* 行；`+++` 文件头不以 +CONFIG_ 开头，天然排除。"""
+    """Kconfig 文件里新增的 CONFIG_* 行。
+
+    只看 `Kconfig*`：`.kunitconfig` 一类的测试配置片段是在**选择**既有符号，
+    并不新增开关。把它算进判据，会把「给 KUnit 打开一个早已存在的选项」判成
+    「新增配置开关」，而那正是本版铁律②要拦的东西的反面——铁律禁的是往
+    Kconfig 里加开关来分叉实现。
+    """
     text = git(kernel, "diff", "--no-renames", f"{base}..HEAD")
     if text is None:
         return None
-    return [line for line in text.splitlines() if CONFIG.match(line)]
+    out: list[str] = []
+    here = False
+    for line in text.splitlines():
+        if line.startswith("+++ "):
+            here = Path(line[4:].strip()).name.startswith("Kconfig")
+        elif here and CONFIG.match(line):
+            out.append(line)
+    return out
 
 
 def judge(files: list[str], allow: list[str], grant: list[dict]) -> tuple[list[str], int, int]:
@@ -146,12 +178,14 @@ def parse(argv: list[str]):
     ap = parser(
         "ci/checks/kernel_scope.py",
         "用法: ci/checks/kernel_scope.py [--kernel DIR] [--base REF] "
-        "[--policy FILE] [--root DIR]",
+        "[--policy FILE] [--root DIR] [--fetch]",
         "kernel/ 改动范围与 CONFIG_ 新增的双断言。")
     ap.add_argument("--kernel", type=Path)
     ap.add_argument("--base")
     ap.add_argument("--policy", type=Path)
     ap.add_argument("--root", type=Path, default=ROOT)
+    ap.add_argument("--fetch", action="store_true",
+                    help="基线不可达时按 SHA 从子模块 origin 补取")
     return ap.parse_args(argv)
 
 
@@ -167,8 +201,9 @@ def ctx(opt):
     base = opt.base or table["base"]
     if not legal(base):
         return None, fail(f"kernel-scope: 基线不是合法引用: {base}", 5)
-    if git(kernel, "cat-file", "-e", f"{base}^{{commit}}") is None:
-        return None, fail(f"kernel-scope: 基线提交不可达: {base}，不适用", 3)
+    if not has(kernel, base):
+        if not opt.fetch or not fetch_base(kernel, base) or not has(kernel, base):
+            return None, fail(f"kernel-scope: 基线提交不可达: {base}，不适用", 3)
     return (kernel, base, table), 0
 
 
