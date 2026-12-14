@@ -336,6 +336,14 @@ jobs:
       - name: Assert release mode (publish)
         run: ci/ci.sh release-mode --event "${GITHUB_EVENT_NAME}" --publish-run "${PUBLISH_RUN}" --pre-rel "${{ steps.meta.outputs.pre_rel }}" --expect publish
 
+      # publish_run 的归属断言：release-mode 只判形状，不核对它指向哪条
+      # 流水线。填错轮次时下载在 release-artifacts-<ver> 上以 404 停住，
+      # 失败信息只说缺产物；这里先核对运行名与制品名，把失败指回派发输入。
+      - name: Assert publish run ownership
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ci/ci.sh publish-run --repo "${{ github.repository }}" --run "${PUBLISH_RUN}" --artifact "release-artifacts-${{ steps.meta.outputs.ver }}"
+
       # 制品只从本轮的上游 run 取：本作业的 job 级 if: 已保证 publish_run
       # 非空，取本轮制品那条分支永远不会被走到，故只留跨轮这一条。
       - name: Download build artifacts
