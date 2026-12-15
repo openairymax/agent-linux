@@ -12,7 +12,7 @@
 # 断言在两个地方各写一遍后悄悄漂移：
 #
 #   assert  —— 构建产物必须真的由 Airymax 代码构成。配置三步法与编译由
-#              kernel-build.sh 完成，本门禁只断言其结果：11 个必备 CONFIG
+#              kernel-build.sh 完成，本门禁只断言其结果：12 个必备 CONFIG
 #              精确匹配、CONFIG_LSM 含 airy、vmlinux 带 .BTF 段、六个
 #              built-in.a 存在，x86_64 上再断言 security/airy 与
 #              kernel/superv 的全局符号互不冲突。

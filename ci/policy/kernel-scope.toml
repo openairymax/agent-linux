@@ -209,3 +209,32 @@ source = "§17.24.107 ②（C 命名门禁：策略求值器短名）"
 [[grant]]
 path = "kernel/README_zh.md"
 source = "§17.24.97 七（计数与流水线名对齐实况）"
+
+# 现场取证缺陷根因修复（§17.24.109）：命令行已有 console= 时 register_console()
+# 会跳过默认使能路径，日志桥缺 CON_ENABLED 导致环内永远 0 条 printk。
+[[grant]]
+path = "kernel/kernel/log/airy_log_console.c"
+source = "§17.24.109（CA-061：日志桥补 CON_ENABLED）"
+
+# 现场取证缺陷根因修复（§17.24.109）：CONFIG_LSM 虽列出 landlock，未编入
+# 内核时 airy-landlock 运行期只能报 abi=0；五架构 defconfig 一并补上
+# 该前置符号。判据只拦 Kconfig* 新增符号，配置片段不受此限。
+[[grant]]
+path = "kernel/arch/x86/configs/airy_defconfig"
+source = "§17.24.109（CA-076：补 CONFIG_SECURITY_LANDLOCK）"
+
+[[grant]]
+path = "kernel/arch/arm64/configs/airy_defconfig"
+source = "§17.24.109（CA-076：补 CONFIG_SECURITY_LANDLOCK）"
+
+[[grant]]
+path = "kernel/arch/riscv/configs/airy_defconfig"
+source = "§17.24.109（CA-076：补 CONFIG_SECURITY_LANDLOCK）"
+
+[[grant]]
+path = "kernel/arch/loongarch/configs/airy_defconfig"
+source = "§17.24.109（CA-076：补 CONFIG_SECURITY_LANDLOCK）"
+
+[[grant]]
+path = "kernel/arch/sw_64/configs/airy_defconfig"
+source = "§17.24.109（CA-076：补 CONFIG_SECURITY_LANDLOCK）"

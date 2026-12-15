@@ -55,11 +55,18 @@ mkvalid()
 {
     local src="$1" cfg
 
-    mkdir -p "${src}/kernel/obs" "${src}/configs" "${src}/security/airy"
+    mkdir -p "${src}/kernel/obs" "${src}/kernel/log" "${src}/configs" \
+        "${src}/security/airy"
     for cfg in configs/defconfig configs/defconfig-agent \
         configs/defconfig-embedded security/airy/.kunitconfig; do
         printf 'CONFIG_AIRY_OBS=y\n' >"${src}/${cfg}"
     done
+    {
+        printf '// SPDX-License-Identifier: GPL-2.0-only\n'
+        printf '// Copyright (C) 2025-2026 SPHARX Ltd.\n'
+        printf 'static struct console airy_console = {\n'
+        printf '\t.flags = CON_ENABLED | CON_PRINTBUFFER,\n};\n'
+    } >"${src}/kernel/log/airy_log_console.c"
     printf 'obj-$(CONFIG_AIRY_OBS) += obs/\n' >"${src}/kernel/Makefile"
     src_file "${src}" airy_obs.h \
         '#define AIRY_OBS_ATTR(_name) __ATTR(_name, 0444, _name##_show, NULL)'
@@ -95,6 +102,9 @@ mutate()
     drop-config)
         sed -i '/CONFIG_AIRY_OBS/d' \
             "${src}/security/airy/.kunitconfig"
+        ;;
+    drop-con-enabled)
+        sed -i 's/CON_ENABLED | //' "${src}/kernel/log/airy_log_console.c"
         ;;
     extra-obj)
         printf 'stale_mod.o\n' >>"${obs}/Kbuild"
@@ -156,6 +166,11 @@ check "Kbuild 清单多余对象" 1 "${rc}" "${out}" "Kbuild 清单与目录内�
 src="$(mutate drop-config)"
 out="$(run --src "${src}")"; rc=$?
 check "配置开关缺席" 1 "${rc}" "${out}" "未开启 CONFIG_AIRY_OBS"
+
+# 负向：日志桥缺 CON_ENABLED，命令行有 console= 时环收不到 printk
+src="$(mutate drop-con-enabled)"
+out="$(run --src "${src}")"; rc=$?
+check "日志桥缺 CON_ENABLED" 1 "${rc}" "${out}" "未带 CON_ENABLED"
 
 # 负向：文件头与目录缺席
 src="$(mutate no-spdx airy_token.c '1s/.*/\/\/ no license header/')"

@@ -4,7 +4,7 @@
 # ===========================================================================
 # ci/lib/kernel.sh — Airymax 内核配置契约
 #
-# 目的：REQUIRED_CONF 是 airy_defconfig 合并后必须精确出现的 11 行，写成
+# 目的：REQUIRED_CONF 是 airy_defconfig 合并后必须精确出现的 12 行，写成
 # 完整 KV 而不是 K 前缀，是为了同时锁住开关的值（y 被改成 m 也算红）。它
 # 同时是 tools/defconfig-matrix 的校验载具（OS-BUILD-026），因此只能有一份
 # 定义：kernel-airy 与 kernel-refbuild 各抄一份时，增删一项要改两处，漏
@@ -18,6 +18,7 @@
 # shellcheck disable=SC2034  # 由 kernel-airy / kernel-refbuild 在 source 时读取
 readonly REQUIRED_CONF=(
     'CONFIG_SECURITY=y'
+    'CONFIG_SECURITY_LANDLOCK=y'
     'CONFIG_SECURITY_AIRY=y'
     'CONFIG_AIRY_SYSCALL=y'
     'CONFIG_AIRY_COREKERN=y'

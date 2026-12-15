@@ -51,6 +51,7 @@ seed()
         mkdir -p "${FX}/kernel/arch/${arch}/configs"
         cat >"${FX}/kernel/arch/${arch}/configs/airy_defconfig" <<'EOF'
 CONFIG_SECURITY=y
+CONFIG_SECURITY_LANDLOCK=y
 CONFIG_SECURITY_AIRY=y
 CONFIG_IO_URING=y
 # CONFIG_BPF_LSM is not set
@@ -138,6 +139,13 @@ sed -i '/CONFIG_BPF_UNPRIV_DEFAULT_OFF=y/d' \
     "${FX}/kernel/arch/riscv/configs/airy_defconfig"
 expect "非特权 BPF 取默认关缺失即判负" 1 "CONFIG_BPF_UNPRIV_DEFAULT_OFF=y" \
     snapshot --ver 0.0.4 --out "${tmp}/g"
+
+# Landlock 前置配置缺失时内核不编入 Landlock（CA-076），打包前必须判负。
+seed
+sed -i '/CONFIG_SECURITY_LANDLOCK=y/d' \
+    "${FX}/kernel/arch/x86/configs/airy_defconfig"
+expect "Landlock 前置配置缺失即判负" 1 "CONFIG_SECURITY_LANDLOCK=y" \
+    snapshot --ver 0.0.4 --out "${tmp}/j"
 
 seed
 printf 'CONFIG_SCHED_EXT=y\n' >>"${FX}/kernel/arch/x86/configs/airy_defconfig"

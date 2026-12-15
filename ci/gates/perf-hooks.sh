@@ -59,6 +59,7 @@ chk_stat()
 {
 	group "统计口径"
 	have '"-x,"' "${SRC}" "统计未使用 CSV 输出（OS-OBS-032）"
+	have '"-o"' "${SRC}" "统计未落 -o 文件（perf stat 默认写 stderr）"
 	have 'cycles,instructions,cache-misses' "${SRC}" "事件集缺少硬件计数器"
 	have 'branch-misses,branch-instructions' "${SRC}" "事件集缺少分支计数器"
 	have '#define PF_FREQ[[:space:]]+99' "${SRC}" "采样频率不是 99Hz"
@@ -72,6 +73,7 @@ chk_scope()
 {
 	group "边界"
 	have 'execvp\(' "${SRC}" "未通过 execvp 调用上游 perf"
+	have 'airymax-perf' "${SRC}" "未适配内核 tools 提供的 airymax-perf"
 	deny 'system\(' "${SRC}" "经 shell 启动外部命令"
 	deny 'popen\(' "${SRC}" "经管道 shell 取输出"
 	deny 'tools/perf' "${SRC}" "引用了 perf 源码路径"

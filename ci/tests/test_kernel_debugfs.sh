@@ -59,6 +59,13 @@ mkvalid()
 static void mk_node(struct dentry *dir, const char *name) { }
 static void dbg_group(const char *name) { }
 
+static ssize_t ring_dump_read(struct file *f, char __user *buf,
+                              size_t count, loff_t *ppos)
+{
+        return simple_read_from_buffer(buf, count, ppos, ring->kaddr,
+                                       ring->size);
+}
+
 static int airy_dbg_start(void)
 {
         struct dentry *dir = NULL;
@@ -145,6 +152,11 @@ check "非 0444 的调试文件" 1 "${rc}" "${out}" "非 0444"
 src="$(mutate missing-node 's/mk_node(dir, "cap_table");//')"
 out="$(run --src "${src}")"; rc=$?
 check "缺调试节点" 1 "${rc}" "${out}" "缺少调试节点 cap_table"
+
+src="$(mutate swap-read-args \
+    's/simple_read_from_buffer(buf, count, ppos, ring->kaddr,/simple_read_from_buffer(ring->kaddr, ring->size, ppos, buf,/')"
+out="$(run --src "${src}")"; rc=$?
+check "日志环读路径实参顺序颠倒" 1 "${rc}" "${out}" "实参顺序错误"
 
 src="$(mutate randtag 's/^fs_initcall.*/&\n\/\* randtag \*\//')"
 out="$(run --src "${src}")"; rc=$?

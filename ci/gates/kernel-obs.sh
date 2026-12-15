@@ -23,6 +23,8 @@
 #   * Kbuild 的源文件清单与目录内容一致；三份 defconfig 与 KUnit 配置均已
 #     开启 CONFIG_AIRY_OBS。
 #   * 目录内每个源文件都带 SPDX 与版权行。
+#   * 日志桥控制台带 CON_ENABLED：命令行已有 console= 时 register_console()
+#     会跳过默认使能路径，缺它则注册成功却收不到任何 printk，环里永远 0 条。
 #
 # 退出码: 0 通过；1 契约不成立；5 参数或目录不满足。
 # ===========================================================================
@@ -121,6 +123,21 @@ chk_config()
     endgroup
 }
 
+# 日志桥 -------------------------------------------------------------------
+chk_log_bridge()
+{
+    local f="${SRC}/kernel/log/airy_log_console.c"
+
+    group "日志桥"
+    if [ ! -f "${f}" ]; then
+        bad "缺少日志桥源文件: ${f}"
+    else
+        have '\.flags[[:space:]]*=[[:space:]]*CON_ENABLED \| CON_PRINTBUFFER,' \
+            "${f}" "airy_log_console 未带 CON_ENABLED（console= 在命令行时收不到 printk）"
+    fi
+    endgroup
+}
+
 # 文件头 -------------------------------------------------------------------
 chk_headers()
 {
@@ -159,6 +176,7 @@ chk_attrs
 chk_faces
 chk_kbuild
 chk_config
+chk_log_bridge
 chk_headers
 
 if [ "${FAILS}" -ne 0 ]; then

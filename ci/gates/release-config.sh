@@ -53,6 +53,7 @@ declare -A KBASE=(
 # 片段里必须逐字出现的选型配置。
 readonly REQUIRED=(
     'CONFIG_IO_URING=y'
+    'CONFIG_SECURITY_LANDLOCK=y'
     'CONFIG_SECURITY_AIRY=y'
     '# CONFIG_BPF_LSM is not set'
     'CONFIG_BPF_UNPRIV_DEFAULT_OFF=y'

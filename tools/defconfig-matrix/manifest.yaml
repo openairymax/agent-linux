@@ -70,6 +70,9 @@ architectures:
 # 并与 kernel/security/airy/Kconfig 的声明一致。
 required_configs:
   - CONFIG_SECURITY=y
+  # Landlock 沙箱：CONFIG_LSM 列出 landlock 还不够，未编入内核时
+  # airy-landlock 运行期只能报 abi=0。
+  - CONFIG_SECURITY_LANDLOCK=y
   - CONFIG_SECURITY_AIRY=y
   - CONFIG_AIRY_SYSCALL=y
   - CONFIG_AIRY_COREKERN=y

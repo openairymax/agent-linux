@@ -18,6 +18,9 @@
 #   * 依赖 /sys/airy 的就绪标记，失败只告警；调试面缺席不撤回运行时就绪。
 #   * 节点一律 0444 只读，不使用 debugfs_create_u32/blob 等可写投影接口。
 #   * 只导出三个有真实数据源的节点：能力槽明细、最近裁决、日志环原始字节。
+#   * 日志环原始字节的读回调按 simple_read_from_buffer 规定实参顺序调用
+#     （目标缓冲、长度、偏移、来源、可用字节）：顺序颠倒会让每次读取都
+#     返回 -EFAULT，编译期毫无提示。
 #   * 防伪随机标签（randtag）不出现在任何非测试源文件中。
 #   * Kbuild 条件对象与四架构 defconfig 的 DEBUG_FS/TRACING 基线齐备。
 #   * 源码文件带 SPDX 与版权行。
@@ -80,6 +83,10 @@ chk_nodes()
     for s in sec superv log; do
         have "dbg_group\(\"${s}\"" "${DBG}" "缺少调试分组 ${s}"
     done
+    have 'simple_read_from_buffer\(buf, count, ppos, ' "${DBG}" \
+        "ring_buffer_dump 读路径实参顺序错误"
+    deny 'simple_read_from_buffer\(ring->kaddr,' "${DBG}" \
+        "ring_buffer_dump 读路径实参顺序错误"
     endgroup
 }
 
