@@ -557,13 +557,8 @@ ime_diag() {
     printf 'engine-list: %s\n' "${engines:-none}"
 }
 
-# T2: 输入法（ibus 守护进程、引擎可达与会话变量）
-t2_ime() {
-    need pgrep || return $?
-    command -v ibus >/dev/null 2>&1 || {
-        echo "ibus not installed"
-        return 1
-    }
+# ime_ready — 守护进程在跑、引擎可达且非空；任一不成立打现场并判负
+ime_ready() {
     retry "${IME_WAIT}" pgrep -x ibus-daemon || {
         echo "ibus-daemon not running"
         ime_diag
@@ -574,16 +569,29 @@ t2_ime() {
         ime_diag
         return 1
     }
-    local engine
-    engine="$(ime_engine)"
-    [ -n "${engine}" ] || {
+    [ -n "$(ime_engine)" ] || {
         echo "ibus engine: empty"
         ime_diag
         return 1
     }
+}
+
+# ime_env — 会话输入法三变量必须都指向 ibus
+ime_env() {
     expect "${GTK_IM_MODULE:-}" ibus "GTK_IM_MODULE" || return 1
     expect "${QT_IM_MODULE:-}" ibus "QT_IM_MODULE" || return 1
     expect "${XMODIFIERS:-}" "@im=ibus" "XMODIFIERS" || return 1
+}
+
+# T2: 输入法（ibus 守护进程、引擎可达与会话变量）
+t2_ime() {
+    need pgrep || return $?
+    command -v ibus >/dev/null 2>&1 || {
+        echo "ibus not installed"
+        return 1
+    }
+    ime_ready || return 1
+    ime_env
 }
 
 # T3: 音频栈（PulseAudio 客户端握手）
