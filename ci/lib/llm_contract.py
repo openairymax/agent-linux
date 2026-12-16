@@ -65,6 +65,15 @@ def _passed(rows):
         sys.exit("不应有失败项: %r" % bad)
 
 
+def _guard_block(row, cause):
+    """被阻塞项必须真的阻塞且沿用归因项的失败原因。"""
+    if row["ok"] or not row["detail"].startswith(BLOCK):
+        sys.exit("%s: 应记为被阻塞" % row["name"])
+    if row["reason"] != cause["reason"]:
+        sys.exit("%s: 阻塞归因 %r 与失败项不符"
+                 % (row["name"], row["reason"]))
+
+
 def _blocked(rows, names, want):
     """首个失败项必须是归因项，其后各项记被它阻塞并沿用同一归因。"""
     bad = [row["name"] for row in rows if not row["ok"]]
@@ -73,11 +82,7 @@ def _blocked(rows, names, want):
     at = names.index(want)
     cause = rows[at]
     for row in rows[at + 1:-1]:
-        if row["ok"] or not row["detail"].startswith(BLOCK):
-            sys.exit("%s: 应记为被阻塞" % row["name"])
-        if row["reason"] != cause["reason"]:
-            sys.exit("%s: 阻塞归因 %r 与失败项不符"
-                     % (row["name"], row["reason"]))
+        _guard_block(row, cause)
 
 
 def _sealed(rows):
