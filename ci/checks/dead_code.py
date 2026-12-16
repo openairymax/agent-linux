@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import re
 import sys
+from itertools import repeat
 from pathlib import Path
 
 # 判定器位于 ci/checks/：同层的 `no_stub` 随 sys.path[0] 取到，共用库 `lib`
@@ -49,21 +50,21 @@ from lib import rs_src, scan_src
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 DEFAULT = ("system/tui",)
-ALLOW = re.compile(r"#!?\[\s*allow\s*\(([^)]*)\)")
-PUB_FN = re.compile(
-    r"^\s*pub\s+(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?fn\s+([A-Za-z_]\w*)")
-PUB_ITEM = re.compile(
-    r"^\s*pub\s+(struct|enum|trait|type|static|const)\s+([A-Za-z_]\w*)")
+ALLOW = re.compile(r"#!?\[\s*allow\s*\([^)]*dead_code[^)]*\)")
+PUB = re.compile(
+    r"^\s*pub\s+(?:(?:(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?fn)"
+    r"|(?:struct|enum|trait|type|static|const))\s+([A-Za-z_]\w*)")
 TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 MARKS = ("理由:", "理由：", "reason:")
 
 
+def _tail(text: str, name: str) -> str:
+    pos = text.find(name)
+    return "" if pos < 0 else text[pos + len(name):].strip()
+
+
 def mark(text: str) -> bool:
-    for name in MARKS:
-        pos = text.find(name)
-        if pos >= 0 and text[pos + len(name):].strip():
-            return True
-    return False
+    return any(map(_tail, repeat(text), MARKS))
 
 
 def reason(prev: str, line: str) -> bool:
@@ -76,26 +77,24 @@ def reason(prev: str, line: str) -> bool:
 def allow_hits(path: Path, lines: list[str]) -> list[str]:
     held = []
     for no, text in enumerate(lines, 1):
-        hit = ALLOW.search(text)
-        if not hit or "dead_code" not in hit.group(1):
-            continue
-        prev = lines[no - 2] if no >= 2 else ""
-        if not reason(prev, text):
+        prev = next(iter(lines[no - 2:no - 1]), "")
+        if ALLOW.search(text) and not reason(prev, text):
             held.append(f"{path}:{no}: D001 allow(dead_code) 缺理由"
                         "（同行或上一行注释写 `理由:`）")
     return held
+
+
+def _pub_name(text: str) -> str | None:
+    hit = PUB.search(text)
+    return hit.group(1) if hit else None
 
 
 def pub_items(path: Path, lines: list[str], cut) -> list[tuple[int, str]]:
     """产品代码里的 pub 项；tests/ 与 #[cfg(test)] 模块不收集。"""
     if "tests" in path.parts:
         return []
-    found = []
-    for no, text in enumerate(lines[:len(cut)], 1):
-        for hit in (PUB_FN.search(text), PUB_ITEM.search(text)):
-            if hit:
-                found.append((no, hit.group(hit.lastindex)))
-    return found
+    return [(no, name) for no, text in enumerate(lines[:len(cut)], 1)
+            for name in (_pub_name(text),) if name]
 
 
 def scan(path: Path, counts: dict[str, int]):

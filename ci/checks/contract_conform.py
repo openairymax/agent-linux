@@ -25,12 +25,20 @@ from __future__ import annotations
 import re
 import sys
 from dataclasses import dataclass, field
+from operator import itemgetter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 ENUMS = ("source", "trust", "payload-kind", "session-mode")
 BLOCK = re.compile(r"```contract\n(.*?)```", re.S)
+BLANK = re.compile(r"^#|^$")
+SECTION = re.compile(r"^\[(.*)\]$")
+SKIP_RS = re.compile(r"^\s*(?://.*)?$")
+FIELD_RS = re.compile(r"^pub (\w+): (.+),$")
+ERR_RS = re.compile(r"^(\S+) (-\d+)$")
+VALID_OPT = re.compile(r'rename_all = "([^"]+)"')
+VALID_RN = re.compile(r'rename = "([^"]+)"')
 
 
 class Broken(Exception):
@@ -145,58 +153,73 @@ def read_book(path: Path) -> dict[str, list[str]]:
     return blocks
 
 
+def _section_name(raw: str, path: Path) -> str:
+    name = raw.strip()
+    if not name:
+        raise Broken(f"{path.name}: 空小节名")
+    return name
+
+
 def read_block(path: Path, body: str, blocks: dict[str, list[str]]) -> None:
     section = None
     for raw in body.splitlines():
         line = raw.strip()
-        if not line or line.startswith("#"):
+        if BLANK.match(line):
             continue
-        if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1].strip()
-            if not section:
-                raise Broken(f"{path.name}: 空小节名")
+        header = SECTION.match(line)
+        if header:
+            section = _section_name(header.group(1), path)
             blocks.setdefault(section, [])
-        elif section is None:
+            continue
+        if section is None:
             raise Broken(f"{path.name}: 小节之前出现内容: {line!r}")
-        else:
-            blocks[section].append(line)
+        blocks[section].append(line)
+
+
+def _has_default(pending: list[str]) -> bool:
+    return any("serde(default" in attr for attr in pending)
+
+
+def _fields_of(body: str) -> list[tuple[str, str, bool]]:
+    fields: list[tuple[str, str, bool]] = []
+    pending: list[str] = []
+    for raw in body.splitlines():
+        line = raw.strip()
+        if SKIP_RS.match(line):
+            continue
+        if line.startswith("#["):
+            pending.append(line)
+            continue
+        field = FIELD_RS.match(line)
+        if field:
+            fields.append((field.group(1), field.group(2),
+                           _has_default(pending)))
+            pending.clear()
+    return fields
 
 
 def parse_structs(text: str) -> dict[str, list[tuple[str, str, bool]]]:
     """解析顶层 `pub struct`：字段名、类型、是否带 serde 缺省。"""
-    out: dict[str, list[tuple[str, str, bool]]] = {}
-    for match in re.finditer(r"^pub struct (\w+) \{\n(.*?)^\}", text, re.S | re.M):
-        fields: list[tuple[str, str, bool]] = []
-        pending: list[str] = []
-        for raw in match.group(2).splitlines():
-            line = raw.strip()
-            if not line or line.startswith("//"):
-                continue
-            if line.startswith("#["):
-                pending.append(line)
-                continue
-            field = re.match(r"pub (\w+): (.+),$", line)
-            if field:
-                default = any("serde(default" in attr for attr in pending)
-                fields.append((field.group(1), field.group(2), default))
-                pending.clear()
-        out[match.group(1)] = fields
-    return out
+    return {match.group(1): _fields_of(match.group(2))
+            for match in re.finditer(r"^pub struct (\w+) \{\n(.*?)^\}", text,
+                                     re.S | re.M)}
+
+
+def _kebab(ident: str) -> str:
+    return re.sub(r"(?<!^)(?=[A-Z])", "-", ident).lower()
+
+
+WIRE = {"lowercase": str.lower, "kebab-case": _kebab}
 
 
 def wire_name(ident: str, mode: str | None) -> str:
-    if mode == "lowercase":
-        return ident.lower()
-    if mode == "kebab-case":
-        return re.sub(r"(?<!^)(?=[A-Z])", "-", ident).lower()
-    return ident
+    return WIRE.get(mode, lambda text: text)(ident)
 
 
 def rename_mode(text: str, start: int) -> str | None:
     """枚举行上方三行内的 `rename_all`；没有则按变体原名。"""
     head = "\n".join(text[:start].rstrip().splitlines()[-3:])
-    mode = re.search(r'rename_all = "([^"]+)"', head)
-    return mode.group(1) if mode else None
+    return next(iter(VALID_OPT.findall(head)), None)
 
 
 def variant_name(line: str, mode: str | None,
@@ -204,12 +227,12 @@ def variant_name(line: str, mode: str | None,
     name = re.match(r"([A-Za-z]\w*)", line)
     if not name:
         return None
-    return name.group(1), pending or wire_name(name.group(1), mode)
+    wire = wire_name(name.group(1), mode)
+    return name.group(1), next(filter(None, (pending, wire)), None)
 
 
 def rename_attr(line: str, pending: str | None) -> str | None:
-    rename = re.search(r'rename = "([^"]+)"', line)
-    return rename.group(1) if rename else pending
+    return next(iter(VALID_RN.findall(line)), pending)
 
 
 def variants(body: str, mode: str | None) -> list[tuple[str, str]]:
@@ -222,7 +245,7 @@ def variants(body: str, mode: str | None) -> list[tuple[str, str]]:
         if depth:
             depth += line.count("{") - line.count("}")
             continue
-        if not line or line.startswith("//"):
+        if SKIP_RS.match(line):
             continue
         if line.startswith("#["):
             pending = rename_attr(line, pending)
@@ -232,8 +255,7 @@ def variants(body: str, mode: str | None) -> list[tuple[str, str]]:
             continue
         out.append(name)
         pending = None
-        brace = line.count("{") - line.count("}")
-        depth = brace if brace > 0 else 0
+        depth = max(0, line.count("{") - line.count("}"))
     return out
 
 
@@ -249,59 +271,60 @@ def parse_enums(text: str) -> dict[str, list[tuple[str, str]]]:
     return out
 
 
-def parse_trait(text: str, name: str) -> list[str]:
-    match = re.search(rf"^pub trait {name}\b.*?\{{\n(.*?)^\}}", text, re.S | re.M)
+def _search(pattern: str, text: str, msg: str, flags: int = re.M):
+    match = re.search(pattern, text, flags)
     if not match:
-        raise Broken(f"找不到 trait {name}")
-    return re.findall(r"^\s*fn (\w+)\(", match.group(1), re.M)
+        raise Broken(msg)
+    return match
+
+
+def parse_trait(text: str, name: str) -> list[str]:
+    pat = rf"^pub trait {name}\b.*?\{{\n(.*?)^\}}"
+    body = _search(pat, text, f"找不到 trait {name}", re.S | re.M).group(1)
+    return re.findall(r"^\s*fn (\w+)\(", body, re.M)
 
 
 def const_str(text: str, name: str) -> str:
-    match = re.search(rf'^\s*pub const {name}: &str = "([^"]*)";', text, re.M)
-    if not match:
-        raise Broken(f"找不到常量 {name}")
-    return match.group(1)
+    pat = rf'^\s*pub const {name}: &str = "([^"]*)";'
+    return _search(pat, text, f"找不到常量 {name}").group(1)
 
 
 def const_of(text: str, name: str) -> str:
-    match = re.search(rf"^\s*pub const {name}: (?:usize|u32|i32) = (\d+);", text, re.M)
-    if not match:
-        raise Broken(f"找不到常量 {name}")
-    return match.group(1)
+    pat = rf"^\s*pub const {name}: (?:usize|u32|i32) = (\d+);"
+    return _search(pat, text, f"找不到常量 {name}").group(1)
+
+
+def _meta_row(status: str, symbol: str, consts: dict[str, int]) -> tuple[str, int]:
+    if symbol not in consts:
+        raise Broken(f"未定义的 errno 符号: {symbol}")
+    return status, -consts[symbol]
 
 
 def meta_rows(text: str) -> list[tuple[str, int]]:
-    consts = {
-        name: int(value)
-        for name, value in re.findall(r"^const (\w+): i32 = (-?\d+);", text, re.M)
-    }
+    consts = {name: int(value) for name, value in re.findall(
+        r"^const (\w+): i32 = (-?\d+);", text, re.M)}
     rows = re.findall(r'Meta::new\("([^"]*)", -(\w+), "[^"]*"\)', text)
     if not rows:
         raise Broken("失败语义表为空")
-    out = []
-    for status, symbol in rows:
-        if symbol not in consts:
-            raise Broken(f"未定义的 errno 符号: {symbol}")
-        out.append((status, -consts[symbol]))
-    return out
+    return [_meta_row(status, symbol, consts) for status, symbol in rows]
+
+
+def _allow_target(kind: str, sources: dict[str, str],
+                  levels: list[str]) -> tuple[str, list[str]]:
+    if kind not in sources:
+        raise Broken(f"allows 里的未知来源: {kind}")
+    return sources[kind], levels
 
 
 def allows_map(text: str, sources: dict[str, str]) -> dict[str, list[str]]:
-    match = re.search(r"pub fn allows\(self, trust: Trust\) -> bool \{(.*?)\n    \}", text, re.S)
-    if not match:
-        raise Broken("找不到 SourceKind::allows")
-    out: dict[str, list[str]] = {}
-    for line in match.group(1).splitlines():
-        if "=>" not in line:
-            continue
-        lhs, rhs = line.split("=>", 1)
-        kinds = re.findall(r"Self::(\w+)", lhs)
-        levels = re.findall(r"Trust::(\w+)", rhs)
-        for kind in kinds:
-            if kind not in sources:
-                raise Broken(f"allows 里的未知来源: {kind}")
-            out[sources[kind]] = levels
-    return out
+    body = _search(r"pub fn allows\(self, trust: Trust\) -> bool \{(.*?)\n    \}",
+                   text, "找不到 SourceKind::allows", re.S).group(1)
+    return dict(
+        _allow_target(kind, sources, levels)
+        for line in body.splitlines() if "=>" in line
+        for lhs, rhs in (line.split("=>", 1),)
+        for kind in re.findall(r"Self::(\w+)", lhs)
+        for levels in (re.findall(r"Trust::(\w+)", rhs),))
 
 
 def inner(ftype: str) -> str | None:
@@ -325,8 +348,8 @@ def reachable(structs: dict[str, list[tuple[str, str, bool]]]) -> dict[str, str]
             raise Broken(f"结构体 {name} 不存在")
         for field_name, ftype, default in structs[name]:
             path = f"{prefix}.{field_name}" if prefix else field_name
-            optional = default or ftype.strip().startswith("Option<")
-            out[path] = "optional" if optional else "required"
+            optional = any((default, ftype.strip().startswith("Option<")))
+            out[path] = ("required", "optional")[bool(optional)]
             sub = inner(ftype)
             if sub in structs:
                 walk(sub, path)
@@ -357,14 +380,15 @@ def put_meta(book: Book, lines: list[str], where: str) -> None:
     book.meta.update(dict(pairs(lines, where)))
 
 
+def _error_row(line: str, where: str) -> tuple[str, int]:
+    hit = ERR_RS.match(line)
+    if not hit:
+        raise Broken(f"{where}: 期望「状态 负返回码」: {line!r}")
+    return hit.group(1), int(hit.group(2))
+
+
 def error_rows(lines: list[str], where: str) -> list[tuple[str, int]]:
-    out: list[tuple[str, int]] = []
-    for line in lines:
-        parts = line.split()
-        if len(parts) != 2 or not re.fullmatch(r"-\d+", parts[1]):
-            raise Broken(f"{where}: 期望「状态 负返回码」: {line!r}")
-        out.append((parts[0], int(parts[1])))
-    return out
+    return [_error_row(line, where) for line in lines]
 
 
 def put_errors(book: Book, lines: list[str], where: str) -> None:
@@ -436,12 +460,17 @@ def check_meta(book: Book, code: Code) -> list[str]:
     return fails
 
 
+def _wires(pairs: list[tuple[str, str]]) -> list[str]:
+    return list(map(itemgetter(1), pairs))
+
+
 def check_enums(book: Book, code: Code) -> list[str]:
+    schema = parse_enums(code.schema)
     code_enums = {
-        "source": [wire for _, wire in code.source],
-        "trust": [wire for _, wire in code.levels],
-        "payload-kind": [wire for _, wire in parse_enums(code.schema).get("PayloadKind", [])],
-        "session-mode": [wire for _, wire in parse_enums(code.schema).get("SessionMode", [])],
+        "source": _wires(code.source),
+        "trust": _wires(code.levels),
+        "payload-kind": _wires(schema.get("PayloadKind", [])),
+        "session-mode": _wires(schema.get("SessionMode", [])),
     }
     return [
         f"enum:{name}: 契约 {book.enums.get(name)} 与代码 {code_enums[name]} 不一致"
@@ -451,10 +480,10 @@ def check_enums(book: Book, code: Code) -> list[str]:
 
 
 def check_trust(book: Book, code: Code) -> list[str]:
-    sources = {variant: wire for variant, wire in code.source}
-    levels = {variant: wire for variant, wire in code.levels}
+    sources = dict(code.source)
+    levels = dict(code.levels)
     code_trust = {
-        wire: [levels.get(level, level) for level in allowed]
+        wire: list(map(lambda level: levels.get(level, level), allowed))
         for wire, allowed in allows_map(code.trust, sources).items()
     }
     if book.trust == code_trust:
@@ -486,40 +515,53 @@ def check_errors(book: Book, code: Code) -> list[str]:
     return [f"errors: 契约 {book.errors} 与代码 {rows} 不一致"]
 
 
-def check_l1(book: Book, code: Code) -> list[str]:
-    fails: list[str] = []
-    event = read_text(TREE.event)
-    if book.l1.get("event") != ["RawEvent"]:
-        fails.append(f"l1.event: 只能是 RawEvent，契约给的是 {book.l1.get('event')}")
-    code_event = [name for name, _, _ in parse_structs(event).get("RawEvent", [])]
-    if book.l1.get("field") != code_event:
-        fails.append(f"l1.field: 契约 {book.l1.get('field')} 与代码 {code_event} 不一致")
+def _l1_checks(book: Book, event: str) -> list[str]:
+    code_event = list(map(itemgetter(0),
+                          parse_structs(event).get("RawEvent", [])))
     code_methods = parse_trait(read_text(TREE.source), "InputSource")
-    if book.l1.get("method") != code_methods:
-        fails.append(f"l1.method: 契约 {book.l1.get('method')} 与代码 {code_methods} 不一致")
-    if book.l1.get("adapter") != ["InputSource"]:
-        fails.append(f"l1.adapter: 只能是 InputSource，契约给的是 {book.l1.get('adapter')}")
-    code_body = [variant for variant, _ in parse_enums(event).get("RawBody", [])]
-    if book.l1.get("body") != code_body:
-        fails.append(f"l1.body: 契约 {book.l1.get('body')} 与代码 {code_body} 不一致")
-    return fails
+    code_body = list(map(itemgetter(0),
+                         parse_enums(event).get("RawBody", [])))
+    got = book.l1.get
+    rows = (
+        (got("event"), ["RawEvent"],
+         f"l1.event: 只能是 RawEvent，契约给的是 {got('event')}"),
+        (got("field"), code_event,
+         f"l1.field: 契约 {got('field')} 与代码 {code_event} 不一致"),
+        (got("method"), code_methods,
+         f"l1.method: 契约 {got('method')} 与代码 {code_methods} 不一致"),
+        (got("adapter"), ["InputSource"],
+         f"l1.adapter: 只能是 InputSource，契约给的是 {got('adapter')}"),
+        (got("body"), code_body,
+         f"l1.body: 契约 {got('body')} 与代码 {code_body} 不一致"),
+    )
+    return [msg for left, right, msg in rows if left != right]
+
+
+def check_l1(book: Book, code: Code) -> list[str]:
+    return _l1_checks(book, read_text(TREE.event))
 
 
 def check_limits(book: Book, code: Code) -> list[str]:
-    fails: list[str] = []
-    if book.limits.get("escape_pending") != const_of(read_text(TREE.escape), "MAX_PENDING"):
-        fails.append("limits.escape_pending: 与 MAX_PENDING 不一致")
-    if book.limits.get("batch_max") != const_of(read_text(TREE.frame), "MAX_BATCH"):
-        fails.append("limits.batch_max: 与 MAX_BATCH 不一致")
-    return fails
+    checks = (
+        (book.limits.get("escape_pending"),
+         const_of(read_text(TREE.escape), "MAX_PENDING"),
+         "limits.escape_pending: 与 MAX_PENDING 不一致"),
+        (book.limits.get("batch_max"),
+         const_of(read_text(TREE.frame), "MAX_BATCH"),
+         "limits.batch_max: 与 MAX_BATCH 不一致"),
+    )
+    return [msg for got, want, msg in checks if got != want]
+
+
+def _state(default: bool, ftype: str) -> str:
+    flag = any((default, ftype.strip().startswith("Option<")))
+    return ("required", "optional")[bool(flag)]
 
 
 def check_outcome(book: Book, code: Code) -> list[str]:
     struct = parse_structs(read_text(TREE.normal)).get("Outcome", [])
-    code_outcome = {
-        name: "optional" if default or ftype.startswith("Option<") else "required"
-        for name, ftype, default in struct
-    }
+    code_outcome = {name: _state(default, ftype)
+                    for name, ftype, default in struct}
     if book.outcome == code_outcome:
         return []
     return [f"outcome: 契约 {book.outcome} 与代码 {code_outcome} 不一致"]
@@ -575,12 +617,16 @@ def configure(root: Path) -> None:
     TREE = Tree.at(root)
 
 
+def _valid_args(args: list[str]) -> bool:
+    return all((len(args) == 2, bool(args), args[:1] == ["--root"]))
+
+
 def main() -> int:
     args = sys.argv[1:]
+    if all((args, not _valid_args(args))):
+        print("用法: python3 ci/checks/contract_conform.py [--root DIR]", file=sys.stderr)
+        return 5
     if args:
-        if len(args) != 2 or args[0] != "--root":
-            print("用法: python3 ci/checks/contract_conform.py [--root DIR]", file=sys.stderr)
-            return 5
         configure(Path(args[1]).resolve())
     try:
         fails = check_all(read_docs())

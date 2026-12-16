@@ -45,41 +45,43 @@ HEAD = 10
 DEFAULT = ("ci", "tools", "distro", "sdk", "system", "services")
 COMMENT = ("#", "//", "/*", "*")
 LIC = re.compile(r"\bSPDX-License-Identifier:\s*(\S.*)$")
-CPY = re.compile(r"\bSPDX-FileCopyrightText:\s*(\S.*)$")
-COPY = re.compile(r"\bCopyright\s*(?:\(c\)|©)\s*\d{4}", re.IGNORECASE)
+CPY = re.compile(
+    r"\bSPDX-FileCopyrightText:\s*\S"
+    r"|\b(?i:Copyright\s*(?:\(c\)|©)\s*\d{4})")
+WORD = {"H001": "许可证", "H002": "版权"}
+CHECKS = ((LIC, "H001"), (CPY, "H002"))
 
 
 def _mark(line: str, pat: re.Pattern[str]) -> bool:
     """注释行里命中才算声明；字符串常量里的同名文本不构成文件头。"""
-    return line.strip().startswith(COMMENT) and pat.search(line) is not None
+    return all((line.strip().startswith(COMMENT), pat.search(line) is not None))
+
+
+def _marked(lines: list[str], pat: re.Pattern[str]) -> bool:
+    return any(_mark(line, pat) for line in lines)
 
 
 def judge(path: Path) -> list[str]:
     """返回该文件缺失的判据编号，空列表表示两行都在。"""
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[:HEAD]
-    codes = []
-    if not any(_mark(line, LIC) for line in lines):
-        codes.append("H001")
-    if not any(_mark(line, CPY) or _mark(line, COPY) for line in lines):
-        codes.append("H002")
-    return codes
+    return [code for pat, code in CHECKS if not _marked(lines, pat)]
+
+
+def _judge_one(path: Path) -> int:
+    """判定单个文件并逐条打印，返回缺陷条数。"""
+    try:
+        codes = judge(path)
+    except OSError as exc:
+        print(f"{path}: {exc}", file=sys.stderr)
+        return 1
+    for code in codes:
+        print(f"{path}:1: {code} 文件头缺{WORD[code]}行")
+    return len(codes)
 
 
 def scan_base(base: Path) -> tuple[int, int]:
-    files = 0
-    total = 0
-    for path in scan_src.sources(base, skip=scan_src.DEEP):
-        files += 1
-        try:
-            codes = judge(path)
-        except OSError as exc:
-            print(f"{path}: {exc}", file=sys.stderr)
-            total += 1
-            continue
-        for code in codes:
-            print(f"{path}:1: {code} 文件头缺{'许可证' if code == 'H001' else '版权'}行")
-            total += 1
-    return files, total
+    files = list(scan_src.sources(base, skip=scan_src.DEEP))
+    return len(files), sum(map(_judge_one, files))
 
 
 def main(argv: list[str]) -> int:

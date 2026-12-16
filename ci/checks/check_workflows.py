@@ -171,6 +171,8 @@ import itertools
 import re
 import subprocess
 import sys
+from functools import partial
+from operator import itemgetter
 from pathlib import Path
 
 import yaml
@@ -338,6 +340,22 @@ QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 DOC_ROW = re.compile(r"^\|\s*`([A-Za-z0-9][A-Za-z0-9._-]*\.yml)`\s*\|([^|]*)\|")
 
 
+def _block_after(lines: list[str], start: int, indent: int) -> int:
+    """run 块正文的结束下标：首个非空且缩进不深于块头的行。"""
+    return next((i for i in range(start + 1, len(lines))
+                 if all((lines[i].strip(),
+                         len(lines[i]) - len(lines[i].lstrip()) <= indent))),
+                len(lines))
+
+
+def _inline_unit(line: str) -> bool:
+    """单行 ``run:`` 是否含 shell 组合（先剥 Actions 表达式）。"""
+    m = RUN_LINE.match(line)
+    if m is None:
+        return False
+    return SHELL_OP.search(EXPR.sub("", m.group(1))) is not None
+
+
 def count_inline(text: str) -> int:
     """统计内联 shell 单元：块形态与带 shell 组合的单行 ``run:``。
 
@@ -345,26 +363,22 @@ def count_inline(text: str) -> int:
     表达式，剥掉之后再判组合，免得把「按输入拼参数」误当成 shell 逻辑。
     """
     lines = text.splitlines()
-    n = 0
-    i = 0
+    units, i = 0, 0
     while i < len(lines):
-        s = lines[i]
-        m = RUN_BLOCK.match(s)
+        m = RUN_BLOCK.match(lines[i])
         if m is not None:
-            n += 1
-            indent = len(m.group(1))
-            i += 1
-            while i < len(lines):
-                t = lines[i]
-                if t.strip() and len(t) - len(t.lstrip()) <= indent:
-                    break
-                i += 1
+            units += 1
+            i = _block_after(lines, i, len(m.group(1)))
             continue
-        one = RUN_LINE.match(s)
-        if one is not None and SHELL_OP.search(EXPR.sub("", one.group(1))):
-            n += 1
+        units += int(_inline_unit(lines[i]))
         i += 1
-    return n
+    return units
+
+
+def _job_marks(rows: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """jobs 段内一级 job 头的位置与名字。"""
+    return [(i, hit.group(1)) for i, (_, s) in enumerate(rows)
+            if (hit := JOB_HEAD.match(s)) is not None]
 
 
 def job_rows(text: str) -> list[tuple[str, int, list[tuple[int, str]]]]:
@@ -374,24 +388,17 @@ def job_rows(text: str) -> list[tuple[str, int, list[tuple[int, str]]]]:
     同/浅缩进键为止」，各写一份会把空行与顶格注释的处理方式拖成三套。
     行号随行返回：步骤顺序、门禁归属这类判据的位置即语义，报错必须指到行。
     """
-    out: list[tuple[str, int, list[tuple[int, str]]]] = []
-    cur: tuple[str, int, list[tuple[int, str]]] | None = None
-    for no, s in block_at(text, "jobs"):
-        m = JOB_HEAD.match(s)
-        if m is not None:
-            if cur is not None:
-                out.append(cur)
-            cur = (m.group(1), no, [])
-        elif cur is not None:
-            cur[2].append((no, s))
-    if cur is not None:
-        out.append(cur)
-    return out
+    rows = block_at(text, "jobs")
+    marks = _job_marks(rows)
+    ends = [i for i, _ in marks[1:]] + [len(rows)]
+    return [(name, rows[i][0], rows[i + 1:end])
+            for (i, name), end in zip(marks, ends)]
 
 
 def job_blocks(text: str) -> list[tuple[str, int, list[str]]]:
     """只要正文的形态：任务数、超时与门禁归属都按正文判，不关心行号。"""
-    return [(job, no, [s for _, s in rows]) for job, no, rows in job_rows(text)]
+    return [(job, no, list(map(itemgetter(1), rows)))
+            for job, no, rows in job_rows(text)]
 
 
 def count_jobs(text: str) -> int:
@@ -415,7 +422,7 @@ def _as_vals(node) -> list:
 
 def _fits(combo: dict, entry: dict) -> bool:
     """条目的每个键都要么不存在、要么取值相同，才算能并进这个组合。"""
-    return all(combo.get(k) == v or k not in combo for k, v in entry.items())
+    return all(combo.get(k, v) == v for k, v in entry.items())
 
 
 def _merge(combos: list[dict], entry: dict) -> bool:
@@ -434,9 +441,9 @@ def _merge(combos: list[dict], entry: dict) -> bool:
 
 def _cross(dims: list[tuple[str, list]]) -> list[dict]:
     """维度笛卡尔积；没有维度时得到一个空组合，供 include 追加。"""
-    keys = [d[0] for d in dims]
+    keys = list(map(itemgetter(0), dims))
     return [dict(zip(keys, pick))
-            for pick in itertools.product(*[d[1] for d in dims])]
+            for pick in itertools.product(*map(itemgetter(1), dims))]
 
 
 def _sieve(combos: list[dict], exc: list[dict]) -> list[dict]:
@@ -456,6 +463,24 @@ def _expand(dims: list[tuple[str, list]], inc: list[dict],
     return len(_sieve(combos, exc))
 
 
+def _dim_pairs(matrix: MappingNode) -> list[tuple[str, list]]:
+    """矩阵的维度取值：排除 include/exclude，且只取静态序列。"""
+    return [(k.value, _as_vals(v)) for k, v in matrix.value
+            if all((k.value not in ("include", "exclude"),
+                    isinstance(v, SequenceNode)))]
+
+
+def _job_count(spec) -> int:
+    """单个 job 的实例数；静态矩阵按 Actions 语义展开。"""
+    matrix = _as_map(_as_map(spec).get("strategy")).get("matrix")
+    if matrix is None:
+        return 1
+    if not isinstance(matrix, MappingNode):
+        raise ValueError("矩阵不是静态列表")
+    return _expand(_dim_pairs(matrix), _entries(matrix, "include"),
+                   _entries(matrix, "exclude"))
+
+
 def job_instances(text: str) -> int:
     """矩阵展开后的作业实例总数。
 
@@ -465,30 +490,15 @@ def job_instances(text: str) -> int:
     预算本来就该拦「多加了一条腿」这件事。
     """
     jobs = _as_map(_as_map(yaml.compose(text)).get("jobs"))
-    total = 0
-    for spec in jobs.values():
-        matrix = _as_map(_as_map(spec).get("strategy")).get("matrix")
-        if matrix is None:
-            total += 1
-            continue
-        if not isinstance(matrix, MappingNode):
-            raise ValueError("矩阵不是静态列表")
-        dims = [(k.value, _as_vals(v)) for k, v in matrix.value
-                if k.value not in ("include", "exclude")
-                and isinstance(v, SequenceNode)]
-        inc = _entries(matrix, "include")
-        exc = _entries(matrix, "exclude")
-        total += _expand(dims, inc, exc)
-    return total
+    return sum(map(_job_count, jobs.values()))
 
 
 def _entries(matrix: MappingNode, key: str) -> list[dict]:
     """取出 ``include`` / ``exclude`` 的条目：每项是一层键到标量的映射。"""
     for k, v in matrix.value:
-        if k.value != key or not isinstance(v, SequenceNode):
-            continue
-        return [{kk.value: _as_vals(vv)[0] for kk, vv in item.value}
-                for item in v.value]
+        if all((k.value == key, isinstance(v, SequenceNode))):
+            return [{kk.value: _as_vals(vv)[0] for kk, vv in item.value}
+                    for item in v.value]
     return []
 
 

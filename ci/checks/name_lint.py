@@ -80,10 +80,9 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 LIMIT = 15
 DEFAULT = ("ci", "tools", "distro", "system", "sdk", "services")
 
-SH_DEF = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*\)")
-# `function name {` 不带括号也是合法定名，两种写法都要认：漏掉这一种，门禁
-# 只需换成另一种写法就能绕过。
-SH_KW = re.compile(r"^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(\s*\)|\{|$)")
+SH_DEF = re.compile(
+    r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*\)"
+    r"|^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\{|$)")
 PY_DEF = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 # C 定义行的三段判据：行尾收在 `{`/`)`、左括号前是「返回类型 + 名字」、名字不是
@@ -93,16 +92,18 @@ C_CTRL = frozenset(("if", "for", "while", "switch", "return", "sizeof",
                     "else", "do", "case", "goto", "typedef", "defined"))
 C_NAME = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)$")
 C_HEAD = re.compile(r"[A-Za-z_][A-Za-z0-9_ \t\*]*$")
+C_LINE = re.compile(r"^[A-Za-z_][^(]*\(.*[)}]$")
+
+
+def _sh_line(lineno: int, raw: str) -> list[tuple[int, str]]:
+    match = SH_DEF.match(raw)
+    return [] if match is None else [(lineno, match.group(match.lastindex))]
 
 
 def _sh(path: Path) -> list[tuple[int, str]]:
-    found = []
     text = path.read_text(encoding="utf-8", errors="replace")
-    for lineno, raw in enumerate(text.splitlines(), 1):
-        match = SH_DEF.match(raw) or SH_KW.match(raw)
-        if match:
-            found.append((lineno, match.group(1)))
-    return found
+    return [hit for lineno, raw in enumerate(text.splitlines(), 1)
+            for hit in _sh_line(lineno, raw)]
 
 
 def _py(path: Path) -> list[tuple[int, str]]:
@@ -124,18 +125,28 @@ def _c_head(line: str) -> str:
     顶层定义的形状是「行首无缩进 + 行尾收在 `{`/`)` + 左括号前有名字」，这三条
     拆在这里判，`_c` 只负责按行推进与注释状态。
     """
-    if not line or not (line[0].isalpha() or line[0] == "_"):
+    if not C_LINE.match(line):
         return ""
-    if line[-1] not in "{)":
-        return ""
-    paren = line.find("(")
-    return line[:paren].rstrip() if paren >= 0 else ""
+    return line.split("(", 1)[0].rstrip()
 
 
-def _c(path: Path) -> list[tuple[int, str]]:
-    found = []
+def _c_name(head: str) -> str | None:
+    if not C_HEAD.fullmatch(head):
+        return None
+    name = C_NAME.search(head)
+    # 只有类型没有名字（`void (*fn)(int)` 的前半段）时 tokens 不足两个。
+    if not all((name, len(head.split()) >= 2)):
+        return None
+    text = name.group(1)
+    if any((text in C_CTRL, text.isupper())):
+        return None
+    return text
+
+
+def _c_live(text: str) -> list[tuple[int, str]]:
+    """按行推进并跳过块注释；保留原始行号。"""
+    live = []
     in_comment = False
-    text = path.read_text(encoding="utf-8", errors="replace")
     for lineno, raw in enumerate(text.splitlines(), 1):
         line = raw.rstrip()
         # 块注释整段跳过：注释里的散文以 `)` 收尾是很常见的排版，按定义行读
@@ -147,50 +158,50 @@ def _c(path: Path) -> list[tuple[int, str]]:
         if line.startswith("/*"):
             in_comment = "*/" not in line[2:]
             continue
-        head = _c_head(line)
-        if not C_HEAD.fullmatch(head):
-            continue
-        name = C_NAME.search(head)
-        # 只有类型没有名字（`void (*fn)(int)` 的前半段）时 tokens 不足两个。
-        if not name or len(head.split()) < 2:
-            continue
-        if name.group(1) in C_CTRL or name.group(1).isupper():
-            continue
-        found.append((lineno, name.group(1)))
-    return found
+        live.append((lineno, line))
+    return live
+
+
+def _c(path: Path) -> list[tuple[int, str]]:
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return [(lineno, name) for lineno, line in _c_live(text)
+            for name in (_c_name(_c_head(line)),) if name]
 
 
 def judge(path: Path) -> list[tuple[int, str]]:
-    if path.suffix == ".rs":
-        return _rs(path)
+    readers = {".rs": _rs, ".py": _py}
     if path.suffix in scan_src.C_SUFFIX:
         return _c(path)
-    return _py(path) if path.suffix == ".py" else _sh(path)
+    return readers.get(path.suffix, _sh)(path)
+
+
+def _too_long(path: Path, lineno: int, name: str) -> int:
+    size = len(name.encode("utf-8"))
+    if size > LIMIT:
+        print(f"{path}:{lineno}: N001 {name} ({size} bytes > {LIMIT})")
+        return 1
+    return 0
+
+
+def _scan_one(path: Path) -> int:
+    files = 1
+    try:
+        found = judge(path)
+    except OSError as exc:
+        print(f"{path}: {exc}", file=sys.stderr)
+        return 1
+    except SyntaxError as exc:
+        print(f"{path}:{exc.lineno}: E001 cannot parse ({exc.msg})",
+              file=sys.stderr)
+        return 1
+    return sum(_too_long(path, lineno, name) for lineno, name in found)
 
 
 def scan_base(base: Path) -> tuple[int, int]:
-    files = 0
-    total = 0
-    for path in scan_src.sources(base, suffix=scan_src.SUFFIX + scan_src.C_SUFFIX,
-                                 skip_gen=True):
-        files += 1
-        try:
-            found = judge(path)
-        except OSError as exc:
-            print(f"{path}: {exc}", file=sys.stderr)
-            total += 1
-            continue
-        except SyntaxError as exc:
-            print(f"{path}:{exc.lineno}: E001 cannot parse ({exc.msg})",
-                  file=sys.stderr)
-            total += 1
-            continue
-        for lineno, name in found:
-            size = len(name.encode("utf-8"))
-            if size > LIMIT:
-                print(f"{path}:{lineno}: N001 {name} ({size} bytes > {LIMIT})")
-                total += 1
-    return files, total
+    sources = scan_src.sources(base, suffix=scan_src.SUFFIX + scan_src.C_SUFFIX,
+                               skip_gen=True)
+    items = list(sources)
+    return len(items), sum(map(_scan_one, items))
 
 
 def main(argv: list[str]) -> int:

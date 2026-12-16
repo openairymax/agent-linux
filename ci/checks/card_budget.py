@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -51,17 +52,24 @@ def merging(root: Path, sha: str) -> bool:
     return len(text.split()) > 2
 
 
+def _is_gitlink(line: str) -> bool:
+    meta, _, _ = line.partition("\t")
+    return line.startswith(":") and "160000" in meta.split()[:2]
+
+
 def pointers(root: Path, sha: str) -> set[str]:
     """本次提交里改动的子模块指针路径；mode 160000 是 gitlink 的判据。"""
     text = git(root, "show", "--pretty=format:", "--raw", "--no-renames", sha) or ""
-    out: set[str] = set()
-    for line in text.splitlines():
-        if not line.startswith(":"):
-            continue
-        meta, _, path = line.partition("\t")
-        if "160000" in meta.split()[:2]:
-            out.add(path)
-    return out
+    return {line.partition("\t")[2] for line in text.splitlines()
+            if _is_gitlink(line)}
+
+
+NUMSTAT = re.compile(r"^(\d+)\t(\d+)\t(.*)$")
+
+
+def _count_line(pair: re.Match[str], skip: set[str]) -> tuple[int, int] | None:
+    return None if pair.group(3) in skip else (int(pair.group(1)),
+                                                int(pair.group(2)))
 
 
 def delta(root: Path, sha: str) -> tuple[int, int] | None:
@@ -70,27 +78,26 @@ def delta(root: Path, sha: str) -> tuple[int, int] | None:
     if text is None:
         return None
     skip = pointers(root, sha)
-    add = dele = 0
-    for line in text.splitlines():
-        cols = line.split("\t")
-        if len(cols) < 3 or "-" in cols[:2] or cols[2] in skip:
-            continue
-        add += int(cols[0])
-        dele += int(cols[1])
+    rows = [row for line in text.splitlines()
+            for hit in (NUMSTAT.match(line),)
+            for row in ((_count_line(hit, skip) if hit else None),) if row]
+    add = sum(row[0] for row in rows)
+    dele = sum(row[1] for row in rows)
     return add - dele, add + dele
 
 
 def judge(sha: str, net: int, opt) -> list[str]:
     """按声明行数与单卡上限判一条提交，返回全部越界理由。"""
-    bad = []
-    if net > opt.cap:
-        bad.append(f"{sha[:SHORT]}: 净新增 {net} 行，超过单卡上限 {opt.cap} 行")
     drift = abs(net - opt.declared) * 100
-    if drift > opt.declared * opt.tolerance:
-        pct = drift // opt.declared
-        bad.append(
-            f"{sha[:SHORT]}: 净新增 {net} 行，偏离声明 {opt.declared} 行 {pct}%")
-    return bad
+    pct = drift // opt.declared
+    short = sha[:SHORT]
+    checks = (
+        (net > opt.cap,
+         f"{short}: 净新增 {net} 行，超过单卡上限 {opt.cap} 行"),
+        (drift > opt.declared * opt.tolerance,
+         f"{short}: 净新增 {net} 行，偏离声明 {opt.declared} 行 {pct}%"),
+    )
+    return [msg for hit, msg in checks if hit]
 
 
 def bounds(opt) -> int | None:
@@ -153,7 +160,7 @@ def report(judged: int, skipped: int, bad: list[str], err: int) -> int:
     for msg in bad:
         print(msg, file=sys.stderr)
     print(f"card-budget: 判 {judged} 个提交，跳过 {skipped} 个，判负 {len(bad)} 条")
-    return 1 if bad else 0
+    return int(bool(bad))
 
 
 def main() -> int:

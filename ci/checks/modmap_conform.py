@@ -71,91 +71,84 @@ def args_of(body: str) -> list[str]:
             for m in ARG.finditer(body)]
 
 
+COVER = ("cover", 6, ("code", "name", "entry", "ok", "fail", "note"))
+DEFER = ("defer", 3, ("code", "name", "note"))
+
+
 def row_of(kind: str, args: list[str]) -> dict[str, str] | None:
     """把一次登记调用摊成七列；实参个数不符返回 None。"""
+    spec = {"cover": COVER, "defer": DEFER}.get(kind)
+    if spec is None or len(args) != spec[1]:
+        return None
     row = {k: "" for k in FIELDS}
-    if kind == "cover" and len(args) == 6:
-        row.update(zip(("code", "name", "entry", "ok", "fail", "note"), args))
-        row["scope"] = "covered"
-        return row
-    if kind == "defer" and len(args) == 3:
-        row.update(zip(("code", "name", "note"), args))
-        row.update(scope="deferred", entry="-", ok="-", fail="-")
-        return row
-    return None
+    row.update(zip(spec[2], args))
+    extra = {"cover": {"scope": "covered"},
+             "defer": {"scope": "deferred", "entry": "-", "ok": "-", "fail": "-"}}
+    row.update(extra[kind])
+    return row
 
 
 def load_rust(path: Path) -> list[dict[str, str]]:
     """从投影里取出同样七列。"""
     text = path.read_text(encoding="utf-8")
-    rows = []
-    for kind, body in CALL.findall(text):
-        row = row_of(kind, args_of(body))
-        if row is not None:
-            rows.append(row)
-    return rows
+    return [row for kind, body in CALL.findall(text)
+            for row in (row_of(kind, args_of(body)),) if row is not None]
 
 
 def codes_bad(rows: list[dict[str, str]]) -> list[str]:
     """判十九个代号齐、不重、无外来。"""
-    bad = []
     codes = [r["code"] for r in rows]
-    if len(rows) != len(CODES):
-        bad.append(f"登记 {len(rows)} 条，应为 {len(CODES)} 条")
-    if len(set(codes)) != len(codes):
-        bad.append("代号重复")
-    if set(codes) != CODES:
-        bad.append(f"代号集合不符：缺 {sorted(CODES - set(codes))}，多 {sorted(set(codes) - CODES)}")
-    return bad
+    missing = sorted(CODES - set(codes))
+    extra = sorted(set(codes) - CODES)
+    checks = (
+        (len(rows) != len(CODES), f"登记 {len(rows)} 条，应为 {len(CODES)} 条"),
+        (len(set(codes)) != len(codes), "代号重复"),
+        (set(codes) != CODES, f"代号集合不符：缺 {missing}，多 {extra}"),
+    )
+    return [msg for hit, msg in checks if hit]
 
 
 def covered_bad(row: dict[str, str], root: Path) -> list[str]:
     """判 covered 的入口与两条判据。"""
-    bad = []
-    if row["ok"] == "-" or row["fail"] == "-":
-        bad.append(f"{row['code']}: covered 缺判据")
-    if row["entry"] == "-" or not (root / row["entry"]).exists():
-        bad.append(f"{row['code']}: 入口不存在 {row['entry']}")
-    return bad
+    code = row["code"]
+    checks = (
+        ("-" in (row["ok"], row["fail"]), f"{code}: covered 缺判据"),
+        (row["entry"] == "-" or not (root / row["entry"]).exists(),
+         f"{code}: 入口不存在 {row['entry']}"),
+    )
+    return [msg for hit, msg in checks if hit]
 
 
 def deferred_bad(row: dict[str, str]) -> list[str]:
     """判 deferred 不留入口、承接版本写在 note 首段。"""
-    bad = []
-    if row["entry"] != "-":
-        bad.append(f"{row['code']}: deferred 不应有入口")
-    if not VERSION.match(row["note"]):
-        bad.append(f"{row['code']}: deferred 未写承接版本")
-    return bad
+    code = row["code"]
+    checks = (
+        (row["entry"] != "-", f"{code}: deferred 不应有入口"),
+        (not VERSION.match(row["note"]), f"{code}: deferred 未写承接版本"),
+    )
+    return [msg for hit, msg in checks if hit]
 
 
 def row_bad(row: dict[str, str], root: Path) -> list[str]:
     """按覆盖状态分派单行判据。"""
-    if row["scope"] == "covered":
-        return covered_bad(row, root)
-    if row["scope"] == "deferred":
-        return deferred_bad(row)
-    return [f"{row['code']}: 覆盖状态非法 {row['scope']!r}"]
+    handlers = {"covered": lambda: covered_bad(row, root),
+                "deferred": lambda: deferred_bad(row)}
+    action = handlers.get(row["scope"])
+    return action() if action else [f"{row['code']}: 覆盖状态非法 {row['scope']!r}"]
 
 
 def check(rows: list[dict[str, str]], root: Path) -> list[str]:
     """判十九行自洽：代号、覆盖三列、承接版本。"""
-    bad = codes_bad(rows)
-    for row in rows:
-        bad.extend(row_bad(row, root))
-    return bad
+    per_row = [msg for row in rows for msg in row_bad(row, root)]
+    return codes_bad(rows) + per_row
 
 
 def diff(left: list[dict[str, str]], right: list[dict[str, str]]) -> list[str]:
     """逐字段比对册子与投影。"""
     if len(left) != len(right):
         return [f"册子 {len(left)} 条，投影 {len(right)} 条"]
-    bad = []
-    for a, b in zip(left, right):
-        for key in FIELDS:
-            if a[key] != b[key]:
-                bad.append(f"{a['code']}.{key}: 册子与投影不一致")
-    return bad
+    return [f"{a['code']}.{key}: 册子与投影不一致"
+            for a, b in zip(left, right) for key in FIELDS if a[key] != b[key]]
 
 
 def main() -> int:

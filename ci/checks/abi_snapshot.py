@@ -86,16 +86,20 @@ def _split(line: str, no: int) -> tuple[str, str]:
     return hit.group(1), hit.group(2)
 
 
+def _rows(snap: Path) -> list[tuple[int, str]]:
+    """取出非空、非注释的登记行及其行号。"""
+    lines = snap.read_text(encoding="utf-8").splitlines()
+    return [(no, line.strip()) for no, line in enumerate(lines, 1)
+            if line.strip() and not line.strip().startswith("#")]
+
+
 def load(snap: Path) -> dict[str, str]:
     """读取快照；空行与 # 注释跳过，重复路径判输入错误。"""
     if not snap.is_file():
         raise BadInput(f"快照缺失: {SNAP_FILE}")
 
     out: dict[str, str] = {}
-    for no, raw in enumerate(snap.read_text(encoding="utf-8").splitlines(), 1):
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
+    for no, line in _rows(snap):
         digest, path = _split(line, no)
         if path in out:
             raise BadInput(f"快照第 {no} 行重复登记: {path}")
@@ -124,6 +128,11 @@ def drift(want: dict[str, str], got: dict[str, str]) -> list[str]:
     return msgs
 
 
+def _verbose_drift(msgs: list[str], stream) -> None:
+    for msg in msgs:
+        print(f"uapi-snapshot: {msg}", file=stream)
+
+
 def check(root: Path) -> int:
     """按快照判定当前树；有差异时逐条打印并返回判负。"""
     files = scan(root)
@@ -136,8 +145,7 @@ def check(root: Path) -> int:
         return EXIT_DRIFT
 
     msgs = drift(load(snap), files)
-    for msg in msgs:
-        print(f"uapi-snapshot: {msg}", file=sys.stderr)
+    _verbose_drift(msgs, sys.stderr)
     if msgs:
         print("uapi-snapshot: 刷新请跑 --update，并把快照一并提交评审",
               file=sys.stderr)
@@ -156,14 +164,12 @@ def update(root: Path) -> int:
     snap.parent.mkdir(parents=True, exist_ok=True)
     snap.write_text(render(files), encoding="utf-8")
 
-    for msg in drift(old, files) if old else []:
-        print(f"uapi-snapshot: {msg}")
+    _verbose_drift(drift(old, files) if old else [], sys.stdout)
     print(f"uapi-snapshot: 已登记 {len(files)} 份 -> {SNAP_FILE}")
     return EXIT_OK
 
 
-def run(argv: list[str]) -> int:
-    """解析参数并分派；所有输入类错误统一折算为退出码 5。"""
+def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, int | None]:
     root_default = Path(__file__).resolve().parents[2]
     ap = argparse.ArgumentParser(description="[SC] UAPI 头文件字节级冻结")
     ap.add_argument("--root", default=str(root_default), metavar="DIR")
@@ -171,11 +177,17 @@ def run(argv: list[str]) -> int:
     mode.add_argument("--check", action="store_true", help="只判定，不写盘")
     mode.add_argument("--update", action="store_true", help="重写快照")
     try:
-        args = ap.parse_args(argv)
+        return ap.parse_args(argv), None
     except SystemExit as exc:
         # argparse 以 2 报参数错、以 0 收 --help；本门禁统一按 5 报参数错。
-        return EXIT_INPUT if exc.code else EXIT_OK
+        return argparse.Namespace(), EXIT_INPUT if exc.code else EXIT_OK
 
+
+def run(argv: list[str]) -> int:
+    """解析参数并分派；所有输入类错误统一折算为退出码 5。"""
+    args, early = _parse_args(argv)
+    if early is not None:
+        return early
     root = Path(args.root).resolve()
     if not root.is_dir():
         print(f"uapi-snapshot: 根目录不存在: {root}", file=sys.stderr)

@@ -38,6 +38,7 @@ from __future__ import annotations
 import re
 import sys
 import tomllib
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -47,7 +48,7 @@ from lib.gitcmd import git
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY = Path("ci") / "policy" / "kernel-scope.toml"
-REV = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._/-]*$")
+REV = re.compile(r"^(?!.*\.\.)[0-9A-Za-z][0-9A-Za-z._/-]*$")
 CONFIG = re.compile(r"^\+CONFIG_")
 
 
@@ -69,19 +70,20 @@ def need(cond: bool, msg: str) -> None:
 
 def legal(base) -> bool:
     """基线是否是可以直接交给 git 的单条引用。"""
-    return isinstance(base, str) and REV.match(base) is not None \
-        and ".." not in base
+    return isinstance(base, str) and REV.match(base) is not None
+
+
+def _grant(item) -> dict:
+    need(isinstance(item, dict), "grant 每项须为表")
+    need(isinstance(item.get("path"), str), "grant 每项须含 path")
+    need(isinstance(item.get("source"), str), "grant 每项须含 source")
+    return {"path": strip(item["path"]), "source": item["source"]}
 
 
 def grants(items) -> list[dict]:
     """校验授权表：每项必须带 path 与出处。"""
     need(isinstance(items, list), "grant 须为表数组")
-    for item in items:
-        need(isinstance(item, dict), "grant 每项须为表")
-        need(isinstance(item.get("path"), str), "grant 每项须含 path")
-        need(isinstance(item.get("source"), str), "grant 每项须含 source")
-    return [{"path": strip(item["path"]), "source": item["source"]}
-            for item in items]
+    return [_grant(item) for item in items]
 
 
 def read(path: Path) -> dict:
@@ -151,20 +153,20 @@ def configs(kernel: Path, base: str) -> list[str] | None:
     return out
 
 
+def _kind(path: str, allow: list[str], paths: list[str]) -> str:
+    if any(map(partial(hit, path), allow)):
+        return "allow"
+    if any(map(partial(hit, path), paths)):
+        return "grant"
+    return ""
+
+
 def judge(files: list[str], allow: list[str], grant: list[dict]) -> tuple[list[str], int, int]:
     """逐文件归类；返回 (越界明细, 允许集命中数, 授权集命中数)。"""
     paths = [item["path"] for item in grant]
-    bad: list[str] = []
-    nallow = 0
-    ngrant = 0
-    for path in files:
-        if any(hit(path, pat) for pat in allow):
-            nallow += 1
-        elif any(hit(path, pat) for pat in paths):
-            ngrant += 1
-        else:
-            bad.append(f"{path}（命中: 无）")
-    return bad, nallow, ngrant
+    kinds = [_kind(path, allow, paths) for path in files]
+    bad = [f"{path}（命中: 无）" for path, kind in zip(files, kinds) if not kind]
+    return bad, kinds.count("allow"), kinds.count("grant")
 
 
 def fail(msg: str, code: int) -> int:
@@ -200,16 +202,19 @@ def checked(kernel: Path) -> bool:
     return kernel.is_dir() and git(kernel, "rev-parse", "--git-dir") is not None
 
 
+def _reach(kernel: Path, base: str, fetch: bool) -> bool:
+    return has(kernel, base) or (fetch and fetch_base(kernel, base)
+                                 and has(kernel, base))
+
+
 def base_of(opt, kernel: Path, table: dict) -> tuple[str | None, int]:
     """基线引用；不可达且补取失败时按不适用返回 (None, 3)。"""
     base = opt.base or table["base"]
     if not legal(base):
         return None, fail(f"kernel-scope: 基线不是合法引用: {base}", 5)
-    if has(kernel, base):
-        return base, 0
-    if opt.fetch and fetch_base(kernel, base) and has(kernel, base):
-        return base, 0
-    return None, fail(f"kernel-scope: 基线提交不可达: {base}，不适用", 3)
+    if not _reach(kernel, base, opt.fetch):
+        return None, fail(f"kernel-scope: 基线提交不可达: {base}，不适用", 3)
+    return base, 0
 
 
 def ctx(opt):
@@ -239,7 +244,7 @@ def audit(kernel: Path, base: str, table: dict) -> int:
         print(f"kernel-scope: 新增 CONFIG_ {line[1:]}", file=sys.stderr)
     print(f"kernel-scope: {len(files)} 个改动文件，允许集命中 {nallow}，"
           f"授权集命中 {ngrant}，新增 CONFIG_ {len(adds)}，越界 {len(bad)}")
-    return 1 if bad or adds else 0
+    return int(bool(bad or adds))
 
 
 def main(argv: list[str]) -> int:

@@ -62,6 +62,8 @@ import json
 import re
 import sys
 from collections import Counter
+from functools import partial
+from operator import itemgetter
 from pathlib import Path
 
 # 定义行与测试模块边界与 name_lint.py 共用一份（ci/lib/rs_src.py）：两份实现
@@ -122,6 +124,20 @@ def py_cc(node):
     return total
 
 
+def _doc_span(node):
+    """节点首条语句若是文档字符串，返回它占据的行号范围。"""
+    if not isinstance(node, DOC_NODES) or not node.body:
+        return ()
+    first = node.body[0]
+    if not isinstance(first, ast.Expr):
+        return ()
+    const = first.value
+    if not all((isinstance(const, ast.Constant),
+                isinstance(getattr(const, "value", None), str))):
+        return ()
+    return range(first.lineno, (first.end_lineno or first.lineno) + 1)
+
+
 def doc_rows(tree):
     """文档字符串占据的行号集合。
 
@@ -132,13 +148,7 @@ def doc_rows(tree):
     """
     rows = set()
     for node in ast.walk(tree):
-        if not isinstance(node, DOC_NODES) or not node.body:
-            continue
-        first = node.body[0]
-        if (isinstance(first, ast.Expr)
-                and isinstance(first.value, ast.Constant)
-                and isinstance(first.value.value, str)):
-            rows.update(range(first.lineno, (first.end_lineno or first.lineno) + 1))
+        rows.update(_doc_span(node))
     return rows
 
 
@@ -159,11 +169,9 @@ def sh_end(line, here):
 
 def sh_quoted(line, i, state):
     """跳过引号内的一个字符，返回 (下一位置, 新的引号状态)。"""
-    if line[i] == "\\" and state == '"':
+    if all((line[i] == "\\", state == '"')):
         return i + 2, state
-    if line[i] == state:
-        return i + 1, None
-    return i + 1, state
+    return (i + 1, None) if line[i] == state else (i + 1, state)
 
 
 def sh_mark(line, i, here):
@@ -176,7 +184,7 @@ def sh_mark(line, i, here):
     hit = HEREDOC.match(line, i)
     if not hit:
         return None
-    delim = hit.group(2) or hit.group(3) or hit.group(4) or hit.group(5)
+    delim = next(filter(None, hit.groups()[1:]), None)
     here.append((delim, hit.group(1) == "-"))
     return hit.end()
 
@@ -259,7 +267,7 @@ def norm(rows, skip=(), marks=("#",), pad=SCAFFOLD):
         line = raw.strip()
         if no in skip:
             continue
-        if line and not line.startswith(marks) and line not in pad:
+        if all((line, not line.startswith(marks), line not in pad)):
             out.append(line)
     return out
 
@@ -269,17 +277,15 @@ def code_lines(path):
     return norm(path.read_text(encoding="utf-8", errors="replace").splitlines())
 
 
+RS_TOK = re.compile(r'\\.|"', re.S)
+
+
 def rs_lit(raw, i):
     """跳过字符串字面量，返回其后下标；转义吞掉下一个字符。"""
-    i += 1
-    while i < len(raw):
-        if raw[i] == "\\":
-            i += 2
-            continue
-        if raw[i] == '"':
-            return i + 1
-        i += 1
-    return i
+    for hit in RS_TOK.finditer(raw, i + 1):
+        if hit.group() == '"':
+            return hit.end()
+    return len(raw)
 
 
 def rs_strip(lines):
@@ -314,8 +320,8 @@ def rs_strip(lines):
 
 def rs_close(raw, indent):
     """同缩进的 `}` 收束函数体；更深的 `}` 属于内层块。"""
-    return (len(raw) - len(raw.lstrip()) <= indent
-            and raw.lstrip().startswith("}"))
+    code = raw.lstrip()
+    return all((len(raw) - len(code) <= indent, code.startswith("}")))
 
 
 def _rs_open(hit, raw):
@@ -326,13 +332,13 @@ def _rs_open(hit, raw):
 
 
 def _rs_inline(name, body):
-    """同行有体就地结算：声明返回 None，单行函数返回 (名称, cc)，
-    需要按缩进继续扫描的多行体重返 False。"""
+    """同行有体就地结算：声明返回空表，单行函数返回单元素表，
+    需要按缩进继续扫描的多行体重返 None。"""
     if body.strip().endswith(";"):
-        return None
-    if "{" in body and "}" in body:
-        return (name, 1 + len(RS_STEP.findall(body)))
-    return False
+        return []
+    if all(("{" in body, "}" in body)):
+        return [(name, 1 + len(RS_STEP.findall(body)))]
+    return None
 
 
 def rs_funcs(lines):
@@ -350,11 +356,9 @@ def rs_funcs(lines):
             name, indent, body = _rs_open(hit, raw)
             cc = 1
             inline = _rs_inline(name, body)
-            if inline is None:
+            if inline is not None:
                 name = None
-            elif inline:
-                out.append(inline)
-                name = None
+                out.extend(inline)
             continue
         if name is None:
             continue
@@ -383,7 +387,7 @@ def windows(lines, skip=frozenset()):
     的改法是把 import 拆散或换写法，只会让代码更难读。
     """
     for i in range(len(lines) - WINDOW + 1):
-        if skip and all(j in skip for j in range(i, i + WINDOW)):
+        if all((skip, skip.issuperset(range(i, i + WINDOW)))):
             continue
         blob = "\n".join(lines[i:i + WINDOW])
         yield hashlib.sha1(blob.encode("utf-8")).hexdigest()
@@ -393,11 +397,27 @@ def py_imports(rows):
     """规范化行里 import 语句的下标集合，含括号内的续行。"""
     out, depth = [], 0
     for i, row in enumerate(rows):
-        if depth or PY_IMPORT.match(row):
+        if any((depth, PY_IMPORT.match(row))):
             out.append(i)
-            depth += row.count("(") - row.count(")")
-            depth = max(depth, 0)
+            depth = max(depth + row.count("(") - row.count(")"), 0)
     return frozenset(out)
+
+
+def _scan_py(path):
+    got, rows = py_scan(path)
+    return got, rows, py_imports(rows)
+
+
+def _scan_rs(path):
+    got, rows = rs_scan(path)
+    return got, rows, frozenset()
+
+
+def _scan_sh(path):
+    return sh_funcs(path), code_lines(path), frozenset()
+
+
+SCANNERS = {".py": _scan_py, ".rs": _scan_rs}
 
 
 def scan(roots):
@@ -405,15 +425,8 @@ def scan(roots):
     funcs, dup, lines, bad = [], Counter(), 0, 0
     for base in roots:
         for path in scan_src.sources(base, skip_gen=True):
-            skip = frozenset()
             try:
-                if path.suffix == ".py":
-                    got, rows = py_scan(path)
-                    skip = py_imports(rows)
-                elif path.suffix == ".rs":
-                    got, rows = rs_scan(path)
-                else:
-                    got, rows = sh_funcs(path), code_lines(path)
+                got, rows, skip = SCANNERS.get(path.suffix, _scan_sh)(path)
             except SyntaxError as exc:
                 print("%s:%s: E002 cannot parse (%s)" % (path, exc.lineno, exc.msg),
                       file=sys.stderr)
@@ -436,7 +449,7 @@ def dup_hashes(dup):
 
 def ratio(funcs):
     """判定点总量与函数数；空树按 (0, 1)，避免除零把门禁变成崩溃。"""
-    return sum(cc for _, _, cc in funcs), max(1, len(funcs))
+    return sum(map(itemgetter(2), funcs)), max(1, len(funcs))
 
 
 def mean_rise(funcs, base):
@@ -447,18 +460,18 @@ def mean_rise(funcs, base):
     """
     cur, n = ratio(funcs)
     old, m = base.get("cc_sum"), base.get("cc_funcs")
-    if old is None or m is None or cur <= old:
+    if None in (old, m):
         return None
-    if cur * m <= old * n:
-        return None
-    return cur, n, float(old) / m, float(cur) / n
+    if all((cur > old, cur * m > old * n)):
+        return cur, n, float(old) / m, float(cur) / n
+    return None
 
 
 def report(funcs, dup, lines, base):
     """打印度量、目标差额与最差点位。"""
     total_cc, nfunc = ratio(funcs)
     mean = float(total_cc) / nfunc
-    dupl = sum(n - 1 for n in dup.values()) * WINDOW
+    dupl = (sum(dup.values()) - len(dup)) * WINDOW
     rate = float(dupl) / max(1, lines)
     print("度量: 函数 %d 个，有效行 %d 行" % (len(funcs), lines))
     print("  圈复杂度均值 %.2f（目标 < %.1f），超 %d 的函数 %d 个（基线 %d 个）"
@@ -503,7 +516,7 @@ def check(funcs, dup, base):
 
 
 def _gate_over(over, base, fresh):
-    if not fresh and len(over) > len(base["over"]):
+    if all((not fresh, len(over) > len(base["over"]))):
         print("quality/cc: 超标函数 %d -> %d，基线只降不升"
               % (len(base["over"]), len(over)))
         return 1
@@ -511,7 +524,7 @@ def _gate_over(over, base, fresh):
 
 
 def _gate_dup(hashes, base, fresh):
-    if not fresh and len(hashes) > len(base["dup"]):
+    if all((not fresh, len(hashes) > len(base["dup"]))):
         print("quality/dup: 重复窗口 %d -> %d，基线只降不升"
               % (len(base["dup"]), len(hashes)))
         return 1
@@ -550,10 +563,15 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _root_dir(root, name):
+    path = root / name
+    return path if path.is_dir() else None
+
+
 def roots_of(args, root):
     if args.dir:
         return [Path(d) for d in args.dir]
-    return [root / d for d in DEFAULT if (root / d).is_dir()]
+    return list(filter(None, map(partial(_root_dir, root), DEFAULT)))
 
 
 def main(argv):
@@ -565,7 +583,7 @@ def main(argv):
     ap.add_argument("--base", default="", help="基线文件，默认 ci/baseline/quality-baseline.json")
     args = ap.parse_args(argv)
 
-    base_path = Path(args.base) if args.base else root / "ci/baseline/quality-baseline.json"
+    base_path = Path(args.base or root / "ci/baseline/quality-baseline.json")
     base = load(base_path)
     funcs, dup, lines, bad = scan(roots_of(args, root))
     report(funcs, dup, lines, base)

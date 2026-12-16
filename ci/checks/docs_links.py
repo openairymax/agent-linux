@@ -30,6 +30,7 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 INLINE = re.compile(r"`[^`]*`")
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 ABSOLUTE = ("http://", "https://", "mailto:", "file://", "//", "<")
+SKIP = ABSOLUTE + ("#",)
 
 EXIT_OK = 0
 EXIT_BROKEN = 1
@@ -40,8 +41,8 @@ class Fail(Exception):
     """用法或环境错误（退出码 5）。"""
 
 
-def _targets(path: str) -> list[tuple[int, str]]:
-    """取一份 Markdown 里所有相对链接及其行号。"""
+def _visible(path: str) -> list[tuple[int, str]]:
+    """取出围栏代码块之外的 (行号, 原始行)。"""
     found = []
     inside = False
     with open(path, encoding="utf-8", errors="replace") as stream:
@@ -49,39 +50,66 @@ def _targets(path: str) -> list[tuple[int, str]]:
             if FENCE.match(raw):
                 inside = not inside
                 continue
-            if inside:
-                continue
-            for match in LINK.finditer(INLINE.sub("", raw)):
-                link = match.group(1).strip()
-                if link.startswith(ABSOLUTE) or link.startswith("#"):
-                    continue
-                if not link.split("#", 1)[0]:
-                    continue
-                found.append((lineno, link))
+            if not inside:
+                found.append((lineno, raw))
     return found
+
+
+def _link_text(match: re.Match[str]) -> str:
+    return match.group(1).strip()
+
+
+def _links(raw: str) -> list[str]:
+    return list(map(_link_text, LINK.finditer(INLINE.sub("", raw))))
+
+
+def _keep(link: str) -> bool:
+    return all((not link.startswith(SKIP), link.split("#", 1)[0]))
+
+
+def _targets(path: str) -> list[tuple[int, str]]:
+    """取一份 Markdown 里所有相对链接及其行号。"""
+    return [(lineno, link) for lineno, raw in _visible(path)
+            for link in _links(raw) if _keep(link)]
+
+
+def _exists(page: str, link: str) -> bool:
+    bare = link.split("#", 1)[0]
+    target = os.path.normpath(os.path.join(os.path.dirname(page), bare))
+    return os.path.exists(target)
+
+
+def _broken(page: str, source: str, hits: list[tuple[int, str]]) -> list[str]:
+    rel = os.path.relpath(page, source)
+    return [f"link/dangling {rel}:{lineno} -> {link}"
+            for lineno, link in hits if not _exists(page, link)]
+
+
+def _pages(dirpath: str, filenames: list[str]) -> list[str]:
+    names = filter(lambda name: name.endswith(".md"), sorted(filenames))
+    return [os.path.join(dirpath, name) for name in names]
 
 
 def walk(source: str, exclude: str) -> tuple[int, int, list[str]]:
     pages = 0
     links = 0
-    broken = []
+    broken: list[str] = []
     for dirpath, dirnames, filenames in os.walk(source):
         dirnames[:] = sorted(d for d in dirnames
                              if d not in (".git", exclude))
-        for name in sorted(filenames):
-            if not name.endswith(".md"):
-                continue
-            page = os.path.join(dirpath, name)
+        for page in _pages(dirpath, filenames):
+            hits = _targets(page)
             pages += 1
-            for lineno, link in _targets(page):
-                links += 1
-                bare = link.split("#", 1)[0]
-                target = os.path.normpath(
-                    os.path.join(os.path.dirname(page), bare))
-                if not os.path.exists(target):
-                    rel = os.path.relpath(page, source)
-                    broken.append(f"link/dangling {rel}:{lineno} -> {link}")
+            links += len(hits)
+            broken.extend(_broken(page, source, hits))
     return pages, links, broken
+
+
+def _source_of(args) -> str:
+    source = os.path.abspath(args.source)
+    if not os.path.isdir(source):
+        raise Fail(f"文档树不存在: {args.source}")
+    return source
 
 
 def main(argv: list[str]) -> int:
@@ -91,10 +119,7 @@ def main(argv: list[str]) -> int:
     args, extra = parser.parse_known_args(argv)
     if extra:
         raise Fail(f"未知参数: {' '.join(extra)}")
-    source = os.path.abspath(args.source)
-    if not os.path.isdir(source):
-        raise Fail(f"文档树不存在: {args.source}")
-    pages, links, broken = walk(source, args.exclude)
+    pages, links, broken = walk(_source_of(args), args.exclude)
     print(f"link: 文件 {pages}，相对链接 {links}，悬空 {len(broken)}")
     for line in broken:
         print(line)

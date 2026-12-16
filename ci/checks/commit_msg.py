@@ -63,7 +63,7 @@ def _log(repo, rev, one):
         raise RuntimeError(out.stderr.strip() or "git log 失败")
     # git log 以换行分隔记录，切 \x1e 之后每条记录还带着这个前导换行：
     # 不剥掉的话 sha 首位是换行，违规行会断开成两行。
-    return [c.strip() for c in out.stdout.split("\x1e") if c.strip()]
+    return list(map(str.strip, filter(str.strip, out.stdout.split("\x1e"))))
 
 
 def _merge(repo, rev):
@@ -88,23 +88,24 @@ def commits(repo, rng):
 
 def subject(body):
     """主题行：第一条非空行。超长与空主题都按这一行判。"""
-    lines = body.strip().splitlines()
-    return lines[0] if lines else ""
+    return next(iter(body.strip().splitlines()), "")
+
+
+def _subject_issues(subj, maxb):
+    size = len(subj.encode())
+    return [("L001", "主题为空")] if not subj else (
+        [("L002", f"主题 {size} 字节，上限 {maxb}")] if size > maxb else [])
+
+
+def _rule_hit(code, pat, label, body):
+    hit = pat.search(body)
+    return [] if hit is None else [(code, f"{label}: {hit.group(0)}")]
 
 
 def inspect(body, maxb):
     """按判据逐条比对一条提交，返回（判据名, 说明）列表。"""
-    subj = subject(body)
-    issues = []
-    if not subj:
-        issues.append(("L001", "主题为空"))
-    elif len(subj.encode()) > maxb:
-        issues.append(("L002", f"主题 {len(subj.encode())} 字节，上限 {maxb}"))
-    for code, pat, label in RULES:
-        hit = pat.search(body)
-        if hit:
-            issues.append((code, f"{label}: {hit.group(0)}"))
-    return issues
+    issues = _subject_issues(subject(body), maxb)
+    return issues + [issue for rule in RULES for issue in _rule_hit(*rule, body)]
 
 
 def opts(argv):
@@ -172,7 +173,7 @@ def main(argv):
         return EINVAL
     bad = report(rows, a.max_bytes)
     print(f"commit-msg: {len(rows)} 条提交，{bad} 处不合规")
-    return 0 if bad == 0 else 1
+    return int(bad != 0)
 
 
 if __name__ == "__main__":

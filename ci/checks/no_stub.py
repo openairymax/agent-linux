@@ -79,17 +79,18 @@ TODO = re.compile(r"\btodo!")
 UNIMPL = re.compile(r"\bunimplemented!")
 UNREACH = re.compile(r"\bunreachable!")
 UNSAFE = re.compile(r"\bunsafe\b")
+NEVER = re.compile(r"(?!)")
 
 # 非 Rust 三门的桩自述：语料都在字符串字面量里，故只去注释、不动字符串。
-IDIOMS = (
-    (".go", re.compile(r'panic\(\s*"[^"\n]*not\s+implemented[^"\n]*"', re.I),
-     "G001 panic 自述未实现，是桩，须实现或删除"),
-    (".py", re.compile(r"^\s*raise\s+NotImplementedError\b"),
-     "G002 raise NotImplementedError 是桩，须实现或删除"),
-    (".ts", re.compile(r'throw\s+new\s+Error\(\s*["\'`][^"\'`\n]*not\s+implemented',
+IDIOMS = {
+    ".go": (re.compile(r'panic\(\s*"[^"\n]*not\s+implemented[^"\n]*"', re.I),
+            "G001 panic 自述未实现，是桩，须实现或删除"),
+    ".py": (re.compile(r"^\s*raise\s+NotImplementedError\b"),
+            "G002 raise NotImplementedError 是桩，须实现或删除"),
+    ".ts": (re.compile(r'throw\s+new\s+Error\(\s*["\'`][^"\'`\n]*not\s+implemented',
                        re.I),
-     "G003 throw Error 自述未实现，是桩，须实现或删除"),
-)
+            "G003 throw Error 自述未实现，是桩，须实现或删除"),
+}
 LANGS = (".go", ".py", ".ts")
 
 # 豁免登记册的文件名。登记册按文件就近生效：从文件所在目录逐级上溯到仓根，
@@ -97,11 +98,29 @@ LANGS = (".go", ".py", ".ts")
 # （system/tui、sdk/rust…）因此各带各的册子，不必挤在一处；上溯界取仓根而非
 # 扫描根，同一棵树换扫描根不会整批失配。
 LEDGER = "UNSAFE.md"
-LISTED = re.compile(r"`([^`]+\.rs)`")
+# 条目行：反引号里的 `.rs` 路径之后必须还有非分隔字符（理由列），
+# 只有路径、没有理由的登记不算数。
+LISTED = re.compile(r"`([^`]+\.rs)`(?=[^\n]*[^ \t|—:-])")
 
 # `// SAFETY:` 说明行；向上找几行之内都算紧邻。
 SAFETY = re.compile(r"^//\s*SAFETY:")
 NEAR = 6
+
+BLOCK_TOK = re.compile(r"/\*|\*/")
+BLOCK_DELTA = {"/*": 1, "*/": -1}
+BRACE = re.compile(r"[{}]")
+BRACE_DELTA = {"{": 1, "}": -1}
+QUOT = re.compile(r'\\.|"', re.S)
+CUT_HASH = re.compile(r"#[^\n]*")
+COMMENT_C = re.compile(r"//[^\n]*|/\*(?:.*?\*/|.*)", re.S)
+MACROS = (
+    (TODO, "S001 todo! 是桩，须实现或删除"),
+    (UNIMPL, "S002 unimplemented! 是桩，须实现或删除"),
+)
+UNSAFE_WHY = {
+    True: "unsafe 缺少紧邻的 // SAFETY: 注释",
+    False: "unsafe 需 // SAFETY: 注释并登记就近的 UNSAFE.md",
+}
 
 
 def register(directory: Path) -> set[str]:
@@ -109,12 +128,8 @@ def register(directory: Path) -> set[str]:
     path = directory / LEDGER
     if not path.is_file():
         return set()
-    out = set()
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        hit = LISTED.search(line)
-        if hit and line[hit.end():].strip(" \t|—:-"):
-            out.add(hit.group(1).lstrip("./"))
-    return out
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    return {hit.group(1).lstrip("./") for hit in map(LISTED.search, lines) if hit}
 
 
 def allowed(path: Path, top: Path, seen: dict[Path, set[str]]) -> bool:
@@ -130,7 +145,7 @@ def allowed(path: Path, top: Path, seen: dict[Path, set[str]]) -> bool:
             seen[directory] = register(directory)
         if path.relative_to(directory).as_posix() in seen[directory]:
             return True
-        if directory == top or top not in directory.parents:
+        if not all((directory != top, top in directory.parents)):
             return False
         directory = directory.parent
 
@@ -143,92 +158,71 @@ def justified(raw: str, no: int) -> bool:
 
 
 def hide(out: list[str], start: int, end: int) -> None:
-    for k in range(start, end):
-        if out[k] != "\n":
-            out[k] = " "
+    out[start:end] = re.sub(r"[^\n]", " ", "".join(out[start:end]))
 
 
 def block(text: str, i: int) -> int:
     """嵌套块注释的结束位置。"""
     depth = 1
-    j = i + 2
-    while j < len(text) and depth:
-        if text.startswith("/*", j):
-            depth += 1
-            j += 2
-        elif text.startswith("*/", j):
-            depth -= 1
-            j += 2
-        else:
-            j += 1
-    return j
+    for hit in BLOCK_TOK.finditer(text, i + 2):
+        depth += BLOCK_DELTA[hit.group()]
+        if depth == 0:
+            return hit.end()
+    return len(text)
 
 
 def raw_end(text: str, j: int) -> int:
     """j 处 `r` 起的原始字符串结束位置。"""
-    k = 0
-    j += 1
-    while j < len(text) and text[j] == "#":
-        k += 1
-        j += 1
-    if j >= len(text) or text[j] != '"':
+    rest = text[j + 1:]
+    hashes = len(rest) - len(rest.lstrip("#"))
+    quote = j + 1 + hashes
+    if text[quote:quote + 1] != '"':
         return -1
-    hit = text.find('"' + "#" * k, j + 1)
-    return len(text) if hit < 0 else hit + 1 + k
+    hit = text.find('"' + "#" * hashes, quote + 1)
+    return len(text) if hit < 0 else hit + 1 + hashes
 
 
 def quot_end(text: str, j: int) -> int:
     """j 处 `"` 起的普通字符串结束位置。"""
-    j += 1
-    while j < len(text):
-        if text[j] == "\\":
-            j += 2
-        elif text[j] == '"':
-            return j + 1
-        else:
-            j += 1
+    for hit in QUOT.finditer(text, j + 1):
+        if hit.group() == '"':
+            return hit.end()
     return len(text)
+
+
+def _miss(text: str, j: int) -> int:
+    return -1
+
+
+LIT = {"r": raw_end, '"': quot_end}
 
 
 def lit_end(text: str, i: int) -> int:
     """i 处若是字符串字面量返回结束位置，否则 -1。"""
-    j = i + 1 if text[i] == "b" else i
-    if j >= len(text):
-        return -1
-    if text[j] == "r":
-        return raw_end(text, j)
-    return quot_end(text, j) if text[j] == '"' else -1
+    j = i + (text[i] == "b")
+    return LIT.get(text[j:j + 1], _miss)(text, j)
 
 
 def chr_end(text: str, i: int) -> int | None:
     """i 处的 `'` 若是字符字面量返回结束位置；生命周期返回 None。"""
-    n = len(text)
-    if i + 1 >= n:
-        return None
-    if text[i + 1] == "\\":
-        j = i + 2
-        while j < n and text[j] != "'":
-            j += 1
-        return min(j + 1, n)
-    if i + 2 < n and text[i + 2] == "'":
-        return i + 3
-    return None
+    if text[i + 1:i + 2] == "\\":
+        hit = text.find("'", i + 2)
+        return len(text) if hit < 0 else hit + 1
+    return i + 3 if text[i + 2:i + 3] == "'" else None
 
 
 def step(text: str, i: int) -> int:
     """i 处若起一段注释或字面量返回其结束位置，否则返回 i。"""
     ch = text[i]
     if text.startswith("//", i):
-        j = text.find("\n", i)
-        return len(text) if j < 0 else j
+        hit = text.find("\n", i)
+        return len(text) if hit < 0 else hit
     if text.startswith("/*", i):
         return block(text, i)
-    if ch == '"' or ch in "rb":
-        j = lit_end(text, i)
-        return i if j < 0 else j
+    if ch in '"rb':
+        return max(i, lit_end(text, i))
     if ch == "'":
-        j = chr_end(text, i)
-        return i if j is None else j
+        return chr_end(text, i) or i
     return i
 
 
@@ -254,29 +248,25 @@ def span(clean: str, begin: int) -> tuple[int, int] | None:
     if idx < 0 or 0 <= semi < idx:
         return None
     depth = 0
-    for j in range(idx, len(clean)):
-        if clean[j] == "{":
-            depth += 1
-        elif clean[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return idx, j
+    for hit in BRACE.finditer(clean, idx):
+        depth += BRACE_DELTA[hit.group()]
+        if depth == 0:
+            return idx, hit.start()
     return None
+
+
+OK_BODIES = ("Ok(())", "returnOk(())")
+NL = re.compile("\n")
 
 
 def okbody(clean: str, defs) -> list[int]:
     """函数体规范化后只剩 Ok(()) 的定义行号。"""
-    starts = [0]
-    for k, ch in enumerate(clean):
-        if ch == "\n":
-            starts.append(k + 1)
+    starts = [0] + [hit.end() for hit in NL.finditer(clean)]
     held = []
     for no, _name in defs:
-        found = span(clean, starts[no - 1])
-        if found is None:
-            continue
+        found = span(clean, starts[no - 1]) or (0, 0)
         body = "".join(clean[found[0] + 1:found[1]].split()).rstrip(";")
-        if body in ("Ok(())", "returnOk(())"):
+        if body in OK_BODIES:
             held.append(no)
     return held
 
@@ -285,11 +275,9 @@ def unsafe_note(no: int, text: str, raw: str, allowed: bool) -> str | None:
     """S004 的一条结论：合格返回 None，否则给出缺哪一条。"""
     if not UNSAFE.search(text):
         return None
-    if allowed and justified(raw, no):
+    if all((allowed, justified(raw, no))):
         return None
-    if not allowed:
-        return "unsafe 需 // SAFETY: 注释并登记就近的 UNSAFE.md"
-    return "unsafe 缺少紧邻的 // SAFETY: 注释"
+    return UNSAFE_WHY[allowed]
 
 
 def macros(path: Path, clean: str, cut, raw: str, allowed: bool) -> list[str]:
@@ -301,11 +289,9 @@ def macros(path: Path, clean: str, cut, raw: str, allowed: bool) -> list[str]:
     tail = len(cut)
     held = []
     for no, text in enumerate(clean.splitlines(), 1):
-        if TODO.search(text):
-            held.append(f"{path}:{no}: S001 todo! 是桩，须实现或删除")
-        if UNIMPL.search(text):
-            held.append(f"{path}:{no}: S002 unimplemented! 是桩，须实现或删除")
-        if UNREACH.search(text) and not test and no <= tail:
+        held += [f"{path}:{no}: {why}" for pat, why in MACROS
+                 if pat.search(text)]
+        if all((UNREACH.search(text), not test, no <= tail)):
             held.append(f"{path}:{no}: S003 产品代码的 unreachable!，须实现该分支")
         why = unsafe_note(no, text, raw, allowed)
         if why:
@@ -313,50 +299,35 @@ def macros(path: Path, clean: str, cut, raw: str, allowed: bool) -> list[str]:
     return held
 
 
+def _hash_blank(hit: re.Match[str]) -> str:
+    return " " * len(hit.group())
+
+
 def cut_hash(text: str) -> str:
     """Python 口径去注释：`#` 到行尾换空格，换行保留。"""
-    out = []
-    for line in text.splitlines(True):
-        body = line.rstrip("\n")
-        tail = "\n" if line.endswith("\n") else ""
-        cut = body.find("#")
-        if cut >= 0:
-            body = body[:cut] + " " * (len(body) - cut)
-        out.append(body + tail)
-    return "".join(out)
+    return CUT_HASH.sub(_hash_blank, text)
+
+
+def _c_blank(hit: re.Match[str]) -> str:
+    return re.sub(r"[^\n]", " ", hit.group())
 
 
 def cut_c(text: str) -> str:
     """C 系口径去注释：`//` 行注释与 `/* */` 块注释换空格。"""
-    out = list(text)
-    i = 0
-    while i < len(text):
-        if text.startswith("//", i):
-            end = text.find("\n", i)
-            end = len(text) if end < 0 else end
-        elif text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            end = len(text) if end < 0 else end + 2
-        else:
-            i += 1
-            continue
-        hide(out, i, end)
-        i = end
-    return "".join(out)
+    return COMMENT_C.sub(_c_blank, text)
+
+
+CUTTER = {".py": cut_hash}
 
 
 def idioms(path: Path) -> list[str]:
     """G001–G003：按扩展名取一门判据，逐行匹配去注释后的文本。"""
     raw = path.read_text(encoding="utf-8", errors="replace")
-    text = cut_hash(raw) if path.suffix == ".py" else cut_c(raw)
-    held = []
-    for suffix, pat, why in IDIOMS:
-        if suffix != path.suffix:
-            continue
-        held += [f"{path}:{no}: {why}"
-                 for no, line in enumerate(text.splitlines(), 1)
-                 if pat.search(line)]
-    return held
+    text = CUTTER.get(path.suffix, cut_c)(raw)
+    pat, why = IDIOMS.get(path.suffix, (NEVER, ""))
+    return [f"{path}:{no}: {why}"
+            for no, line in enumerate(text.splitlines(), 1)
+            if pat.search(line)]
 
 
 def judge(path: Path, base: Path, exempt: bool) -> list[str]:
@@ -371,6 +342,12 @@ def judge(path: Path, base: Path, exempt: bool) -> list[str]:
     return held
 
 
+def _scan(path: Path, base: Path, seen: dict[Path, set[str]]) -> list[str]:
+    if path.suffix == ".rs":
+        return judge(path, base, allowed(path, ROOT, seen))
+    return idioms(path)
+
+
 def main(argv: list[str]) -> int:
     bases, bad = scan_src.bases(argv, ROOT, DEFAULT)
     files = 0
@@ -380,19 +357,15 @@ def main(argv: list[str]) -> int:
         for path in scan_src.sources(base, (".rs",) + LANGS, NOSCAN):
             files += 1
             try:
-                if path.suffix == ".rs":
-                    found = judge(path, base, allowed(path, ROOT, seen))
-                else:
-                    found = idioms(path)
+                found = _scan(path, base, seen)
             except OSError as exc:
                 print(f"{path}: {exc}", file=sys.stderr)
                 issues += 1
                 continue
-            for line in found:
-                print(line)
+            list(map(print, found))
             issues += len(found)
     print(f"no-stub: {files} file(s), {issues} issue(s)")
-    return 1 if issues else 0
+    return int(bool(issues))
 
 
 if __name__ == "__main__":

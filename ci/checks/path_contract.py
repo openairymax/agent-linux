@@ -42,36 +42,39 @@ NODES = ("/sys/", "/proc/")
 LIT = re.compile(r'"([^"\\]*(?:\\.[^"\\]*)*)"')
 
 
+def _under(path: Path) -> list[Path]:
+    """目录取全部 .rs，单文件取自身，其余忽略。"""
+    if path.is_dir():
+        return sorted(path.rglob("*.rs"))
+    return [path] if path.is_file() else []
+
+
 def files(root: Path) -> list[Path]:
-    out: list[Path] = []
-    for item in SURFACE:
-        path = root / item
-        if path.is_dir():
-            out.extend(sorted(path.rglob("*.rs")))
-        elif path.is_file():
-            out.append(path)
-    return out
+    return [p for item in SURFACE for p in _under(root / item)]
+
+
+def _hits_line(no: int, line: str) -> list[tuple[int, str]]:
+    code = line.split("//", 1)[0]
+    return [(no, lit) for lit in LIT.findall(code)
+            if any(node in lit for node in NODES)]
 
 
 def hits(text: str) -> list[tuple[int, str]]:
-    found: list[tuple[int, str]] = []
-    for no, line in enumerate(text.splitlines(), 1):
-        code = line.split("//", 1)[0]
-        for lit in LIT.findall(code):
-            if any(node in lit for node in NODES):
-                found.append((no, lit))
-    return found
+    return [hit for no, line in enumerate(text.splitlines(), 1)
+            for hit in _hits_line(no, line)]
+
+
+def _scan_one(path: Path, root: Path) -> int:
+    text = path.read_text(encoding="utf-8", errors="replace")
+    rel = path.relative_to(root)
+    found = hits(text)
+    for no, lit in found:
+        print(f"violation {rel}:{no}: {lit}")
+    return len(found)
 
 
 def scan(root: Path) -> int:
-    total = 0
-    for path in files(root):
-        text = path.read_text(encoding="utf-8", errors="replace")
-        for no, lit in hits(text):
-            rel = path.relative_to(root)
-            print(f"violation {rel}:{no}: {lit}")
-            total += 1
-    return total
+    return sum(_scan_one(path, root) for path in files(root))
 
 
 def main(argv: list[str]) -> int:
