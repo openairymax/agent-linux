@@ -159,17 +159,23 @@ def gate_ok(path):
         return any(line.startswith("# 用法:") for line in fh)
 
 
+def _path_one(row, src, path):
+    """单条路径证据：存在性与门禁脚本的用法头。"""
+    full = os.path.join(src, path.rstrip("/"))
+    if not os.path.exists(full):
+        return ["%s: 缺 %s" % (row["id"], path)]
+    if path.startswith("ci/gates/") and not gate_ok(full):
+        return ["%s: %s 缺 # 用法: 头" % (row["id"], path)]
+    return []
+
+
 def row_paths(row, src):
     """单行的路径证据与门禁证据。"""
     bad = ["%s: 证据须写相对路径（%s）" % (row["id"], bare)
            for bare in bare_sh(row["ev"])]
     for tok in ev_tokens(row["ev"]):
         for path in expand(tok):
-            full = os.path.join(src, path.rstrip("/"))
-            if not os.path.exists(full):
-                bad.append("%s: 缺 %s" % (row["id"], path))
-            elif path.startswith("ci/gates/") and not gate_ok(full):
-                bad.append("%s: %s 缺 # 用法: 头" % (row["id"], path))
+            bad.extend(_path_one(row, src, path))
     return bad
 
 
