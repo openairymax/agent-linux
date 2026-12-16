@@ -155,17 +155,26 @@ def predicate(st):
     return st.get("predicate") or {}
 
 
-def scan(st, kind, subj_file, errs):
-    """按证明声明的产物类型统计 subject 集合，并核对期望清单。"""
-    params = ((predicate(st).get("buildDefinition") or {})
-              .get("externalParameters") or {})
-    kind = params.get("kind") or kind
-    label = "ISO" if kind == "iso" else "资产"
-    have = scan_subject(st, label, errs)
+def _params(st):
+    """证明谓词里的外部参数；缺失时逐层回落为空表。"""
+    return ((predicate(st).get("buildDefinition") or {})
+            .get("externalParameters") or {})
+
+
+def _scan_pair(have, subj_file, label, errs):
+    """有期望清单时逐项对账；集合为空单独判负。"""
     if subj_file:
         cmp_sets(have, scan_want(subj_file), label, errs)
     if not have:
         errs.append("%s 集合为空" % label)
+
+
+def scan(st, kind, subj_file, errs):
+    """按证明声明的产物类型统计 subject 集合，并核对期望清单。"""
+    kind = _params(st).get("kind") or kind
+    label = "ISO" if kind == "iso" else "资产"
+    have = scan_subject(st, label, errs)
+    _scan_pair(have, subj_file, label, errs)
     if kind == "rel":
         check_sbom(have, errs)
     return have
