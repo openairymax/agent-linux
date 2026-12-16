@@ -56,17 +56,28 @@ def check_doc(st, errs):
         errs.append("predicateType 不是 SLSA v1")
 
 
+def _subject_one(item, label, errs):
+    """校验单个 subject 条目，返回 (name, digest) 或 None。"""
+    name = item.get("name") or ""
+    digest = (item.get("digest") or {}).get("sha256") or ""
+    if not name:
+        errs.append("subject 缺文件名字")
+        return None
+    if not DIGEST.fullmatch(digest):
+        errs.append("%s 缺合法 sha256: %s" % (label, name))
+        return None
+    return name, digest
+
+
 def scan_subject(st, label, errs):
     """逐项收进 {文件名: 摘要}；重名本身就是错，不做后写覆盖前写。"""
     have = {}
     for item in st.get("subject") or []:
-        name = item.get("name") or ""
-        digest = (item.get("digest") or {}).get("sha256") or ""
-        if not name:
-            errs.append("subject 缺文件名字")
-        elif not DIGEST.fullmatch(digest):
-            errs.append("%s 缺合法 sha256: %s" % (label, name))
-        elif name in have:
+        got = _subject_one(item, label, errs)
+        if got is None:
+            continue
+        name, digest = got
+        if name in have:
             errs.append("%s 重复出现: %s" % (label, name))
         else:
             have[name] = digest
@@ -97,14 +108,24 @@ def cmp_sets(have, want, label, errs):
             errs.append("%s 摘要与证明不符: %s" % (label, name))
 
 
-def check_build(pred, bid, errs):
-    """buildId 是本轮自述，必须形状合法、非占位、与期望一致。"""
-    internal = (pred.get("buildDefinition") or {}).get("internalParameters") or {}
-    got = internal.get("buildId") or ""
+def _build_internal(pred):
+    """取构建谓词的内参表；缺失时以空表继续，由后续断言各自报缺。"""
+    return (pred.get("buildDefinition") or {}).get("internalParameters") or {}
+
+
+def _check_bid(got, bid, errs):
+    """buildId 必须是合法形状、非占位、与期望一致。"""
     if not BUILD_ID.fullmatch(got) or got == "unset":
         errs.append("buildId 非法: %r" % got)
     if bid and got != bid:
         errs.append("buildId 不符: 期望 %s，证明为 %s" % (bid, got))
+
+
+def check_build(pred, bid, errs):
+    """buildId 是本轮自述，必须形状合法、非占位、与期望一致。"""
+    internal = _build_internal(pred)
+    got = internal.get("buildId") or ""
+    _check_bid(got, bid, errs)
     if not internal.get("commit"):
         errs.append("缺少源码提交")
     return got
