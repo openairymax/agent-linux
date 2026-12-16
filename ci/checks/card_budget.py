@@ -72,15 +72,23 @@ def _count_line(pair: re.Match[str], skip: set[str]) -> tuple[int, int] | None:
                                                 int(pair.group(2)))
 
 
+def _numstat_rows(text: str, skip: set[str]) -> list[tuple[int, int]]:
+    """把 numstat 文本逐行解析成 (增, 删) 列表，跳过指针路径与非匹配行。"""
+    rows: list[tuple[int, int]] = []
+    for line in text.splitlines():
+        hit = NUMSTAT.match(line)
+        row = _count_line(hit, skip) if hit else None
+        if row:
+            rows.append(row)
+    return rows
+
+
 def delta(root: Path, sha: str) -> tuple[int, int] | None:
     """返回 (净新增行, 文本行数)；净新增为增行减删行，文本行数用于判空。"""
     text = git(root, "show", "--pretty=format:", "--numstat", "--no-renames", sha)
     if text is None:
         return None
-    skip = pointers(root, sha)
-    rows = [row for line in text.splitlines()
-            for hit in (NUMSTAT.match(line),)
-            for row in ((_count_line(hit, skip) if hit else None),) if row]
+    rows = _numstat_rows(text, pointers(root, sha))
     add = sum(row[0] for row in rows)
     dele = sum(row[1] for row in rows)
     return add - dele, add + dele
