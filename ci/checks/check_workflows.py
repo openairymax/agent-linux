@@ -595,6 +595,20 @@ def path_items(block: list[str]) -> list[str]:
     return out
 
 
+def _in_submodule(name: str, key: str, paths: list[str]) -> list[str]:
+    """判据路径不得伸进子模块内部；列目录名本身是对的。"""
+    errors: list[str] = []
+    for p in paths:
+        for d in submodule_paths():
+            # 列子模块目录名本身是对的（gitlink 指针变化就长这样），
+            # 错的只有伸进内部的 glob。
+            if p.startswith(d + "/"):
+                errors.append(
+                    f"{name}: {key} 判据 {p} 落在子模块 {d} 内部，"
+                    "父仓 diff 只呈现目录名，该 glob 永不命中")
+    return errors
+
+
 def check_triggers(name: str, text: str) -> list[str]:
     """PR 判据必须是 post-merge 判据的子集，且不得落进子模块内部。"""
     pr = trigger_paths(text, "pull_request")
@@ -604,14 +618,7 @@ def check_triggers(name: str, text: str) -> list[str]:
         for p in pr if push and p not in push
     ]
     for key, paths in (("pull_request", pr), ("push", push)):
-        for p in paths:
-            for d in submodule_paths():
-                # 列子模块目录名本身是对的（gitlink 指针变化就长这样），
-                # 错的只有伸进内部的 glob。
-                if p.startswith(d + "/"):
-                    errors.append(
-                        f"{name}: {key} 判据 {p} 落在子模块 {d} 内部，"
-                        "父仓 diff 只呈现目录名，该 glob 永不命中")
+        errors.extend(_in_submodule(name, key, paths))
     return errors
 
 
@@ -1223,6 +1230,15 @@ def check_ref_kind(name: str, text: str) -> list[str]:
     return errors
 
 
+def _before_checkout(rows: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """作业步骤里 checkout 之前的那一段；没有 checkout 时取全部。"""
+    cut = next(
+        (i for i, (_, s) in enumerate(rows)
+         if (m := USES.match(s)) is not None
+         and m.group(2).startswith(CHECKOUT)), len(rows))
+    return rows[:cut]
+
+
 def check_order(name: str, text: str) -> list[str]:
     """checkout 之前不得调用仓内脚本：工作区为空，调用只会 exit 127。
 
@@ -1231,10 +1247,7 @@ def check_order(name: str, text: str) -> list[str]:
     """
     errors: list[str] = []
     for job, _, rows in job_rows(text):
-        cut = next((i for i, (_, s) in enumerate(rows)
-                    if (m := USES.match(s)) is not None
-                    and m.group(2).startswith(CHECKOUT)), len(rows))
-        for no, s in rows[:cut]:
+        for no, s in _before_checkout(rows):
             if s.lstrip().startswith("#"):
                 continue
             hit = REPO_PATH.search(s)
@@ -1279,12 +1292,18 @@ def _doc_seen(lines: list[str], start: int) -> list[int]:
     return seen
 
 
-def _doc_errors(name: str, declared: list[int], seen: list[int]) -> list[str]:
-    """双向对账：漏登记与多登记都说明规则表与脚本脱节，重号另报。"""
+def _rule_gap(name: str, declared: list[int], seen: list[int]) -> list[str]:
+    """规则表与脚本之间漏登记或多登记的条目。"""
     errors = [f"{name}: 规则 {n} 未出现在第 4 节表格（新增规则须同步登记）"
               for n in declared if n not in seen]
     errors += [f"{name}: 第 4 节表格登记了不存在的规则 {n}"
                for n in seen if n not in declared]
+    return errors
+
+
+def _doc_errors(name: str, declared: list[int], seen: list[int]) -> list[str]:
+    """双向对账：漏登记与多登记都说明规则表与脚本脱节，重号另报。"""
+    errors = _rule_gap(name, declared, seen)
     dup = sorted({n for n in seen if seen.count(n) > 1})
     if dup:
         errors.append(f"{name}: 第 4 节表格重号 {', '.join(map(str, dup))}")
