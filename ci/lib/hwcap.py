@@ -108,14 +108,22 @@ def tied_outputs(conns):
     return [c for c in conns if read(c / "status") == "connected"]
 
 
+def _screen_ready(tied, driver):
+    """已连接输出里找到一个同时具备模式与 EDID 的即通过。"""
+    both = [c for c in tied if read(c / "modes") and read(c / "edid")]
+    if both:
+        return ("pass", "driver=%s,connector=%s,edid=1" % (driver, both[0].name), "")
+    return None
+
+
 def screen_state(conns, driver):
     """连通性之上的证据链：pass 需要连接器、模式与 EDID 同时成立。"""
     tied = tied_outputs(conns)
     if not tied:
         return ("fail", "no-output", "无已连接输出")
-    both = [c for c in tied if read(c / "modes") and read(c / "edid")]
-    if both:
-        return ("pass", "driver=%s,connector=%s,edid=1" % (driver, both[0].name), "")
+    ok = _screen_ready(tied, driver)
+    if ok:
+        return ok
     if not any(read(c / "modes") for c in tied):
         return ("fail", "no-mode", "已连接输出无可枚举模式")
     return ("fail", "no-edid", "已连接输出 EDID 为空")
