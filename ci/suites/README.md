@@ -1,3 +1,5 @@
+Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
+
 # `ci/suites/` — 子模块 CI 集中区
 
 > 除 `kernel` 外，AirymaxOS 各子模块的 CI 资产全部集中在管理仓 `ci/`

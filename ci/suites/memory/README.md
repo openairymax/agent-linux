@@ -1,3 +1,5 @@
+Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
+
 # `ci/suites/memory/` — memory 子模块 CI 归属
 
 > **memory** 叶子子模块的 CI 资产归属说明，属于管理仓

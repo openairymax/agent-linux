@@ -1,3 +1,5 @@
+Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
+
 # `ci/suites/security/` — security 子模块 CI 归属
 
 > **security** 叶子子模块的 CI 资产归属说明，属于管理仓

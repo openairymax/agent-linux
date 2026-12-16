@@ -1,3 +1,5 @@
+Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
+
 # ci/suites/distro — 组合冒烟矩阵
 
 > 目标：每一次"桌面包组 × 内核 RPM"的冻结点滚动/内核指针推进，
