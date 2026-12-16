@@ -867,6 +867,18 @@ def gate_needs(gate: str, ledger: dict[str, set[str]],
     return need
 
 
+def _read_names(toks: list[str], subs: list[str]) -> set[str]:
+    """解析 --read 之后的子模块名，遇到下一个选项或 shell 组合符即止。"""
+    out: set[str] = set()
+    for tok in toks:
+        if tok.startswith(("-", "#")) or any(c in tok for c in ";&|$`"):
+            break
+        clean = tok.strip("'\"")
+        if clean in subs:
+            out.add(clean)
+    return out
+
+
 def sub_cover(line: str, subs: list[str]) -> set[str]:
     """一行的 submodules 调用覆盖了哪些子模块。"""
     m = SUB_CALL.search(line)
@@ -878,14 +890,7 @@ def sub_cover(line: str, subs: list[str]) -> set[str]:
     toks = rest.split()
     if "--read" not in toks:
         return DEFAULT_READS & set(subs)
-    out: set[str] = set()
-    for tok in toks[toks.index("--read") + 1:]:
-        if tok.startswith(("-", "#")) or any(c in tok for c in ";&|$`"):
-            break
-        clean = tok.strip("'\"")
-        if clean in subs:
-            out.add(clean)
-    return out
+    return _read_names(toks[toks.index("--read") + 1:], subs)
 
 
 def job_cover(body: list[str], subs: list[str]) -> set[str]:
@@ -1286,6 +1291,18 @@ def _doc_errors(name: str, declared: list[int], seen: list[int]) -> list[str]:
     return errors
 
 
+def _section_rows(lines: list[str], start: int) -> list[tuple[str, list[str]]]:
+    """节内每行的 (文件名, 作业名表)，遇到下一个二级标题即止。"""
+    rows: list[tuple[str, list[str]]] = []
+    for s in lines[start + 1:]:
+        if s.startswith("## "):
+            break
+        m = DOC_ROW.match(s)
+        if m is not None:
+            rows.append((m.group(1), re.findall(r"`([^`]+)`", m.group(2))))
+    return rows
+
+
 def doc_rows(name: str = "README.md") -> list[tuple[str, list[str]]] | None:
     """第 3 节登记的 (文件名, 作业名表)；整节缺失时返回 None。"""
     path = WORKFLOWS / name
@@ -1295,14 +1312,7 @@ def doc_rows(name: str = "README.md") -> list[tuple[str, list[str]]] | None:
     start = next((i for i, s in enumerate(lines) if s.startswith("## 3.")), None)
     if start is None:
         return None
-    rows: list[tuple[str, list[str]]] = []
-    for s in lines[start + 1:]:
-        if s.startswith("## "):
-            break
-        m = DOC_ROW.match(s)
-        if m is not None:
-            rows.append((m.group(1), re.findall(r"`([^`]+)`", m.group(2))))
-    return rows
+    return _section_rows(lines, start)
 
 
 def doc_dups(rows: list[tuple[str, list[str]]], files: list[str],
