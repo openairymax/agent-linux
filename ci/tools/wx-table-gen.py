@@ -143,26 +143,42 @@ def _entry(raw: object, index: int) -> dict:
     return out
 
 
-def load(path: Path) -> list[dict]:
-    """读入并校验清单，返回按输入顺序排列的例外。"""
+def _read_doc(path: Path) -> dict:
+    """读入 TOML 文档；文件与语法错误统一转成带定位的 BadInput。"""
     try:
         with open(path, "rb") as fh:
-            doc = tomllib.load(fh)
+            return tomllib.load(fh)
     except OSError as exc:
         raise BadInput(f"{path.name}: {exc.strerror}") from exc
     except tomllib.TOMLDecodeError as exc:
         raise BadInput(f"{path.name}: TOML 语法错误: {exc}") from exc
+
+
+def _check_doc(doc: dict, where: str) -> object:
+    """校验顶层结构并返回例外表原文。"""
     extra = set(doc) - TOP_KEYS
-    _need(not extra, path.name, f"未知顶层键 {sorted(extra)}")
+    _need(not extra, where, f"未知顶层键 {sorted(extra)}")
     schema = doc.get("schema")
     _need(isinstance(schema, int) and not isinstance(schema, bool)
-          and schema == SCHEMA, path.name, f"schema 必须是 {SCHEMA}")
+          and schema == SCHEMA, where, f"schema 必须是 {SCHEMA}")
     raw = doc.get("exception", [])
-    _need(isinstance(raw, list), path.name, "exception 必须是表数组")
-    items = [_entry(item, i) for i, item in enumerate(raw)]
+    _need(isinstance(raw, list), where, "exception 必须是表数组")
+    return raw
+
+
+def _check_unique(items: list[dict], where: str) -> None:
+    """名字必须唯一，否则后一条会静默覆盖前一条的生成结果。"""
     names = [item["name"] for item in items]
     dup = sorted({n for n in names if names.count(n) > 1})
-    _need(not dup, path.name, f"name 重复 {dup}")
+    _need(not dup, where, f"name 重复 {dup}")
+
+
+def load(path: Path) -> list[dict]:
+    """读入并校验清单，返回按输入顺序排列的例外。"""
+    doc = _read_doc(path)
+    raw = _check_doc(doc, path.name)
+    items = [_entry(item, i) for i, item in enumerate(raw)]
+    _check_unique(items, path.name)
     return items
 
 
