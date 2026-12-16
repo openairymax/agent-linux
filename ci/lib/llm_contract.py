@@ -105,16 +105,21 @@ def check_json(argv):
     return 0
 
 
+def _row_ok(name, row):
+    """逐项行：名字前缀必须对得上，结论必须为 ok。"""
+    if not row.startswith("%s=" % name):
+        sys.exit("第 %s 行偏离契约: %r" % (name, row))
+    if row != "%s=ok" % name and not row.startswith("%s=ok " % name):
+        sys.exit("%s 未通过: %r" % (name, row))
+
+
 def check_lines(argv):
     names = argv[0].split()
     rows = argv[1].strip().splitlines()
     if len(rows) != len(names) + 1:
         sys.exit("行数 %d，应为 %d" % (len(rows), len(names) + 1))
     for name, row in zip(names, rows):
-        if not row.startswith("%s=" % name):
-            sys.exit("第 %s 行偏离契约: %r" % (name, row))
-        if row != "%s=ok" % name and not row.startswith("%s=ok " % name):
-            sys.exit("%s 未通过: %r" % (name, row))
+        _row_ok(name, row)
     if not rows[-1].startswith("state="):
         sys.exit("末行不是状态行: %r" % rows[-1])
     return 0
