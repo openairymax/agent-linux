@@ -120,9 +120,8 @@ def modules(root, kernel):
     return sorted(found)
 
 
-def check_struct(root, kernel):
-    """全量校验模块签名尾部，返回退出码。"""
-    mods = modules(root, kernel)
+def _precheck_mods(root, mods):
+    """模块集合为空、缺失或压缩时给出环境不可用结论；正常返回 0。"""
     if mods is None:
         unavail("%s 不存在" % (root / "usr/lib/modules"))
         return EINVAL
@@ -133,12 +132,27 @@ def check_struct(root, kernel):
     if packed:
         unavail("%s 为压缩模块，须解压后判定" % packed[0])
         return EINVAL
+    return 0
+
+
+def _count_unsigned(mods):
+    """逐个模块检查签名尾部并打印不合格项，返回不合格数。"""
     bad = 0
     for path in mods:
         why = sig_bad(path)
         if why:
             bad += 1
             sys.stderr.write("unsigned module: %s (%s)\n" % (path, why))
+    return bad
+
+
+def check_struct(root, kernel):
+    """全量校验模块签名尾部，返回退出码。"""
+    mods = modules(root, kernel)
+    rc = _precheck_mods(root, mods)
+    if rc:
+        return rc
+    bad = _count_unsigned(mods)
     if bad:
         sys.stderr.write("module-signature: %d/%d 个模块签名不合格\n"
                          % (bad, len(mods)))
