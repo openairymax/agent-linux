@@ -59,7 +59,7 @@ printf '%s' "${code}"
 EOF
 chmod +x "${STUB}/curl"
 export STUB_BODY="${BODY}" STUB_LOG="${LOG}" PATH="${STUB}:${PATH}"
-unset GITHUB_TOKEN GH_TOKEN || true
+unset GITHUB_TOKEN GH_TOKEN GITHUB_REPOSITORY || true
 
 SUMS="agent-linux-0.0.4.sha256sum"
 NOTES="agent-linux-0.0.4-release-notes.md"

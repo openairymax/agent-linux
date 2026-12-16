@@ -199,12 +199,31 @@ mkns()
     cp "${tmp}/airy-session-mode" "${n}/airy-session-mode"
 }
 
-# 在独立用户+挂载命名空间内：overlay /usr/bin 注入假 BIN，overlay /etc 注入
+# 在独立挂载命名空间内取得 root 能力：优先无特权用户命名空间，
+# 宿主禁用 unprivileged userns 时回退到免密 sudo 的挂载命名空间。
+ns_unshare()
+{
+    if unshare -rm true 2>/dev/null; then
+        unshare -rm "$@"
+        return
+    fi
+    if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+        sudo -n env "PATH=${PATH}" "STUB_LOG=${STUB_LOG:-}" \
+            "STUB_DIR=${STUB_DIR:-}" "STUB_STATE=${STUB_STATE:-}" \
+            "TMPDIR=${TMPDIR:-}" "STUB_BAD_FG=${STUB_BAD_FG:-0}" \
+            unshare -m "$@"
+        return
+    fi
+    echo "session-switch 夹具需要用户命名空间或免密 sudo" >&2
+    return 5
+}
+
+# 在独立命名空间内：overlay /usr/bin 注入假 BIN，overlay /etc 注入
 # 假 lightdm 配置，bind 假 /run；真实宿主目录不受影响。
 ns_run()
 {
     local n="$1" withbin="$2"
-    unshare -rm bash -c '
+    ns_unshare bash -c '
         set -e
         mount -t overlay overlay \
             -o "lowerdir=/usr/bin,upperdir=$1/bin_u,workdir=$1/bin_w" /usr/bin
