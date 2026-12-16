@@ -23,7 +23,8 @@
 #     Cargo.lock、vendor/ 与 .cargo/config.toml 齐备、给 --sbom 时组件数与
 #     Cargo.lock 条目相等。
 #   资产台账：非 Cargo 运行时资产的字节与摘要必须与 system/tui/assets.ledger
-#     逐字相等（当前为词典源 words.tsv，构建期由它确定性生成 base.dict）。
+#     逐字相等（词典源 words.tsv 构建期生成 base.dict；帧缓冲字模图集
+#     cjk-glyphs.bin 编进 boot-tui，提供 VT 不支持的中文双宽字形）。
 #     模型资产按 F-07 移出本版发行范围，其摘要契约由资产包 manifest 在运行期
 #     强制，此处不为不随包的资产伪造摘要。
 #   打包清单：本脚本要断言的路径表先与 distro/specs 的安装规则对齐——两处
@@ -55,6 +56,7 @@ set -uo pipefail
 readonly BASE=0.0.5
 readonly ASSETS=assets.ledger
 readonly DICT_SRC=crates/boot-ime/data/words.tsv
+readonly GLYPH_SRC=crates/boot-tui/data/cjk-glyphs.bin
 readonly GATES=(no-stub dead-code lang-lock coupling-scan tui-frame
                 ime-corpus input-matrix tui-e2e)
 readonly UNITS=(/usr/lib/systemd/system/boot-tui.service
@@ -238,12 +240,15 @@ supply_check()
 asset_emit()
 {
     local f="${TUIDIR}/${DICT_SRC}"
+    local g="${TUIDIR}/${GLYPH_SRC}"
 
     printf '# system/tui/%s 由 ci/gates/release-005.sh --ledger 生成，不手改。\n' \
         "${ASSETS}"
     printf '# name\tversion\tsource\tbytes\tsha256\n'
     printf 'ime-dict-source\t1\t%s\t%s\t%s\n' "${DICT_SRC}" \
         "$(stat -c %s "${f}")" "$(sha256sum "${f}" | cut -d' ' -f1)"
+    printf 'cjk-glyph-atlas\t1\t%s\t%s\t%s\n' "${GLYPH_SRC}" \
+        "$(stat -c %s "${g}")" "$(sha256sum "${g}" | cut -d' ' -f1)"
 }
 
 # asset_check —— 台账与实物逐字相等；词典源到 base.dict 的生成关系另断一次，
@@ -251,18 +256,20 @@ asset_emit()
 # 台账」误诊成「词典被改了」。
 asset_check()
 {
-    local f="${TUIDIR}/${DICT_SRC}" tmp spec
+    local f="${TUIDIR}/${DICT_SRC}" g="${TUIDIR}/${GLYPH_SRC}" tmp spec
 
     group "资产台账"
     if [ ! -f "${f}" ]; then
         fail "缺少 system/tui/${DICT_SRC}"
+    elif [ ! -f "${g}" ]; then
+        fail "缺少 system/tui/${GLYPH_SRC}"
     elif [ ! -f "${TUIDIR}/${ASSETS}" ]; then
         fail "缺少 system/tui/${ASSETS}；执行 --ledger 生成"
     else
         tmp="$(mktemp)"
         asset_emit >"${tmp}"
         diff -q "${TUIDIR}/${ASSETS}" "${tmp}" >/dev/null ||
-            fail "资产台账与 ${DICT_SRC} 实际内容不一致"
+            fail "资产台账与 ${DICT_SRC} / ${GLYPH_SRC} 实际内容不一致"
         rm -f "${tmp}"
     fi
     spec="${ROOT}/distro/specs/airymaxos-system.spec"
