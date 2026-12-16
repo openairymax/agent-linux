@@ -280,7 +280,7 @@ EOF
 run()
 {
     PATH="${BIN}:${PATH}" GITHUB_ACTIONS='' \
-        bash "${FX}/ci/gates/mem-obs.sh" "$@" 2>&1
+        bash "${FX}/ci/gates/mem-obs.sh" 2>&1
 }
 
 check()

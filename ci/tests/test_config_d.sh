@@ -128,7 +128,7 @@ EOF
 
 run() {
     AIRY_CFG_BUILD_ROOT="${tmp}/cfg-build" PATH="${tmp}/bin:${PATH}" \
-        bash "${FX}/ci/gates/config-d.sh" "$@" 2>&1
+        bash "${FX}/ci/gates/config-d.sh" 2>&1
 }
 
 check()

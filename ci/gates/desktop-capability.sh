@@ -84,7 +84,7 @@ chk_pkg()
         grep -vE '^[0-9]+:[[:space:]]*#'; then
         bad "代码里硬编码了显卡型号"
     fi
-    grep -q 'seat_marker' "$1/distro/ci/run-smoke.sh" ||
+    grep -q 'seat_marker' "$1/ci/suites/distro/run-smoke.sh" ||
         bad "smoke T1 未核对驱动标记"
 }
 

@@ -15,10 +15,10 @@
 # 提交上跑过规则回归，重复一遍只会把每轮固定开销抬高一分半（CI-16）。
 # 参数判定在子仓里，本文件不复制一份。
 #
-# 逻辑本体仍在 distro/ci/run-lint.sh，只依赖 python3 标准库，本地与 runner
+# 逻辑本体在 ci/suites/distro/run-lint.sh，只依赖 python3 标准库，本地与 runner
 # 跑的是同一条命令；本文件只作为 YAML 入口，不复制任何检查项。
 #
-# 退出码: 透传 distro/ci/run-lint.sh。
+# 退出码: 透传 ci/suites/distro/run-lint.sh。
 # ===========================================================================
 set -euo pipefail
 
@@ -28,5 +28,5 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 
 group "distro 静态门禁"
-bash "${ROOT}/distro/ci/run-lint.sh" "$@"
+bash "${ROOT}/ci/suites/distro/run-lint.sh" "$@"
 endgroup

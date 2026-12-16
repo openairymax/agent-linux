@@ -29,13 +29,13 @@ seed()
 {
     rm -rf "${FX}"
     mkdir -p "${FX}/ci/gates" "${FX}/ci/lib" "${FX}/system/services" \
-        "${FX}/distro/desktop" "${FX}/distro/ci" "${FX}/distro/kickstart"
+        "${FX}/distro/desktop" "${FX}/ci/suites/distro" "${FX}/distro/kickstart"
     cp "${ROOT}/ci/gates/system-inventory.sh" "${FX}/ci/gates/"
     cp "${ROOT}/ci/lib/log.sh" "${FX}/ci/lib/"
     cp -a "${ROOT}/system/services/airymax_observe" "${FX}/system/services/"
     cp -a "${ROOT}/system/services/airymax_power" "${FX}/system/services/"
     cp "${ROOT}/distro/desktop/airy_observe.sh" "${FX}/distro/desktop/"
-    cp "${ROOT}/distro/ci/run-smoke.sh" "${FX}/distro/ci/"
+    cp "${ROOT}/ci/suites/distro/run-smoke.sh" "${FX}/ci/suites/distro/"
     cp "${ROOT}/distro/kickstart/airymaxos-minimal.ks" \
         "${FX}/distro/kickstart/"
     cp "${ROOT}/distro/kickstart/airymaxos-workstation.ks" \
@@ -111,14 +111,14 @@ check "kickstart 未取包名判负" 1 "${rc}" "${out}" "未从 rpm 数据库取
 
 # 负向：冒烟脚本未登记 T23
 seed
-sed -i '/^probe 23 /d' "${FX}/distro/ci/run-smoke.sh"
+sed -i '/^probe 23 /d' "${FX}/ci/suites/distro/run-smoke.sh"
 out="$(run)"; rc=$?
 check "冒烟未登记 T23 判负" 1 "${rc}" "${out}" "冒烟脚本未登记 T23"
 
 # 负向：T23 未取同一判定实现
 seed
 sed -i 's/airy-observe system --manifest/airy-observe units --manifest/' \
-    "${FX}/distro/ci/run-smoke.sh"
+    "${FX}/ci/suites/distro/run-smoke.sh"
 out="$(run)"; rc=$?
 check "T23 取错判定判负" 1 "${rc}" "${out}" "T23 未取 airy-observe system 的判定"
 

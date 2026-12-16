@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later OR Apache-2.0
+# ===========================================================================
+# airymax-field-report — 验收 ISO 的 TUI 实机取证转发
+#
+# 仅存在于 B 轮验收 ISO；产品 ISO 不安装本单元。挂在 graphical.target，
+# 压 Before=airymax-smoke-report.service：宿主机以 AIRYMAX-SMOKE-PASS 作为
+# QEMU 收尾点，字段记录必须先于该标记落到串口。
+# ===========================================================================
+[Unit]
+Description=AirymaxOS acceptance TUI field report
+Documentation=https://atomgit.com/openairymax/agent-linux
+ConditionPathExists=/usr/lib/airymaxos/ci/airymax-field-report.sh
+After=lightdm.service
+Wants=lightdm.service
+Before=airymax-smoke-report.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/airymaxos/ci/airymax-field-report.sh
+StandardOutput=journal
+StandardError=journal
+# 脚本内部两段等待：会话建立（aarch64 1200s、其余 300s）加驱动完成
+# （aarch64 1200s、其余 1100s）。驱动完成一段包含首启重建 kdump 映像的
+# 静止等待（上限 420s）与四格的采集窗口，aarch64 TCG 上实测重建到 581s
+# 才收尾。本单元按两段之和留 60s 余量，保证脚本先自行收尾而不是被
+# systemd 强制终止。
+TimeoutStartSec=2500
+
+[Install]
+WantedBy=graphical.target

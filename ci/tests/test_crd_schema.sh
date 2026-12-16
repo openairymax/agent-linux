@@ -146,7 +146,7 @@ EOF
         >"${FX}/ci/baseline/workflow-budgets.txt"
 }
 
-run() { PATH="${tmp}/bin:${PATH}" bash "${FX}/ci/gates/crd-schema.sh" "$@" 2>&1; }
+run() { PATH="${tmp}/bin:${PATH}" bash "${FX}/ci/gates/crd-schema.sh" 2>&1; }
 
 check()
 {

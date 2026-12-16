@@ -27,9 +27,9 @@ bad() { printf 'FAIL %s\n' "$*"; fails=$((fails + 1)); }
 mkfix()
 {
     rm -rf "${FX}"
-    mkdir -p "${FX}/distro/desktop" "${FX}/distro/ci"
+    mkdir -p "${FX}/distro/desktop" "${FX}/ci/suites/distro"
     cp -p "${ROOT}/distro/desktop/xserver.sh" "${FX}/distro/desktop/"
-    cp "${ROOT}/distro/ci/run-smoke.sh" "${FX}/distro/ci/"
+    cp "${ROOT}/ci/suites/distro/run-smoke.sh" "${FX}/ci/suites/distro/"
 }
 
 run()
@@ -75,7 +75,7 @@ out="$(run)"; rc=$?
 check "桩标记判负" 1 "${rc}" "${out}" "存在桩标记"
 
 mkfix
-sed -i '/seat_marker/d' "${FX}/distro/ci/run-smoke.sh"
+sed -i '/seat_marker/d' "${FX}/ci/suites/distro/run-smoke.sh"
 out="$(run)"; rc=$?
 check "smoke 未核对标记判负" 1 "${rc}" "${out}" "smoke T1 未核对驱动标记"
 

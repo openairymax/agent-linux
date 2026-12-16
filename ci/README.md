@@ -16,6 +16,7 @@ Copyright (c) 2025-2026 SPHARX Ltd. All Rights Reserved.
 |------|--------|----------|
 | `ci.sh` / `lint.sh` | 唯一的两个入口：门禁分发与 CI 层自检 | 任何第三条根级脚本 |
 | `gates/` | 一个文件一条判据，自带用法与退出码声明 | 被多个门禁共享的实现 |
+| `suites/` | 各子模块（`kernel` 除外）的 CI 套件集中区，每模块一目录（见 §2.2） | 跨模块门禁与共享库 |
 | `lib/` | 跨门禁共享实现：宿主准备、apt、日志、计时、Python 解析器 | 只被一个门禁使用的逻辑 |
 | `checks/` | Python 检查器本体（度量、桩扫描、死代码、文档链接、工作流规则等） | 会被流水线直接调用的脚本 |
 | `baseline/` | 棘轮基线：度量、workflow 预算、构建分段 | 任何可执行脚本 |
@@ -48,6 +49,7 @@ ci/
 ├── ci.sh                # 门禁分发器（--list 读取各门的「用法:」头）
 ├── lint.sh              # CI 层自检（22 项，见文件头）
 ├── gates/               # 一个文件一条判据，平铺，门禁 ID ≡ 文件名去 .sh
+├── suites/              # 子模块 CI 套件集中区（见 §2.2）
 ├── checks/              # Python 检查器
 ├── lib/                 # 共享实现（shell + python）
 ├── baseline/            # 棘轮基线与门禁归属登记
@@ -66,8 +68,8 @@ ci/
 | 工具 | 消费方 | 作用 |
 |------|--------|------|
 | `execstack_regress.py` | `gates/wx-policy.sh`、`tests/test_wx_policy.sh` | 复现 W^X 例外清单的栈执行取证 |
-| `tui_field_collect.sh` | `tests/test_tui_field.sh`、`../distro/ci/run-field.sh`、`../distro/ci/run-image-ci.sh` | 目标机取证记录采集 |
-| `tui_sys_audit.sh` | `tests/unit/test_tui_sys_audit.sh`、`../distro/ci/run-field.sh`、`../distro/ci/run-image-ci.sh` | TUI 直读面运行时取证（AC-A7） |
+| `tui_field_collect.sh` | `tests/test_tui_field.sh`、`suites/distro/run-field.sh`、`suites/distro/run-image-ci.sh` | 目标机取证记录采集 |
+| `tui_sys_audit.sh` | `tests/unit/test_tui_sys_audit.sh`、`suites/distro/run-field.sh`、`suites/distro/run-image-ci.sh` | TUI 直读面运行时取证（AC-A7） |
 | `wx-table-gen.py` | `tools/os-chk/gates.yaml` | 例外清单到内核只读表的生成器（路径已冻结，见 §4） |
 
 夜间线的六个 helper（`formal_verify.py`、`soak_runner.py`、`chaos_runner.py`、
@@ -78,6 +80,24 @@ ci/
 
 共享桩（假 oras 等）落 `tests/lib/`，它服务的是夹具而不是门禁，因此不进
 `ci/tools/`。
+
+### 2.2 `ci/suites/` 子模块 CI 套件
+
+除 `kernel` 外的子模块 CI 资产全部集中在 `suites/<模块>/`，模块目录名与
+子仓目录同名。跨模块判据、检查器、共享库与取证工具留在 `ci/` 上层，
+模块专属的编排脚本、夹具与基线数据落本目录；子模块仓内不再保留
+`.github/` 自动化目录，统一由主仓 `.github/workflows/` 调用。
+
+| 套件 | 内容 |
+|------|------|
+| `suites/distro/` | 完整套件：`run-image-ci.sh`（镜像主门禁）、`run-lint.sh`（静态门禁）、`run-smoke.sh`、`run-field.sh`、`rt-accept.sh`、`fw-preflight.sh`、`par_tests.py`、`baseline/`、`fixtures/`、`kickstart/` |
+| `suites/memory/`、`suites/security/`、`suites/cognition/`、`suites/services/`、`suites/cloudnative/`、`suites/tests-linux/` | `README.md`：模块 CI 归属、关联流水线与开发约定 |
+| `suites/system/` | 当前无模块专属 CI 资产，由主仓门禁直接覆盖（暂未建目录） |
+
+套件脚本按自身位置解析仓库根：`SUITE_DIR` 为套件目录，`CI_ROOT` 为
+`ci/`，`REPO_ROOT` 为仓库根，`DISTRO_ROOT="${REPO_ROOT}/distro"`。
+套件引用共享实现一律经 `CI_ROOT`（如 `tools/tui_field_collect.sh`、
+`lib/log.sh`），子模块产品路径经 `DISTRO_ROOT`，不得反向写死仓库根。
 
 门禁与流水线的对应关系以
 [`.github/workflows/README.md`](../.github/workflows/README.md) 第 3 节为准；
@@ -109,6 +129,7 @@ ci/
 | 回归夹具 | `test_<门禁>.sh`，与门禁同名同序（`_`↔`-`） | `test_wp_scope.sh` |
 | 非门禁夹具 | `tests/unit/test_<对象>.sh`，对象是检查器或库而非门禁 | `test_header_lint.sh` |
 | 基线 | 固定三名，由 `--update` 写入 | `quality-baseline.json` |
+| 子模块套件 | `suites/<模块>/`，模块名全小写、与子仓目录同名 | `suites/distro/run-image-ci.sh` |
 
 分隔符只有两套：`gates/` 用 kebab——门禁 ID 就是 `ci.sh <gate>` 的命令名，
 文件名与命令行必须逐字一致；其余目录一律 snake_case，因为它们是模块，不是

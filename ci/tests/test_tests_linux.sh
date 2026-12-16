@@ -100,7 +100,7 @@ EOF
 run()
 {
     PATH="${BIN}:${PATH}" AIRY_TESTS_BUILD_ROOT="${BUILD}" \
-        GITHUB_ACTIONS='' bash "${FX}/ci/gates/tests-linux.sh" "$@" 2>&1
+        GITHUB_ACTIONS='' bash "${FX}/ci/gates/tests-linux.sh" 2>&1
 }
 
 check()

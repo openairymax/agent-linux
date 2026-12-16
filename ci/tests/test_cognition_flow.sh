@@ -205,7 +205,7 @@ EOF
         >"${FX}/ci/baseline/workflow-budgets.txt"
 }
 
-run() { PATH="${tmp}/bin:${PATH}" bash "${FX}/ci/gates/cognition-flow.sh" "$@" 2>&1; }
+run() { PATH="${tmp}/bin:${PATH}" bash "${FX}/ci/gates/cognition-flow.sh" 2>&1; }
 
 check()
 {

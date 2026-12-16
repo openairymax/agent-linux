@@ -95,6 +95,8 @@ EOF
         >"${FX}/system/tui/.cargo/config.toml"
     : >"${FX}/system/tui/vendor.ledger"
     printf '词条\t1\n' >"${FX}/system/tui/crates/boot-ime/data/words.tsv"
+    mkdir -p "${FX}/system/tui/crates/boot-tui/data"
+    printf 'glyph\n' >"${FX}/system/tui/crates/boot-tui/data/cjk-glyphs.bin"
     printf 'dict-build crates/boot-ime/data/words.tsv target/base.dict\n' \
         >"${FX}/distro/specs/airymaxos-system.spec"
     ( cd "${FX}" && bash ci/gates/release-005.sh --ledger >/dev/null )

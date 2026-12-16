@@ -139,7 +139,7 @@ import osaccrt_evidence as oe
 import osaccrt_repro as orep
 
 man = oe.load(Path("evidence/2026-10-20/E1-02/manifest.json").read_text())
-orep.emit(man, "bash distro/ci/run-image-ci.sh", "repro-e1-02.sh")
+orep.emit(man, "bash ci/suites/distro/run-image-ci.sh", "repro-e1-02.sh")
 ```
 
 生成的脚本自带实验元数据、逐条 sha256 与链头；默认只做离线复核，

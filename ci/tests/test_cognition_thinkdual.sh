@@ -246,7 +246,7 @@ EOF
 
 run() {
     PATH="${tmp}/bin:${PATH}" \
-        bash "${FX}/ci/gates/cognition-thinkdual.sh" "$@" 2>&1
+        bash "${FX}/ci/gates/cognition-thinkdual.sh" 2>&1
 }
 
 check()

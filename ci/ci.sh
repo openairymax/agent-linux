@@ -11,8 +11,9 @@
 #   ci/          仓库级门禁：编排（取介质、起容器、跑装机）与断言（清单、
 #                摘要、TAP、日志）。可在任意一台留有产物的机器上重放。
 #   ci/container/ 基础镜像的 Containerfile 与包清单，只由 release-oci 消费。
-#   distro/ci/   distro 子模块内部构建入口（run-image-ci.sh、run-lint.sh），
-#                由本层调用，不反向依赖本层。
+#   ci/suites/  各子模块（除 kernel）的 CI 套件集中区，每模块一个目录：
+#                ci/suites/distro/ 放镜像与静态门禁入口，其余子模块登记
+#                归属与开发约定（见 ci/suites/README.md）。
 #   .github/    只留 checkout → ci/ci.sh <gate> → upload artifact。
 #
 # 之所以要有分发器：workflow 里每多一段内联 shell，就多一处只能靠云端 job

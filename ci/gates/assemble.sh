@@ -207,7 +207,7 @@ docker run --rm --privileged \
 
         stamp "组装: 进入 run-image-ci"
         git config --global --add safe.directory "*"
-        distro/ci/run-image-ci.sh "$@"
+        ci/suites/distro/run-image-ci.sh "$@"
         stamp "组装: run-image-ci 返回 0"
     ' airy "${args[@]}"
 rc=$?

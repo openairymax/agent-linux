@@ -21,7 +21,7 @@
 # tools/release-engineering/release_manifest.py 内完成，不在这里复制一份
 # 判定逻辑，避免两处口径分叉。
 #
-# 产物布局取自 distro/ci/run-image-ci.sh：
+# 产物布局取自 ci/suites/distro/run-image-ci.sh：
 #   DIR/desktop/iso/*.iso         ISO 与其 .sha256
 #   DIR/desktop/iso/iso-oci.txt   OCI 分块账本（iso-publish 写出）
 #   DIR/rpms/RPMS/<arch>/*.rpm    内核包与发行包

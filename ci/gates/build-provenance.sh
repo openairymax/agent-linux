@@ -118,7 +118,7 @@ chk_spec()
 # 镜像清单只搬运、不重新推导：两处各自推导在跳过 rpm 段复跑时会分叉。
 chk_img()
 {
-    local f="${SOURCE}/distro/ci/run-image-ci.sh"
+    local f="${SOURCE}/ci/suites/distro/run-image-ci.sh"
     need_file "${f}" || return 0
     rex "${f}" 'bid_get\(\)$' "image-ci: 缺少 bid_get"
     has "${f}" 'bid:-unset' "image-ci: 清单未搬运指纹"
@@ -158,7 +158,7 @@ chk_wf()
 # 而两种漏改都不会让构建失败。
 chk_smoke()
 {
-    local f="${SOURCE}/distro/ci/run-smoke.sh" plan n
+    local f="${SOURCE}/ci/suites/distro/run-smoke.sh" plan n
     need_file "${f}" || return 0
     rex "${f}" '^t18_build_id\(\) \{' "smoke: 缺少 t18_build_id"
     rex "${f}" '^t21_fw_api\(\) \{' "smoke: 缺少 t21_fw_api"

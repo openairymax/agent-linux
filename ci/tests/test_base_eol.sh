@@ -30,6 +30,7 @@ mkdir -p "${FX}/ci/gates" "${FX}/ci/lib" "${FX}/distro/lockfile" \
 cp "${GATE}" "${FX}/ci/gates/base-eol.sh"
 cp "${ROOT}/ci/lib/log.sh" "${FX}/ci/lib/log.sh"
 cp "${ROOT}/distro/lockfile/base_check.py" "${FX}/distro/lockfile/"
+cp "${ROOT}/distro/lockfile/checklib.py" "${FX}/distro/lockfile/"
 cp "${ROOT}/distro/lockfile/lineyaml.py" "${FX}/distro/lockfile/"
 
 ok()

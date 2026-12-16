@@ -5,7 +5,7 @@
 # ci/tests/test_distro_lint.sh — distro-lint 门禁回归夹具
 #
 # 钉住的判据：
-#   正向：按脚本位置定位 ROOT 并转调 distro/ci/run-lint.sh，正向退出码 0，
+#   正向：按脚本位置定位 ROOT 并转调 ci/suites/distro/run-lint.sh，正向退出码 0，
 #         --no-tests 原样透传（参数判定留在子仓入口）。
 #   负向：子仓入口判负的 rc=1 与参错 rc=2 均原样透传，不吞退出码。
 #
@@ -21,10 +21,10 @@ FX="${tmp}/fx"
 LOG="${tmp}/calls.log"
 fails=0
 
-mkdir -p "${FX}/ci/gates" "${FX}/ci/lib" "${FX}/distro/ci"
+mkdir -p "${FX}/ci/gates" "${FX}/ci/lib" "${FX}/ci/suites/distro"
 cp "${ROOT}/ci/gates/distro-lint.sh" "${FX}/ci/gates/"
 cp "${ROOT}/ci/lib/log.sh" "${FX}/ci/lib/"
-cat >"${FX}/distro/ci/run-lint.sh" <<'EOF'
+cat >"${FX}/ci/suites/distro/run-lint.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'run-lint%s\n' "${*:+ $*}" >>"${STUB_LOG}"
 case "${1:-}" in
@@ -37,7 +37,7 @@ if [ "${LINT_FAIL:-0}" = "1" ]; then
 fi
 printf 'distro-lint: 0 errors\n'
 EOF
-chmod +x "${FX}/distro/ci/run-lint.sh"
+chmod +x "${FX}/ci/suites/distro/run-lint.sh"
 export STUB_LOG="${LOG}"
 
 ok() { printf 'ok   %s\n' "$*"; }

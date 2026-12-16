@@ -34,11 +34,11 @@ mkfix()
     mkdir -p "${FX}/ci/container" "${FX}/distro/lockfile" \
         "${FX}/distro/presets" "${FX}/kernel" "${FX}/system/bin" \
         "${FX}/system/tui/crates"
-    cp "${ROOT}/distro/lockfile/lang_check.py" \
+    cp "${ROOT}/distro/lockfile/lang_check.py" "${ROOT}/distro/lockfile/checklib.py" \
         "${ROOT}/distro/lockfile/lang-policy.yaml" "${FX}/distro/lockfile/"
     printf 'rust\ncargo\n' >"${FX}/ci/container/build-packages.txt"
     for c in boot-tui boot-ime asr-gateway intent airy-tui-exec run-sock \
-        airy-adapters frame-alloc; do
+        airy-adapters frame-alloc vt-mode; do
         mkdir -p "${FX}/system/tui/crates/${c}"
         printf '[package]\nname = "%s"\n' "${c}" \
             >"${FX}/system/tui/crates/${c}/Cargo.toml"

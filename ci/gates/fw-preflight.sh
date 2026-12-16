@@ -24,7 +24,7 @@
 # 固件，固件树里到底有没有」。riscv64 没有实机兜底，ARM 的板载无线在 QEMU
 # 里也不出现，能拦的只有这里。
 #
-# 取件与判定都在 distro/ci/fw-preflight.sh，本门禁只做三件事：找出两份
+# 取件与判定都在 ci/suites/distro/fw-preflight.sh，本门禁只做三件事：找出两份
 # RPM、按架构各调一次、汇总覆盖了哪些架构。
 #
 # 工具链走 --dnf-cache 离线补齐，和镜像组装同一份缓存：基础镜像自带 rpm，
@@ -163,7 +163,7 @@ for entry in ${MODS}; do
         fail=1
         continue
     fi
-    sh /src/distro/ci/fw-preflight.sh ${FW_RPMS} \
+    sh /src/ci/suites/distro/fw-preflight.sh ${FW_RPMS} \
         --modules-rpm "${mod}" --arch "${arch}" \
         --exempt /src/distro/firmware/fw-exempt.txt || fail=1
 done

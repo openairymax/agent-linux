@@ -6,10 +6,10 @@
 #
 # 用法: ci/gates/rt-accept.sh [--json] [--duration SEC] [--hard-us N] [--soft-us N]
 #
-# 判据本体在 distro/ci/rt-accept.sh：先取 airy-rt-cap 的整机等级，再测最大
-# 唤醒延迟，按 ready/soft 两档阈值判定；等级为 none 时拒收而不测量。实现留在
-# 子仓——子仓可以单独检出与验收，判据搬到父仓会让它反过来依赖父仓。本文件
-# 只做派发，不复制任何判据，参数判定也仍在子仓里。
+# 判据本体在 ci/suites/distro/rt-accept.sh：先取 airy-rt-cap 的整机等级，再测
+# 最大唤醒延迟，按 ready/soft 两档阈值判定；等级为 none 时拒收而不测量。判据
+# 随 distro 子模块的 CI 套件集中存放在 ci/suites/distro/。本文件只做派发，不
+# 复制任何判据，参数判定也仍在套件里。
 #
 # 只能在目标机上执行：托管 runner 没有实时带宽，QEMU 里 airy-rt-cap 恒为
 # none，接到流水线只会得到一条 blocked 的结论。故本门禁在
@@ -20,4 +20,4 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-exec bash "${ROOT}/distro/ci/rt-accept.sh" "$@"
+exec bash "${ROOT}/ci/suites/distro/rt-accept.sh" "$@"

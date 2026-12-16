@@ -22,7 +22,7 @@ fails=0
 
 FX="${tmp}/fx"
 mkdir -p "${FX}/ci/gates" "${FX}/ci/lib" "${FX}/distro/release" \
-    "${FX}/distro/scripts/lib" "${FX}/distro/specs" "${FX}/distro/ci" \
+    "${FX}/distro/scripts/lib" "${FX}/distro/specs" "${FX}/ci/suites/distro" \
     "${FX}/.github/workflows"
 cp "${ROOT}/ci/gates/build-provenance.sh" "${FX}/ci/gates/"
 cp "${ROOT}/ci/lib/log.sh" "${FX}/ci/lib/"
@@ -91,7 +91,7 @@ sed -i 's|^BUILD_ID=.*$|BUILD_ID="%{airy_build_id}"|' os-release
 printf 'BUILD_ID=%s\n' '%{airy_build_id}' > %{_sysconfdir}/airymaxos-build
 test '%{airy_build_id}' != unset
 EOF
-    cat >"${FX}/distro/ci/run-image-ci.sh" <<'EOF'
+    cat >"${FX}/ci/suites/distro/run-image-ci.sh" <<'EOF'
 bid_get()
 {
     printf 'build_id=%s\n' "${bid:-unset}"
@@ -111,7 +111,7 @@ EOF
           AIRYMAX_RUN_ID: ${{ github.run_id }}
           AIRYMAX_COMMIT: ${{ github.sha }}
 EOF
-    cat >"${FX}/distro/ci/run-smoke.sh" <<'EOF'
+    cat >"${FX}/ci/suites/distro/run-smoke.sh" <<'EOF'
 t18_build_id() {
     :
 }
@@ -181,7 +181,7 @@ out="$(run --source "${FX}")"
 check "配方未断言宏注入判拒绝" 1 "$?" "${out}" "未断言宏注入"
 
 mkfix
-drop "${FX}/distro/ci/run-image-ci.sh" '^bid_get()'
+drop "${FX}/ci/suites/distro/run-image-ci.sh" '^bid_get()'
 out="$(run --source "${FX}")"
 check "清单未搬运指纹判拒绝" 1 "$?" "${out}" "缺少 bid_get"
 
@@ -201,18 +201,18 @@ out="$(run --source "${FX}")"
 check "流水线未传 run id 判拒绝" 1 "$?" "${out}" "未传 run id"
 
 mkfix
-drop "${FX}/distro/ci/run-smoke.sh" 'probe 21'
+drop "${FX}/ci/suites/distro/run-smoke.sh" 'probe 21'
 out="$(run --source "${FX}")"
 check "探针未登记判拒绝" 1 "$?" "${out}" "T21 未登记"
 
 mkfix
-drop "${FX}/distro/ci/run-smoke.sh" "1..21"
+drop "${FX}/ci/suites/distro/run-smoke.sh" "1..21"
 out="$(run --source "${FX}")"
 check "计划数未更新判拒绝" 1 "$?" "${out}" "计划数未更新"
 
 mkfix
 sed -i "s/^printf '1\.\.21\\\\n'\$/printf '1..20\\\\n'/" \
-    "${FX}/distro/ci/run-smoke.sh"
+    "${FX}/ci/suites/distro/run-smoke.sh"
 out="$(run --source "${FX}")"
 check "计划数与探针号不符判拒绝" 1 "$?" "${out}" "与最大探针号 21 不符"
 

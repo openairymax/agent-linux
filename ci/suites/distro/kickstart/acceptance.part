@@ -1,0 +1,278 @@
+# AIRYMAX-ACCEPTANCE-FIXTURE
+# 验收夹具（0.0.3 B 轮）。本文件不得进入产品配方：
+# tools/gen_accept_ks.py 在构建期把它插入 workstation kickstart 的
+# 收尾命令之前，产物只落在源码区之外的构建目录。
+#
+# 直读面取证（AC-A7 的运行时一半）要靠 ptrace 跟踪 boot-tui 打开过哪些
+# 路径。strace 只在验收镜像里装：产品镜像不带调试器，取证工具缺席时
+# 采集端只会发 verdict=skip，这条判据就永远没有读数。声明行由生成器
+# 注入 %packages，装机事务阶段缺包即失败，不留到运行期才发现。
+# AIRYMAX-ACCEPTANCE-PKG strace
+%post --nochroot --log=/root/airymax-acceptance.log
+set -eu
+
+# 1) %post 默认在目标 chroot 内执行，看不到安装介质；夹具脚本必须
+#    在 nochroot 环境从 /run/install/repo 复制到目标系统。
+root="${ANA_INSTALL_PATH:-/mnt/sysimage}"
+install -d -m 0755 "${root}/usr/lib/airymaxos/ci"
+install -d -m 0755 "${root}/usr/lib/airymaxos/ci/baseline"
+install -m 0755 /run/install/repo/run-smoke.sh \
+    "${root}/usr/lib/airymaxos/ci/run-smoke.sh"
+#    T23 的棘轮预算必须与 run-smoke.sh 保持同一相对布局：脚本按自身路径读
+#    baseline/err-budget，读不到即按 0 判定。0.0.4 首启 run 41989055666 的
+#    T23 就是这样判负的——镜像里只有脚本没有预算文件，26 条已知外来 err 被
+#    当成 51 条超预算噪声（`budget=0`）。夹具漏拷一次，判据就退化成最严，
+#    T23 永远为红，棘轮失去信号价值。
+install -m 0644 /run/install/repo/err-budget \
+    "${root}/usr/lib/airymaxos/ci/baseline/err-budget"
+#    T1 的会话组件基线同理由 run-smoke.sh 按自身路径读取：缺文件时脚本
+#    只能报「baseline missing」，无法逐项判定。它与上面的预算文件一样是
+#    判据的事实源，不是可选的说明文件。
+install -m 0644 /run/install/repo/session-baseline.txt \
+    "${root}/usr/lib/airymaxos/ci/baseline/session-baseline.txt"
+install -m 0755 /run/install/repo/fixtures/airymax-smoke-run.sh \
+    "${root}/usr/lib/airymaxos/ci/airymax-smoke-run.sh"
+install -m 0755 /run/install/repo/fixtures/airymax-smoke-report.sh \
+    "${root}/usr/lib/airymaxos/ci/airymax-smoke-report.sh"
+install -m 0644 /run/install/repo/fixtures/airymax-smoke-report.service \
+    "${root}/usr/lib/systemd/system/airymax-smoke-report.service"
+#    TUI 实机取证沿用同一条串口通道，但入口独立于冒烟 TAP：取证失败不应
+#    把冒烟判红。驱动与唯一采集器随镜像下发，不在装机段重写一份落盘逻辑；
+#    采集器按自身路径读 ../lib/log.sh，因此 log.sh 必须同目录层级安装。
+install -d -m 0755 "${root}/usr/lib/airymaxos/ci/tools"
+install -d -m 0755 "${root}/usr/lib/airymaxos/ci/lib"
+install -m 0755 /run/install/repo/run-field.sh \
+    "${root}/usr/lib/airymaxos/ci/run-field.sh"
+install -m 0755 /run/install/repo/tui_field_collect.sh \
+    "${root}/usr/lib/airymaxos/ci/tools/tui_field_collect.sh"
+# 直读面取证与采集器同目录：run-field 按自身路径调用 ../tools/ 下的兄弟
+# 文件，层级与仓库内一致。
+install -m 0755 /run/install/repo/tui_sys_audit.sh \
+    "${root}/usr/lib/airymaxos/ci/tools/tui_sys_audit.sh"
+install -m 0644 /run/install/repo/log.sh \
+    "${root}/usr/lib/airymaxos/ci/lib/log.sh"
+install -m 0755 /run/install/repo/fixtures/airymax-field-report.sh \
+    "${root}/usr/lib/airymaxos/ci/airymax-field-report.sh"
+install -m 0644 /run/install/repo/fixtures/airymax-field-report.service \
+    "${root}/usr/lib/systemd/system/airymax-field-report.service"
+install -m 0755 /run/install/repo/fixtures/airymax-alive.sh \
+    "${root}/usr/lib/airymaxos/ci/airymax-alive.sh"
+install -m 0644 /run/install/repo/fixtures/airymax-alive.service \
+    "${root}/usr/lib/systemd/system/airymax-alive.service"
+install -m 0644 /run/install/repo/fixtures/airymax-alive.timer \
+    "${root}/usr/lib/systemd/system/airymax-alive.timer"
+#    会话管理器取证：lightdm 反复崩溃时，寄存器转储只有库内偏移。这里在
+#    它之前起一个观察者，逐实例把可执行段落串口，转储里的 PID 才对得上
+#    地址空间。正常启动时它只打一行 armed，取满三个实例即收手。
+install -m 0755 /run/install/repo/fixtures/airymax-dm-watch.sh \
+    "${root}/usr/lib/airymaxos/ci/airymax-dm-watch.sh"
+install -m 0644 /run/install/repo/fixtures/airymax-dm-watch.service \
+    "${root}/usr/lib/systemd/system/airymax-dm-watch.service"
+%end
+
+%post --log=/root/airymax-acceptance.log
+set -eu
+
+# 2) 同一观测点只允许一个判定者：产品就绪单元让位给会话内冒烟。
+#    联机就绪同理——验收剖面的网络判定是 T31，产品探针若同时上报，宿主机
+#    就分不清「T31 判绿」与「探针碰巧等到地址」哪一个成立。
+#    安装器 chroot 内没有 systemd 总线，单元文件操作走 --root 离线语义。
+systemctl --root=/ mask airymax-desktop-ready.service airymax-net-ready.service
+
+# 3) 无人值守验收没有键盘输入：自动登录必须由产品侧的
+#    /etc/lightdm/lightdm.conf.d/50-airymax.conf 提供。这里只断言，不再
+#    自写一份配置——否则产品资产退化成空时，验收依然会绿。
+lightdm=/etc/lightdm/lightdm.conf.d/50-airymax.conf
+for want in 'autologin-user=amuser' 'autologin-session=ukui'; do
+    if ! grep -qx "${want}" "${lightdm}" 2>/dev/null; then
+        echo "AIRYMAX-ACCEPT-FAIL lightdm ${want}" >&2
+        exit 1
+    fi
+done
+
+#    同一批断言覆盖 SSH 侧：空口令账户没有 PermitEmptyPasswords 就没有
+#    远程入口，属于 P0 交付缺口，必须在装机段判负而不是留给现场发现。
+sshd_dropin=/etc/ssh/sshd_config.d/50-airymax-sshd.conf
+if ! grep -qx 'PermitEmptyPasswords yes' "${sshd_dropin}" 2>/dev/null; then
+    echo "AIRYMAX-ACCEPT-FAIL sshd PermitEmptyPasswords" >&2
+    exit 1
+fi
+
+#    口令认证只留给 amuser。全局开着会让每次连接先以空口令走一次 PAM，
+#    有口令的账户因此被 pam_faillock 记账，公钥登录几次之后就被锁定。
+if ! grep -qx 'PasswordAuthentication no' "${sshd_dropin}" 2>/dev/null ||
+   ! grep -qx 'Match User amuser' "${sshd_dropin}" 2>/dev/null; then
+    echo "AIRYMAX-ACCEPT-FAIL sshd password policy" >&2
+    exit 1
+fi
+
+# 4) 冒烟结果目录：会话用户写入，root 报告单元读取。字段取证单独一层，
+#    驱动在会话用户下创建记录，root 转发单元只读 stream 与 done。
+install -d -o amuser -g amuser -m 0755 /var/log/airymax
+install -d -o amuser -g amuser -m 0755 /var/log/airymax/field
+
+# 5) 会话建立后自动启动冒烟。
+cat > /etc/xdg/autostart/airymax-smoke.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=AirymaxOS acceptance smoke
+Exec=/usr/lib/airymaxos/ci/airymax-smoke-run.sh
+NoDisplay=true
+Terminal=false
+EOF
+
+# 5b) 取证驱动独立自启：不塞进冒烟 runner，取证失败不会改变 TAP 判定。
+cat > /etc/xdg/autostart/airymax-field.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=AirymaxOS acceptance TUI field
+Exec=/usr/lib/airymaxos/ci/run-field.sh
+NoDisplay=true
+Terminal=false
+EOF
+
+# 6) 报告单元把 TAP 判定转发到串口。
+systemctl --root=/ enable airymax-smoke-report.service
+# 6a) 字段记录先于冒烟结论落到串口；单元内部超时退出 0，不参与冒烟判负。
+systemctl --root=/ enable airymax-field-report.service
+
+# 6b) 存活心跳：会话没起来时，唯一能证明「PID1 还在跑、缺的是图形设备还是
+#     图形会话」的通道。报告单元挂在 graphical.target 之后，目标到不了就
+#     永远不会执行，正是最需要证据的那一类故障。
+systemctl --root=/ enable airymax-alive.timer
+
+# 6c) 会话管理器取证：登录管理器自己崩在 graphical.target 之前，报告单元
+#     与心跳都救不了这一段——它们的触发点都在目标之后。观察者挂在
+#     multi-user.target，压 Before=lightdm，与目标的成败无关。
+systemctl --root=/ enable airymax-dm-watch.service
+
+# 7) 冷启动取证面：产品默认在 loglevel 5 上逐行打印，验收镜像还要回答
+#    「卡在哪」。三处缺口各补一层，只动本夹具，不进产品配方：
+#    a) 内核口放开——去掉 loglevel=5 并加 ignore_loglevel，让 debug 级、
+#       hung task、NMI watchdog 这类内核侧事实直接落串口。启动失败常常
+#       发生在用户态之前，被压掉的那一级等于没有证据。
+#    b) journald 转发到串口——登录管理器、X 服务器、桌面会话的日志由
+#       各自进程写 journal，systemd 作业表没有新行时串口就静止；转发后
+#       即使 PID1 不再打印状态，串口仍能看到它们发出的最后一行。
+#       TTYPath 必须显式写成串口设备：缺省落点 /dev/console 归内核命令行
+#       里最后一个 console=，产品命令行是
+#       console=<串口> console=tty0，用户态的每一行都停在本地屏上。
+#       run 41925092075 的冷启动因此在 3.9 秒后彻底静默，探针判负也没有
+#       一行落到串口。串口名随架构不同（x86_64 的 8250 是 ttyS0，aarch64
+#       的 PL011 是 ttyAMA0），按 uname -m 派生；写死 ttyS0 时 aarch64 的
+#       转发目标不存在，整段用户态证据同样会丢。
+#    c) 停滞判定——默认 hung_task_timeout_secs=120 比 --boot-timeout
+#       短不了多少，且 sysrq 被关掉后宿主侧无法取栈；验收镜像打开 sysrq
+#       并缩短阈值，配合 airy-boot-watch 的卡点快照构成完整证据链。
+#    d) 致命信号——print-fatal-signals 默认关闭，用户态进程被信号打死时
+#       内核不留任何一行；本镜像的 systemd-coredump 编译时未带 elfutils，
+#       coredumpctl 只能给出信号名，给不出出错模块。打开后内核会打印
+#       「<comm>[<pid>]: segfault at <addr> ip <ip> sp <sp> error <e>
+#       in <file>[<base>+<off>]」，把崩溃位置落到具体共享库，这是判读桌面
+#       组件反复崩溃时唯一不依赖包内符号的来源。
+#    grubby 只在装了 grub2 的镜像上存在；改动失败不阻断装机，取证面缺失
+#    会以「启动日志很安静」的形式暴露，而不是让验收镜像装不完。
+command -v grubby >/dev/null 2>&1 &&
+    grubby --update-kernel=ALL \
+        --remove-args="quiet rhgb loglevel=5" \
+        --args="ignore_loglevel systemd.show_status=yes" >/dev/null || :
+
+install -d -m 0755 /etc/systemd/journald.conf.d
+airy_tty=/dev/ttyS0
+if [ "$(uname -m)" = aarch64 ]; then
+    airy_tty=/dev/ttyAMA0
+fi
+cat > /etc/systemd/journald.conf.d/50-acceptance-console.conf <<EOF
+[Journal]
+ForwardToConsole=yes
+TTYPath=${airy_tty}
+MaxLevelConsole=info
+RateLimitIntervalSec=0
+EOF
+
+cat > /etc/sysctl.d/60-acceptance-stall.conf <<'EOF'
+kernel.sysrq = 1
+kernel.hung_task_timeout_secs = 20
+kernel.hung_task_warnings = 10
+kernel.nmi_watchdog = 1
+kernel.watchdog_thresh = 10
+kernel.print-fatal-signals = 1
+EOF
+%end
+
+# 装机期旁路取证。存储激活失败时 anaconda 停在交互问句上不退出，%onerror
+# 没有执行机会；它自己的 /tmp/storage.log 只存在于安装环境的内存盘，安装器
+# 一停就随之消失。串口上于是只剩「Failed to activate swap ...」这一行结论，
+# 节点是否还在、哪个 blivet 动作先落盘、udev 是否在重读分区表，全都无从判断
+# （run 44794328593 的 x86_64 UEFI 光盘腿）。
+#
+# 这里在 %pre 起一个观察者：每秒比对一次磁盘分区节点清单，变化即落一行带
+# 开机秒数的快照；同时把 storage.log 与 packaging.log 的增量逐行转发到串口。
+# 后者的价值在 scriptlet：anaconda 只在串口打一行「Error in PREIN scriptlet
+# in rpm package ...」，真正的失败原因（哪条命令、退出码）只写安装环境的
+# packaging.log，随内存盘一起消失。健康路径只在起手打一行 armed，随后静默，
+# 不改变安装时序；异常路径上节点消失与日志行的时间先后就是判定依据。
+#
+# %pre 会被 anaconda 执行两遍（preScriptPass 与正式安装），锁文件让观察者
+# 只起一次；观察者随安装环境结束，另设三小时上限兜底。
+%pre --log=/tmp/airymax-instwatch.log
+set -eu
+air_ink=/dev/console
+for air_dev in /dev/ttyS0 /dev/ttyAMA0; do
+    if [ -w "${air_dev}" ]; then
+        air_ink=${air_dev}
+        break
+    fi
+done
+
+( set -C; : >/tmp/airymax-instwatch.pid ) 2>/dev/null || exit 0
+
+# 分区节点清单：只取本地磁盘的分区，整盘节点不参与判定。
+air_part()
+{
+    ls -1 /dev/nvme*n*p* /dev/sd*[0-9]* /dev/vd*[0-9]* 2>/dev/null |
+        LC_ALL=C sort | tr '\n' ' '
+}
+
+air_upt()
+{
+    cut -d. -f1 /proc/uptime 2>/dev/null || printf '0'
+}
+
+# 转发一条日志的增量：air_feed <文件> <前缀> <已读字节数>，新游标落在
+# air_tell。两条日志共用同一段读指针逻辑，观察者里不再复制两份。
+air_feed()
+{
+    air_tell=$(wc -c <"$1" 2>/dev/null) || air_tell=0
+    if [ "${air_tell}" -gt "$3" ]; then
+        tail -c +$(( $3 + 1 )) "$1" 2>/dev/null | sed "s/^/$2 /"
+    fi
+}
+
+air_watch()
+{
+    air_seen=0
+    air_rpm=0
+    air_prev=''
+    air_cap=$(( $(air_upt) + 10800 ))
+    printf 'AIRYMAX-INST-WATCH armed ink=%s\n' "${air_ink}"
+    while [ "$(air_upt)" -lt "${air_cap}" ]; do
+        air_cur=$(air_part)
+        if [ "${air_cur}" != "${air_prev}" ]; then
+            printf 'AIRYMAX-INST-NODE t=%s nodes=%s\n' "$(air_upt)" "${air_cur}"
+            air_prev=${air_cur}
+        fi
+        if [ -r /tmp/storage.log ]; then
+            air_feed /tmp/storage.log AIRYMAX-INST-LOG "${air_seen}"
+            air_seen=${air_tell}
+        fi
+        if [ -r /tmp/packaging.log ]; then
+            air_feed /tmp/packaging.log AIRYMAX-RPM-LOG "${air_rpm}"
+            air_rpm=${air_tell}
+        fi
+        sleep 1
+    done
+}
+
+air_watch >>"${air_ink}" 2>&1 </dev/null &
+%end

@@ -96,7 +96,7 @@ EOF
 run()
 {
     PATH="${BIN}:${PATH}" AIRY_MACRO_BUILD_ROOT="${BUILD}" \
-        GITHUB_ACTIONS='' bash "${FX}/ci/gates/macro-d.sh" "$@" 2>&1
+        GITHUB_ACTIONS='' bash "${FX}/ci/gates/macro-d.sh" 2>&1
 }
 
 check()

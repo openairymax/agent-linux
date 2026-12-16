@@ -281,7 +281,7 @@ brand_sso()
 
     hits=$(grep -rIlF -- "${pretty}" "${d}/distro/scripts" \
         "${d}/distro/specs" "${d}/distro/kickstart" \
-        "${d}/distro/desktop" "${d}/distro/ci" 2>/dev/null)
+        "${d}/distro/desktop" "${d}/ci/suites/distro" 2>/dev/null)
     [ -z "${hits}" ] || bad "brand/dup-literal: 展示串被写死在 ${hits}"
 }
 

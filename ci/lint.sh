@@ -72,7 +72,7 @@
 # 单仓检出看不到它，门禁自身退 0 并打印不适用；开发机上则逐条核对三态、
 # 统计与证据路径。判据本身由 ci/tests/test_completeness.sh 用夹具覆盖。
 #
-# 与 distro/ci/run-lint.sh 的分工：后者管 distro 子模块自己的单元测试与
+# 与 ci/suites/distro/run-lint.sh 的分工：后者管 distro 套件自己的单元测试与
 # 打包脚本，本文件覆盖仓库根这一层（门禁 + workflow），末段以门禁入口
 # 转调前者。两边逻辑不复制，只有调用方向。
 # ===========================================================================
@@ -353,7 +353,7 @@ endgroup
 
 if [ "${no_distro}" -eq 0 ]; then
     group "distro 子仓静态门禁"
-    # 转调门禁入口而不是直连 distro/ci/run-lint.sh：参数语义、group 头与
+    # 转调门禁入口而不是直连 ci/suites/distro/run-lint.sh：参数语义、group 头与
     # 退出码都由 ci/gates/distro-lint.sh 一处决定，本文件不再解释它。
     # `--no-distro-tests` 只去掉工具单测这一段：规则面仍在本进程内判，
     # 判据与覆盖面不缩水，单测改由流水线的并行作业执行。

@@ -43,7 +43,6 @@ mkdir -p "${FX}/ci/gates" "${FX}/ci/lib" "${FX}/kernel/scripts/kconfig" \
 cp "${ROOT}/ci/gates/kernel-build.sh" "${FX}/ci/gates/"
 cp "${ROOT}/ci/lib/log.sh" "${FX}/ci/lib/"
 for pair in x86_64:x86 arm64:arm64 riscv:riscv loongarch:loongarch; do
-    arch="${pair%%:*}"
     kdir="${pair#*:}"
     mkdir -p "${FX}/kernel/arch/${kdir}/configs"
     printf 'CONFIG_SECURITY_AIRY=y\n' \
