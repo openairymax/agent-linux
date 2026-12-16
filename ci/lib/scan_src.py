@@ -56,6 +56,13 @@ def generated(path: Path) -> bool:
     return any(GEN_RE.match(raw) for raw in head)
 
 
+def _asset(ent: Path, suffix: tuple[str, ...], skip_gen: bool) -> bool:
+    """目录项是否为待扫描的源文件；生成产物只在度量口径下跳过。"""
+    if ent.suffix not in suffix or not ent.is_file():
+        return False
+    return not (skip_gen and generated(ent))
+
+
 def sources(base: Path, suffix: tuple[str, ...] = SUFFIX,
             skip: frozenset[str] = SKIP, skip_gen: bool = False):
     """先剪枝再收集：子仓的 tests 整棵子树不必走进去再过滤。
@@ -68,9 +75,7 @@ def sources(base: Path, suffix: tuple[str, ...] = SUFFIX,
             if ent.is_dir():
                 if ent.name not in skip:
                     stack.append(ent)
-            elif ent.suffix in suffix and ent.is_file():
-                if skip_gen and generated(ent):
-                    continue
+            elif _asset(ent, suffix, skip_gen):
                 yield ent
 
 
