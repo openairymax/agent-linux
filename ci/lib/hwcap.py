@@ -274,12 +274,23 @@ def as_text(rows, summary, need, accept, missing):
                  "" if accept else " missing=" + ",".join(missing)))
 
 
-def emit(rows, need, as_json_mode):
-    """输出两类形态之一并给出退出码；墙钟与判定无关，只由 fail 与选机决定。"""
+def _tally(rows):
+    """按结论计数；汇总行与退出判定共用这一份计数。"""
     summary = {"pass": 0, "n/a": 0, "fail": 0}
     for row in rows:
         summary[row[1]] += 1
-    missing = [r[0] for r in rows if r[0] in need and r[1] != "pass"]
+    return summary
+
+
+def _missing(rows, need):
+    """选机所需能力里未通过的全部类名。"""
+    return [r[0] for r in rows if r[0] in need and r[1] != "pass"]
+
+
+def emit(rows, need, as_json_mode):
+    """输出两类形态之一并给出退出码；墙钟与判定无关，只由 fail 与选机决定。"""
+    summary = _tally(rows)
+    missing = _missing(rows, need)
     accept = not missing
     if as_json_mode:
         print(as_json(rows, summary, need, accept, missing))
