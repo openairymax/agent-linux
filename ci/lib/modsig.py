@@ -95,17 +95,19 @@ def id_bad(ident, signer, key_id):
     return "bad-id-type"
 
 
+def _pick_dirs(base, kernel):
+    """指定内核时只认那一个目录，否则枚举所有非软链的版本目录。"""
+    if kernel:
+        return [base / kernel]
+    return [p for p in base.iterdir() if p.is_dir() and not p.is_symlink()]
+
+
 def rel_dirs(root, kernel):
     """返回待扫描的版本目录；usr/lib/modules 缺失时返回 None。"""
     base = root / "usr/lib/modules"
     if not base.is_dir():
         return None
-    if kernel:
-        dirs = [base / kernel]
-    else:
-        dirs = [p for p in base.iterdir()
-                if p.is_dir() and not p.is_symlink()]
-    return [p for p in dirs if p.is_dir()]
+    return [p for p in _pick_dirs(base, kernel) if p.is_dir()]
 
 
 def modules(root, kernel):
