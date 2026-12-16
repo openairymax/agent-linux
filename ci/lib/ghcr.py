@@ -69,17 +69,22 @@ def page(curl, api, base, no):
     return items
 
 
+def _index(items, by_tag):
+    """把一页版本按各自挂的 tag 收入索引，同版本下的 tag 共用一份列表。"""
+    for item in items:
+        meta = item.get("metadata") or {}
+        tags = (meta.get("container") or {}).get("tags") or []
+        for tag in tags:
+            by_tag[tag] = (item.get("id"), tags)
+
+
 def versions(curl, api, base):
     """全量版本表，按 tag 索引：tag -> (版本 id, 该版本全部 tag)。"""
     by_tag = {}
     no = 1
     while True:
         items = page(curl, api, base, no)
-        for item in items:
-            meta = item.get("metadata") or {}
-            tags = (meta.get("container") or {}).get("tags") or []
-            for tag in tags:
-                by_tag[tag] = (item.get("id"), tags)
+        _index(items, by_tag)
         if len(items) < PER_PAGE:
             return by_tag
         no += 1
