@@ -238,3 +238,10 @@ source = "§17.24.109（CA-076：补 CONFIG_SECURITY_LANDLOCK）"
 [[grant]]
 path = "kernel/arch/sw_64/configs/airy_defconfig"
 source = "§17.24.109（CA-076：补 CONFIG_SECURITY_LANDLOCK）"
+
+# KD-08／KRN-01 根因修复（§17.24.115）：任务安全 blob 的 agent_id 恒 0，
+# CAP_REQUEST 引导被 airy_cap_register() 的未绑定哨兵拒绝，徽章鉴权与 548
+# 控制面往返均不可达。引导时为空槽分配身份并把徽章形状校验收口到同一路径。
+[[grant]]
+path = "kernel/security/airy/airy_cap_check.c"
+source = "§17.24.115（KD-08／KRN-01：CAP_REQUEST 身份绑定）"
