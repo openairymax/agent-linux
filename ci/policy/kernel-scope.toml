@@ -244,4 +244,16 @@ source = "§17.24.109（CA-076：补 CONFIG_SECURITY_LANDLOCK）"
 # 控制面往返均不可达。引导时为空槽分配身份并把徽章形状校验收口到同一路径。
 [[grant]]
 path = "kernel/security/airy/airy_cap_check.c"
-source = "§17.24.115（KD-08／KRN-01：CAP_REQUEST 身份绑定）"
+source = "§17.24.115（KD-08／KRN-01：CAP_REQUEST 身份绑定与 SQE 徽章载荷）"
+
+[[grant]]
+path = "kernel/security/airy/airy_cap.h"
+source = "§17.24.115（KD-08／KRN-01：空槽零标签徽章不得通过快路径）"
+
+[[grant]]
+path = "kernel/security/airy/airy_lsm_test.c"
+source = "§17.24.115（KD-08／KRN-01：KUnit 改从 SQE cmd 区构造徽章）"
+
+[[grant]]
+path = "kernel/include/airymax/airy_contract.h"
+source = "§17.24.115（KD-08／KRN-01：订正命令区来源的契约注释）"
