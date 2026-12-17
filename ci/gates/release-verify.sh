@@ -265,6 +265,14 @@ sbom_pin()
     say "SBOM 与资产同处摘要清单"
 }
 
+mat_count()
+{
+    local sum="$1"
+
+    [ "${SUM_COUNT}" -gt 0 ] || die "摘要清单为空: ${sum}"
+    [ "${SUM_SIGNS}" -gt 0 ] || die "清单内没有任何署名"
+}
+
 material()
 {
     local sum notes
@@ -275,8 +283,7 @@ material()
     notes="$(pick 'agent-linux-*-release-notes.md' 'release notes')" || exit 1
 
     scan_sums "${sum}"
-    [ "${SUM_COUNT}" -gt 0 ] || die "摘要清单为空: ${sum}"
-    [ "${SUM_SIGNS}" -gt 0 ] || die "清单内没有任何署名"
+    mat_count "${sum}"
     sbom_pin "${sum}"
     need_sig "${sum}.asc" "${notes}.asc"
     note_stat "${notes}"
@@ -285,17 +292,22 @@ material()
     say "物料自证通过: ${SUM_COUNT} 项摘要, ${SUM_SIGNS} 份署名, ${SUM_KEYS} 份公钥, notes ${NOTES_LINES} 行"
 }
 
-iso_pick()
+iso_from_dir()
 {
     local hit
 
+    [ -d "${ISO_DIR}" ] || { err "目录不存在: ${ISO_DIR}"; exit "${EINVAL}"; }
+    hit="$(find "${ISO_DIR}" -maxdepth 1 -type f -name '*.iso' | sort)"
+    [ -n "${hit}" ] || { err "目录内没有 ISO: ${ISO_DIR}"; exit "${EINVAL}"; }
+    [ "$(printf '%s\n' "${hit}" | wc -l)" -eq 1 ] ||
+        { err "目录内 ISO 不唯一: ${ISO_DIR}"; exit "${EINVAL}"; }
+    ISO="${hit}"
+}
+
+iso_pick()
+{
     if [ -n "${ISO_DIR}" ]; then
-        [ -d "${ISO_DIR}" ] || { err "目录不存在: ${ISO_DIR}"; exit "${EINVAL}"; }
-        hit="$(find "${ISO_DIR}" -maxdepth 1 -type f -name '*.iso' | sort)"
-        [ -n "${hit}" ] || { err "目录内没有 ISO: ${ISO_DIR}"; exit "${EINVAL}"; }
-        [ "$(printf '%s\n' "${hit}" | wc -l)" -eq 1 ] ||
-            { err "目录内 ISO 不唯一: ${ISO_DIR}"; exit "${EINVAL}"; }
-        ISO="${hit}"
+        iso_from_dir
     fi
     [ -n "${ISO}" ] || { err "缺少 --iso 或 --iso-dir"; exit "${EINVAL}"; }
     [ -f "${ISO}" ] || { err "ISO 不存在: ${ISO}"; exit "${EINVAL}"; }

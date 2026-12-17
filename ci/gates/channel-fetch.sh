@@ -182,15 +182,9 @@ art_names()
     printf '%s\n' "${names}"
 }
 
-fetch_one()
+trust_check()
 {
-    local id="$1" name="$2" dl rc
-    dl="${TMP}/run-${id}-${name}"
-    gh run download "${id}" --repo "${CH_REPO}" --name "${name}" \
-        --dir "${dl}" >/dev/null 2>&1 || return 1
-    [ -f "${dl}/${CH_NAME}" ] || return 1
-    channel_verify "${dl}/${CH_NAME}"
-    rc=$?
+    local id="$1" rc="$2"
     if [ "${rc}" -eq "${ETRUST}" ]; then
         err "run ${id} 的 ${CH_NAME} 不可信: ${CH_MSG}"
         return "${ETRUST}"
@@ -199,6 +193,17 @@ fetch_one()
         err "客户端校验器不可用（rc=${rc}）: ${CH_MSG}"
         return "${EINVAL}"
     }
+}
+
+fetch_one()
+{
+    local id="$1" name="$2" dl
+    dl="${TMP}/run-${id}-${name}"
+    gh run download "${id}" --repo "${CH_REPO}" --name "${name}" \
+        --dir "${dl}" >/dev/null 2>&1 || return 1
+    [ -f "${dl}/${CH_NAME}" ] || return 1
+    channel_verify "${dl}/${CH_NAME}"
+    trust_check "${id}" "$?" || return $?
     [ "${CH_PICK}" = "${CH_WANT}" ] || return 1
     place "${dl}/${CH_NAME}" "${DEST}" ||
         { err "写入失败: ${DEST}"; return "${EINVAL}"; }

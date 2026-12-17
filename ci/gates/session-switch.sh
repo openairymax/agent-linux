@@ -252,6 +252,18 @@ case_s3()
     s3_ready
 }
 
+s4_wait()
+{
+    local base="$1" sid="$2"
+
+    loginctl terminate-session "${sid}" >/dev/null 2>&1 ||
+        { bad 4 注销回落 "注销失败"; return 1; }
+    wait_mode tui 60 ||
+        { bad 4 注销回落 "未回 tui: $(mode) $(why tui)"; return 1; }
+    wait_jcount airy-session-switch@tui.service 'reason=logout' "$((base + 1))" 30 ||
+        { bad 4 注销回落 "无 reason=logout"; return 1; }
+}
+
 case_s4()
 {
     local sid base
@@ -261,12 +273,7 @@ case_s4()
     base=$(jcount airy-session-switch@tui.service 'reason=logout')
     sid=$(sid_of)
     [ -n "${sid}" ] || { bad 4 注销回落 "无会话"; return; }
-    loginctl terminate-session "${sid}" >/dev/null 2>&1 ||
-        { bad 4 注销回落 "注销失败"; return; }
-    wait_mode tui 60 ||
-        { bad 4 注销回落 "未回 tui: $(mode) $(why tui)"; return; }
-    wait_jcount airy-session-switch@tui.service 'reason=logout' "$((base + 1))" 30 ||
-        { bad 4 注销回落 "无 reason=logout"; return; }
+    s4_wait "${base}" "${sid}" || return
     ok 4 注销回落
 }
 
@@ -275,9 +282,28 @@ case_s4()
 # 在途事务用「锁文件 + 一个存活进程」构造：判据只问「锁在且持锁者存活
 # 时，两条入口是否都回 rc=3」。清场后再读一次状态页，确认拒绝没有留下
 # 副作用；持锁进程由本脚本杀掉，锁文件也由本脚本删除，不借道被测程序。
+s5_deny()
+{
+    local label="$1" out rc
+    shift
+
+    out=$("$@" 2>&1)
+    rc=$?
+    if [ "${rc}" -ne 3 ] || ! grep -q <<<"${out}" 'state=busy'; then
+        bad 5 忙碌拒绝 "${label} rc=${rc} out=${out}"
+        return 1
+    fi
+}
+
+s5_cleanup()
+{
+    kill "$1" 2>/dev/null
+    rm -f "${DIR}/.switching"
+}
+
 case_s5()
 {
-    local holder out rc before after
+    local holder before after
 
     wait_idle 150 || { bad 5 忙碌拒绝 "上一事务未落定"; return; }
     mkdir -p "${DIR}"
@@ -286,23 +312,15 @@ case_s5()
     holder=$!
     printf '%s\n' "${holder}" > "${DIR}/.switching"
 
-    out=$(runuser -u amuser -- "${BIN}" tui 2>&1)
-    rc=$?
-    if [ "${rc}" -ne 3 ] || ! grep -q <<<"${out}" 'state=busy'; then
-        kill "${holder}" 2>/dev/null
-        rm -f "${DIR}/.switching"
-        bad 5 忙碌拒绝 "用户侧 rc=${rc} out=${out}"
+    if ! s5_deny 用户侧 runuser -u amuser -- "${BIN}" tui; then
+        s5_cleanup "${holder}"
         return
     fi
-
-    out=$("${BIN}" --switch tui 2>&1)
-    rc=$?
-    kill "${holder}" 2>/dev/null
-    rm -f "${DIR}/.switching"
-    if [ "${rc}" -ne 3 ] || ! grep -q <<<"${out}" 'state=busy'; then
-        bad 5 忙碌拒绝 "root 侧 rc=${rc} out=${out}"
+    if ! s5_deny "root 侧" "${BIN}" --switch tui; then
+        s5_cleanup "${holder}"
         return
     fi
+    s5_cleanup "${holder}"
 
     after="$(mode)"
     [ "${before}" = "${after}" ] ||

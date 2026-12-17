@@ -158,13 +158,22 @@ att_out()
 
 # 指纹优先取镜像自带清单：那是写进 /etc/airymaxos-build 的原值，证明与装机
 # 后的反查正是靠它对齐。清单里的 unset 是发布链路漏注入的征兆，不能拿去出证。
+att_man()
+{
+    local f="$1" id
+
+    [ -f "${f}" ] || die "清单不存在: ${f}"
+    id="$(sed -n 's/^build_id=//p' "${f}" | head -1)"
+    [ -n "${id}" ] || die "清单缺 build_id: ${f}"
+    printf '%s' "${id}"
+}
+
 att_bid()
 {
     local id=""
+
     if [ -n "${MANIFEST}" ]; then
-        [ -f "${MANIFEST}" ] || die "清单不存在: ${MANIFEST}"
-        id="$(sed -n 's/^build_id=//p' "${MANIFEST}" | head -1)"
-        [ -n "${id}" ] || die "清单缺 build_id: ${MANIFEST}"
+        id="$(att_man "${MANIFEST}")"
     elif [ -f "${OUT}/image-ci-manifest.txt" ]; then
         id="$(sed -n 's/^build_id=//p' "${OUT}/image-ci-manifest.txt" | head -1)"
     fi
@@ -234,10 +243,15 @@ att_ledger()
     [ "${want}" = "${got}" ] || die "发行账本摘要与证明不符: ${ledger}"
 }
 
+att_req()
+{
+    [ -n "${OUT}" ] && [ -n "${TAG}" ]
+}
+
 att_gen()
 {
     local subj="${WORK}/subjects" file commit bid src
-    [ -n "${OUT}" ] && [ -n "${TAG}" ] || { usage >&2; exit "${EINVAL}"; }
+    att_req || { usage >&2; exit "${EINVAL}"; }
     need_cmd python3 sha256sum git
     att_run
     bid="$(att_bid)"
@@ -443,25 +457,34 @@ att_put()
 # 已发布证明与本地比：字节相同即同一份；不同则先比所证事实，事实相同保留
 # 原证明（重放轮不必为空白差异重写历史），事实不同才要求 --force。
 # 返回 1 表示已有等价证明、本轮不必推送，0 表示继续推送。
-att_prev()
+att_same()
 {
     local target="$1" file="$2" sum="$3" have prev
-    att_fetch "${target}" || return 0
+
     have="$(att_ann "${ANN}.sha256")"
     if [ "${have}" = "${sum}" ]; then
         say "同一份证明已发布，跳过: ${target}"
-        return 1
+        return 0
     fi
     mkdir -p "${WORK}/prev"
     prev="${WORK}/prev/${file##*/}"
-    if oras pull "${target}" -o "${WORK}/prev" >/dev/null 2>&1 &&
-        [ -s "${prev}" ]; then
-        if att_facts "${file}" "${prev}" >"${WORK}/facts.log" 2>&1; then
-            say "已发布证明所证事实与本地一致，保留原证明: ${target}"
-            return 1
-        fi
-        awk '{ print "  差异: " $0 }' "${WORK}/facts.log" >&2
+    oras pull "${target}" -o "${WORK}/prev" >/dev/null 2>&1 &&
+        [ -s "${prev}" ] || return 1
+    if att_facts "${file}" "${prev}" >"${WORK}/facts.log" 2>&1; then
+        say "已发布证明所证事实与本地一致，保留原证明: ${target}"
+        return 0
     fi
+    awk '{ print "  差异: " $0 }' "${WORK}/facts.log" >&2
+    return 1
+}
+
+att_prev()
+{
+    local target="$1" file="$2" sum="$3" have
+
+    att_fetch "${target}" || return 0
+    have="$(att_ann "${ANN}.sha256")"
+    att_same "${target}" "${file}" "${sum}" && return 1
     [ "${FORCE}" -eq 1 ] ||
         die "已存在不同证明（sha256=${have:-空}）；确认替换才加 --force"
     return 0

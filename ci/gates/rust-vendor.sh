@@ -177,16 +177,25 @@ summary()
     note "packages=${n} bytes=${b}"
 }
 
-verify()
+ver_static()
 {
-    need_cmd find sort sha256sum awk diff
     check_cfg || return 1
     check_sets || return 1
     check_marks || return 1
     check_ledger || return 1
-    if [ "${BUILD}" -eq 1 ]; then
-        check_build || { err "离线构建失败"; return 1; }
-    fi
+}
+
+ver_build()
+{
+    [ "${BUILD}" -eq 1 ] || return 0
+    check_build || { err "离线构建失败"; return 1; }
+}
+
+verify()
+{
+    need_cmd find sort sha256sum awk diff
+    ver_static || return 1
+    ver_build || return 1
     summary
     say "vendor 一致"
 }

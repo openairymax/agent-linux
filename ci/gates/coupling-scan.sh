@@ -101,17 +101,10 @@ emit_json()
 # 一行命中是否已被成册件覆盖。文件有主表行时只认同一路径的正则，避免把
 # 已登记文件的形态漂移当成「仍是同一耦合点」；文件没有主表行时按耦合形态
 # 匹配任一正则（同一耦合点可落在多份配方里，例如 minimal 与 workstation）。
-covered()
+hit_pat()
 {
-    local rel="$1" text="$2" i same=0
-    for i in "${!RD_ID[@]}"; do
-        [ "${RD_PATH[$i]}" = "${rel}" ] || continue
-        same=1
-        if [[ "${text}" =~ ${RD_PAT[$i]} ]]; then
-            return 0
-        fi
-    done
-    [ "${same}" -eq 1 ] && return 1
+    local text="$1" i
+
     for i in "${!RD_ID[@]}"; do
         if [[ "${text}" =~ ${RD_PAT[$i]} ]]; then
             return 0
@@ -120,19 +113,47 @@ covered()
     return 1
 }
 
+same_rel()
+{
+    local rel="$1" text="$2" i found=0
+
+    for i in "${!RD_ID[@]}"; do
+        [ "${RD_PATH[$i]}" = "${rel}" ] || continue
+        found=1
+        [[ "${text}" =~ ${RD_PAT[$i]} ]] && return 0
+    done
+    [ "${found}" -eq 1 ] && return 1
+    return 2
+}
+
+covered()
+{
+    local rel="$1" text="$2" rc=0
+
+    same_rel "${rel}" "${text}" || rc=$?
+    [ "${rc}" -eq 2 ] || return "${rc}"
+    hit_pat "${text}"
+}
+
+surf_file()
+{
+    local file="$1" pat="$2" rel hit num text
+    rel="${file#"${SOURCE}"/}"
+    while IFS= read -r hit; do
+        num="${hit%%:*}"
+        text="${hit#*:}"
+        [[ "${text}" =~ ^[[:space:]]*# ]] && continue
+        covered "${rel}" "${text}" || UNDECL+=("${rel}:${num}")
+    done < <(grep -nE -- "${pat}" "${file}" || true)
+}
+
 scan_surf()
 {
-    local glob="$1" pat="$2" f rel hit num text
+    local glob="$1" pat="$2" f
     # shellcheck disable=SC2086
     for f in "${SOURCE}"/${glob}; do
         [ -f "${f}" ] || continue
-        rel="${f#"${SOURCE}"/}"
-        while IFS= read -r hit; do
-            num="${hit%%:*}"
-            text="${hit#*:}"
-            [[ "${text}" =~ ^[[:space:]]*# ]] && continue
-            covered "${rel}" "${text}" || UNDECL+=("${rel}:${num}")
-        done < <(grep -nE -- "${pat}" "${f}" || true)
+        surf_file "${f}" "${pat}"
     done
 }
 

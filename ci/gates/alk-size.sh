@@ -74,16 +74,12 @@ parse_args()
 # 目录同名项（如 arch/x86/boot/ 下的目录）不会被误当镜像。
 locate()
 {
-    local p="$1" name
+    local p="$1" c
 
-    [ -f "${p}" ] && { printf '%s\n' "${p}"; return 0; }
-    [ -d "${p}" ] || return 1
-    for name in vmlinuz bzImage Image arch/x86/boot/bzImage \
-        arch/arm64/boot/Image arch/riscv/boot/Image; do
-        [ -f "${p}/${name}" ] && { printf '%s\n' "${p}/${name}"; return 0; }
-    done
-    for name in "${p}"/boot/vmlinuz-*; do
-        [ -f "${name}" ] && { printf '%s\n' "${name}"; return 0; }
+    for c in "${p}" "${p}/vmlinuz" "${p}/bzImage" "${p}/Image" \
+        "${p}/arch/x86/boot/bzImage" "${p}/arch/arm64/boot/Image" \
+        "${p}/arch/riscv/boot/Image" "${p}"/boot/vmlinuz-*; do
+        [ -f "${c}" ] && { printf '%s\n' "${c}"; return 0; }
     done
     return 1
 }
@@ -91,6 +87,19 @@ locate()
 size_of()
 {
     stat -c %s "$1" 2>/dev/null || stat -f %z "$1" 2>/dev/null
+}
+
+base_size()
+{
+    [ -n "${BASE_SIZE}" ] && return 0
+    BASE="$(locate "${BASE}")" || {
+        err "找不到基准镜像: ${BASE}"
+        exit "${EINVAL}"
+    }
+    BASE_SIZE="$(size_of "${BASE}")" || {
+        err "无法读取基准体积: ${BASE}"
+        exit "${EINVAL}"
+    }
 }
 
 main()
@@ -102,16 +111,7 @@ main()
         err "找不到内核镜像: ${CAND}"
         exit "${EINVAL}"
     }
-    if [ -z "${BASE_SIZE}" ]; then
-        BASE="$(locate "${BASE}")" || {
-            err "找不到基准镜像: ${BASE}"
-            exit "${EINVAL}"
-        }
-        BASE_SIZE="$(size_of "${BASE}")" || {
-            err "无法读取基准体积: ${BASE}"
-            exit "${EINVAL}"
-        }
-    fi
+    base_size
     have="$(size_of "${image}")" || {
         err "无法读取构件体积: ${image}"
         exit "${EINVAL}"

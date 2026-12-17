@@ -159,6 +159,17 @@ owners_sync()
     say "CODEOWNERS 与 MAINTAINERS 同步"
 }
 
+in_subs()
+{
+    local d="$1" sub
+    shift
+
+    for sub in "$@"; do
+        [ "${d}" = "${sub}" ] && return 0
+    done
+    return 1
+}
+
 # dir_boundary —— 带 .git 的顶层目录必须是子仓。未登记时 CI 只把子模块指针
 # 更新到 .gitmodules 里那几条，嵌套仓会被读成空目录，本地却有内容；这类
 # 「半独立」目录既拿不到子仓的治理文件，也不受本仓治理文件覆盖。判据读工作
@@ -166,17 +177,13 @@ owners_sync()
 dir_boundary()
 {
     local -a subs
-    local d sub declared n=0
+    local d n=0
 
     mapfile -t subs < <(sub_paths)
     [ "${#subs[@]}" -gt 0 ] || die ".gitmodules 未声明任何子模块"
     while IFS= read -r d; do
         [ -e "${d}/.git" ] || continue
-        declared=0
-        for sub in "${subs[@]}"; do
-            [ "${d}" = "${sub}" ] && declared=1
-        done
-        [ "${declared}" -eq 1 ] ||
+        in_subs "${d}" "${subs[@]}" ||
             die "顶层目录 ${d} 带 .git 却未在 .gitmodules 登记"
         n=$((n + 1))
     done < <(find . -mindepth 1 -maxdepth 1 -type d -not -name '.git' \

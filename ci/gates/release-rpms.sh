@@ -118,9 +118,19 @@ fi
 # 摘要、计数、目录定位三项对一个架构分别成立才算过：把它们合成一次全量
 # 比对，缺件会被别的架构的齐全掩盖，而预演要的恰是「每个架构都在场」。
 REL_DIR=""
+rel_find()
+{
+    local list="$1" first probe
+
+    first="$(awk 'NR==1{print $2}' "${list}")"
+    probe="$(find "${DIR}" -name "${first#\*}" -print -quit)"
+    [ -n "${probe}" ] || die "${TAG} 制品内找不到 ${first#\*}"
+    printf '%s\n' "$(dirname "${probe}")"
+}
+
 rel_arch()
 {
-    local a="$1" list first probe dir want have
+    local a="$1" list dir want have
 
     list="${DIR}/kernel-${a}.sha256"
     grep -E "  airymaxos-kernel[^ ]*\.${a}\.rpm$" "${sum}" >"${list}" || true
@@ -130,10 +140,7 @@ rel_arch()
     # dist/rpm/<arch>/，发布页由上面的逐架构下载铺成同形）。先按清单里的
     # 首个文件名反查它落盘的目录，再在该目录里整批复验：两种取件路径因此
     # 共用同一份清单，不各自假定布局。
-    first="$(awk 'NR==1{print $2}' "${list}")"
-    probe="$(find "${DIR}" -name "${first#\*}" -print -quit)"
-    [ -n "${probe}" ] || die "${TAG} 制品内找不到 ${first#\*}"
-    dir="$(dirname "${probe}")"
+    dir="$(rel_find "${list}")"
 
     ( cd "${dir}" && sha256sum -c "${list}" ) ||
         die "${a} 发行内核包摘要不符"

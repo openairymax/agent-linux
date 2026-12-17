@@ -175,6 +175,23 @@ mark_arch()
     esac
 }
 
+# land_case LOG NO PATH BODY —— 落盘字段并用例校验，帧记录只计数不校验。
+land_case()
+{
+    local log="$1" no="$2" path="$3" body="$4"
+
+    has_word "${PCASE}" "${CASES}" ||
+        { judge "${log}:${no}: 用例越界: ${path}"; return 0; }
+    store_field "${log}" "${no}" "${path}" "${body}" || return 0
+    if [ "${KIND}" = "frame" ]; then
+        FRAMES=$((FRAMES + 1))
+        return 0
+    fi
+    FIELDS=$((FIELDS + 1))
+    check_body "${log}" "${no}" "${path}" "${body}" "${ARCH}" "${PCASE}"
+    mark_arch "${ARCH}"
+}
+
 # land LOG NO PAYLOAD —— 把「路径行 + 正文」落盘并校验内部一致性。
 land()
 {
@@ -187,16 +204,7 @@ land()
         land_audit "${log}" "${no}" "${PAY_PATH}" "${PAY_BODY}"
         return 0
     fi
-    has_word "${PCASE}" "${CASES}" ||
-        { judge "${log}:${no}: 用例越界: ${PAY_PATH}"; return 0; }
-    store_field "${log}" "${no}" "${PAY_PATH}" "${PAY_BODY}" || return 0
-    if [ "${KIND}" = "frame" ]; then
-        FRAMES=$((FRAMES + 1))
-        return 0
-    fi
-    FIELDS=$((FIELDS + 1))
-    check_body "${log}" "${no}" "${PAY_PATH}" "${PAY_BODY}" "${ARCH}" "${PCASE}"
-    mark_arch "${ARCH}"
+    land_case "${log}" "${no}" "${PAY_PATH}" "${PAY_BODY}"
 }
 
 # audit_verdict ARCH —— 取该架构审计的结论词；没有记录时为空。

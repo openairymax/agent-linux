@@ -93,10 +93,12 @@ merge()
     local a b
     a="$(norm "$1")"
     b="$(norm "$2")"
-    if [ "${a}" -eq 1 ] || [ "${b}" -eq 1 ]; then echo 1; return; fi
-    if [ "${a}" -eq 5 ] || [ "${b}" -eq 5 ]; then echo 5; return; fi
-    if [ "${a}" -eq 3 ] || [ "${b}" -eq 3 ]; then echo 3; return; fi
-    echo 0
+    case " ${a} ${b} " in
+    *" 1 "*) echo 1 ;;
+    *" 5 "*) echo 5 ;;
+    *" 3 "*) echo 3 ;;
+    *) echo 0 ;;
+    esac
 }
 
 run_step()

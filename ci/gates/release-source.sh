@@ -134,14 +134,9 @@ pack()
 # 子仓只看「目录存在」不够：git archive 对 gitlink 会输出一个空目录条目，
 # 上一版正是这样「看起来有 kernel/」而实际没有内核源码。这里数的是该路径
 # 下不以 `/` 结尾的成员，即真实文件。
-verify()
+need_members()
 {
-    local f="$1" ver="$2" list count mark sha path files
-    local prefix="agent-linux-${ver}"
-
-    list="${WORK}/list"
-    tar -tf "${f}" >"${list}" || die "归档不可读: ${f}"
-    count="$(wc -l <"${list}")"
+    local list="$1" prefix="$2" path
 
     for path in Makefile ci/ci.sh kernel/Makefile \
                 kernel/include/linux/sched.h SOURCES; do
@@ -151,6 +146,12 @@ verify()
     if grep -q '/\.git/' "${list}"; then
         die "归档混入 .git 目录"
     fi
+}
+
+need_sub_files()
+{
+    local list="$1" prefix="$2" mark sha path files
+
     while read -r mark sha path; do
         files="$(awk -v p="${prefix}/${path}/" \
             'index($0, p) == 1 && substr($0, length($0)) != "/" { n++ }
@@ -158,13 +159,23 @@ verify()
         [ "${files}" -gt 0 ] ||
             die "子仓 ${path} 只导出了空目录，没有源码"
     done < <(subs)
+}
+
+verify()
+{
+    local f="$1" ver="$2" list count
+    local prefix="agent-linux-${ver}"
+
+    list="${WORK}/list"
+    tar -tf "${f}" >"${list}" || die "归档不可读: ${f}"
+    count="$(wc -l <"${list}")"
+    need_members "${list}" "${prefix}"
+    need_sub_files "${list}" "${prefix}"
     say "自证通过：${count} 个成员，$(( $(subs | wc -l) )) 个子仓均带源码"
 }
 
-snapshot()
+prep()
 {
-    local name="agent-linux-${VER}.tar.xz"
-
     [ -d "${REPO}/.git" ] || [ -f "${REPO}/.git" ] ||
         die "不是 git 仓库: ${REPO}"
     epoch="${SOURCE_DATE_EPOCH:-0}"
@@ -173,6 +184,13 @@ snapshot()
     esac
     mkdir -p "${OUT}" || die "无法创建输出目录: ${OUT}"
     WORK="$(mktemp -d)"
+}
+
+snapshot()
+{
+    local name="agent-linux-${VER}.tar.xz"
+
+    prep
 
     group "Check submodules"
     check_subs

@@ -163,6 +163,29 @@ trap 'rm -rf "${tmp}"' EXIT
 #
 # 段序按配方声明（ks_spec repos 的输出顺序），不重排：镜像根的重排是探测
 # 优化，与这里无关；这里要的是「同一份配方 + 同一份上游」→ 同一个指纹。
+ps_repomd()
+{
+    local name="$1" url="$2" out="$3"
+
+    if [ -n "${REPOMD_DIR}" ]; then
+        [ -f "${out}" ] || {
+            err "缺少 ${name} 的 repomd 样本: ${out}"
+            return 1
+        }
+    elif ! curl -fsSL --max-time "${PROBE_TMO}" --retry 2 \
+        -o "${out}" "${url%/}/repodata/repomd.xml" 2>/dev/null; then
+        printf 'payload seed: probe unavailable %s (%s)\n' "${name}" "${url}" >&2
+        return 1
+    fi
+    # 只认真正的元数据。镜像站在路径缺失或改版时返回 200 的错误页，若不
+    # 在此拦住，五段会算出同一个摘要，指纹从此恒等于「错误页的摘要」——
+    # 看起来稳定，实际不再随上游变化（本机实测：未跟随 302 时五段同值）。
+    if ! grep -q '<repomd' "${out}"; then
+        printf 'payload seed: probe not metadata %s (%s)\n' "${name}" "${url}" >&2
+        return 1
+    fi
+}
+
 ps_parts()
 {
     local arch="$1" name base url out sum bad=0
@@ -174,26 +197,10 @@ ps_parts()
         [ -n "${name}" ] || continue
         url="${base//\$basearch/${arch}}"
         out="${REPOMD_DIR:-${tmp}}/${name}.xml"
-        if [ -n "${REPOMD_DIR}" ]; then
-            [ -f "${out}" ] || {
-                err "缺少 ${name} 的 repomd 样本: ${out}"
-                bad=$((bad + 1))
-                continue
-            }
-        elif ! curl -fsSL --max-time "${PROBE_TMO}" --retry 2 \
-            -o "${out}" "${url%/}/repodata/repomd.xml" 2>/dev/null; then
-            printf 'payload seed: probe unavailable %s (%s)\n' "${name}" "${url}" >&2
+        ps_repomd "${name}" "${url}" "${out}" || {
             bad=$((bad + 1))
             continue
-        fi
-        # 只认真正的元数据。镜像站在路径缺失或改版时返回 200 的错误页，若不
-        # 在此拦住，五段会算出同一个摘要，指纹从此恒等于「错误页的摘要」——
-        # 看起来稳定，实际不再随上游变化（本机实测：未跟随 302 时五段同值）。
-        if ! grep -q '<repomd' "${out}"; then
-            printf 'payload seed: probe not metadata %s (%s)\n' "${name}" "${url}" >&2
-            bad=$((bad + 1))
-            continue
-        fi
+        }
         sum="$(sha256sum "${out}" | cut -d' ' -f1)"
         ps_parts_file "repo:${name} ${sum}"
     done < <(python3 "${SPEC}" repos --skip-file "${KS}")
@@ -214,6 +221,11 @@ ps_key()
     PS_TAG="seed-${arch}-$(printf '%s' "${tag}" | cut -c1-16)"
     PS_KEY="${tag}"
     return 0
+}
+
+probe_hit()
+{
+    [ "${CHECK}" -eq 1 ] && ps_exist "$1"
 }
 
 probe()
@@ -238,7 +250,7 @@ probe()
         # 一天只变几批（§18.8.3「目标 tag 已存在 → 直接退出，零下载」）。判定
         # 不了（没有 oras、鉴权失败）一律当作缺失，让 warm 走完整判断——那边
         # 的推送端本来就会在 tag 已存在时跳过。
-        if [ "${CHECK}" -eq 1 ] && ps_exist "${PS_TAG}"; then
+        if probe_hit "${PS_TAG}"; then
             emit "missing_${arch}=0"
             last_miss=0
             say "层已存在: ${PS_TAG}"
@@ -352,28 +364,36 @@ ps_manifest()
     } >"${out}"
 }
 
-warm()
+warm_tag()
 {
-    [ -n "${DIR}" ] || { err "--dir 必填"; exit "${EINVAL}"; }
-    local src="${DIR}/.input-key" tag
+    local src="$1" tag
+
     [ -f "${src}" ] || {
         say "池无输入标签（${src}），本轮不预热"
-        return 0
+        return 1
     }
     if ! ps_key "${ARCH}"; then
         say "上游元数据不可达，本轮不预热"
-        return 0
+        return 1
     fi
     tag="$(sed -n 's/^tag=//p' "${src}" | head -1)"
     if [ "${tag}" != "${PS_TAG}" ]; then
         say "池对应 ${tag:-未知}，实时指纹为 ${PS_TAG}，本轮不预热"
-        return 0
+        return 1
     fi
     ps_manifest || {
         say "池内没有 RPM（${DIR}），本轮不预热"
-        return 0
+        return 1
     }
     ps_report
+}
+
+warm()
+{
+    [ -n "${DIR}" ] || { err "--dir 必填"; exit "${EINVAL}"; }
+    local src="${DIR}/.input-key"
+
+    warm_tag "${src}" || return 0
     bash "${ROOT}/ci/gates/payload-publish.sh" push \
         --dir "${DIR}" --manifest "${tmp}/payload-manifest.txt" \
         --tag "${PS_TAG}" --arch "${ARCH}" \
@@ -528,24 +548,29 @@ gc_build()
     say "build- 层 ${n} 个，不回收：发布清单不在本仓库产出，删除缺事实来源"
 }
 
-gc()
+gc_login()
 {
     command -v oras >/dev/null 2>&1 || {
         say "缺少 oras，跳过回收"
-        return 0
+        return 1
     }
     if [ -n "${TOKEN}" ]; then
         printf '%s\n' "${TOKEN}" |
             oras login "${REF%%/*}" --username airymax --password-stdin \
             >/dev/null 2>&1 || {
             say "registry 登录失败，跳过回收"
-            return 0
+            return 1
         }
     fi
-    if ! oras repo tags "${REF}" >"${tmp}/tags.txt" 2>"${tmp}/tags.log"; then
+    oras repo tags "${REF}" >"${tmp}/tags.txt" 2>"${tmp}/tags.log" || {
         say "无法列出 ${REF} 的 tag（$(head -1 "${tmp}/tags.log" 2>/dev/null)），跳过回收"
-        return 0
-    fi
+        return 1
+    }
+}
+
+gc()
+{
+    gc_login || return 0
     : >"${tmp}/seed.txt"
     : >"${tmp}/build.txt"
     while IFS= read -r tag; do

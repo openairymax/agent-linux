@@ -93,13 +93,20 @@ check()
     fi
 }
 
+need_files()
+{
+    local p
+
+    for p in "$@"; do
+        [ -f "${ROOT}/${p}" ] || die "缺少 ${p}"
+    done
+}
+
 report()
 {
     local dest="$1" head summary
 
-    [ -f "${ROOT}/${TOOL}" ] || die "缺少 ${TOOL}"
-    [ -f "${ROOT}/${BASE}" ] || die "缺少 ${BASE}"
-    [ -f "${ROOT}/${SNAP}" ] || die "缺少 ${SNAP}"
+    need_files "${TOOL}" "${BASE}" "${SNAP}"
     head="$(git -C "${ROOT}" rev-parse HEAD)" ||
         die "无法取到超项目提交（报告失去溯源）"
     summary="$(grep -m1 '^Checks: ' "${RAW}")"

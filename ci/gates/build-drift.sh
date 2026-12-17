@@ -79,6 +79,25 @@ rows()
         done
 }
 
+drift_warn()
+{
+    local seg="$1" secs="$2" lim="$3"
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+        printf '::warning::AIRY-BUILD-DRIFT seg=%s actual=%ss limit=%ss\n' \
+            "${seg}" "${secs}" "${lim}"
+    else
+        warn "AIRY-BUILD-DRIFT seg=${seg} actual=${secs}s limit=${lim}s"
+    fi
+}
+
+sum_row()
+{
+    local seg="$1" secs="$2" lim="$3" note="$4"
+    [ -n "${SUMMARY}" ] || return 0
+    printf '| %s | %s | %s | %s |\n' "${seg}" "${secs}" "${lim:--}" "${note}" \
+        >>"${SUMMARY}"
+}
+
 report()
 {
     local seg secs lim mark note drift=0
@@ -94,20 +113,12 @@ report()
         elif [ "${secs}" -gt "$((lim * 2))" ]; then
             mark="DRIFT"; note="超基线 2 倍"
             drift=$((drift + 1))
-            if [ "${GITHUB_ACTIONS:-}" = true ]; then
-                printf '::warning::AIRY-BUILD-DRIFT seg=%s actual=%ss limit=%ss\n' \
-                    "${seg}" "${secs}" "${lim}"
-            else
-                warn "AIRY-BUILD-DRIFT seg=${seg} actual=${secs}s limit=${lim}s"
-            fi
+            drift_warn "${seg}" "${secs}" "${lim}"
         else
             mark="ok"; note="在基线内（${ORIGIN[${seg}]:-}）"
         fi
         printf '%-10s %8s %8s  %s %s\n' "${seg}" "${secs}" "${lim:--}" "${mark}" "${note}"
-        if [ -n "${SUMMARY}" ]; then
-            printf '| %s | %s | %s | %s |\n' "${seg}" "${secs}" "${lim:--}" "${note}" \
-                >>"${SUMMARY}"
-        fi
+        sum_row "${seg}" "${secs}" "${lim:--}" "${note}"
     done < <(rows)
     return "${drift}"
 }

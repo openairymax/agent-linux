@@ -279,10 +279,24 @@ cocci_run()
         COCCI="${s}" SPFLAGS="--dir ${d}" >>"${log}" 2>&1
 }
 
+cocci_seen()
+{
+    local log="$1" want="$2" seen
+
+    grep -q '^coccicheck failed' "${log}" &&
+        die "coccicheck 未跑完即中止（见 ${log}）"
+    # 脚本与目录两重循环一共该起多少轮 spatch，日志里就该有多少条命令行。
+    # 少了说明中途失败被忽略：只看「有没有 Airymax 发现」会把没跑完的那
+    # 部分当成干净。
+    seen="$(grep -c 'spatch -D report' "${log}")"
+    [ "${seen}" -ge "${want}" ] ||
+        die "coccicheck 只跑了 ${seen} 轮（应 ${want} 轮），判据未覆盖全部脚本"
+}
+
 run_coccinelle()
 {
     local log="${LOG:-cocci.log}"
-    local s d seen want
+    local s d want
     local -a dirs=()
 
     mapfile -t dirs < <(cocci_dirs)
@@ -293,15 +307,8 @@ run_coccinelle()
             cocci_run "${s}" "${d}" "${log}"
         done
     done
-    grep -q '^coccicheck failed' "${log}" &&
-        die "coccicheck 未跑完即中止（见 ${log}）"
-    # 脚本与目录两重循环一共该起多少轮 spatch，日志里就该有多少条命令行。
-    # 少了说明中途失败被忽略：只看「有没有 Airymax 发现」会把没跑完的那
-    # 部分当成干净。
     want=$(( ${#COCCI_SCRIPTS[@]} * ${#dirs[@]} ))
-    seen="$(grep -c 'spatch -D report' "${log}")"
-    [ "${seen}" -ge "${want}" ] ||
-        die "coccicheck 只跑了 ${seen} 轮（应 ${want} 轮），判据未覆盖全部脚本"
+    cocci_seen "${log}" "${want}"
     local pat='^(security/airy|kernel/(superv|syscalls|corekern|log|ipc))/[^:]+:[0-9]+:[0-9]+'
     if grep -E "${pat}" "${log}"; then
         die "Coccinelle 在 Airymax 代码上有发现"

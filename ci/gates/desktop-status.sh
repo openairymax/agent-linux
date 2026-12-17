@@ -88,20 +88,22 @@ chk_menu()
     fi
 }
 
+spec_has()
+{
+    local pat="$1" msg="$2"
+    grep -qF "${pat}" "${SPEC}" || bad "${msg}"
+}
+
 # chk_spec —— 打包三处同源：声明、安装、收件。
 chk_spec()
 {
     [ -f "${SPEC}" ] || { bad "缺少 airymaxos-release.spec"; return 0; }
-    grep -qF 'Source51:       airy_status.py' "${SPEC}" ||
-        bad "spec 未声明 airy_status.py"
-    grep -qF 'Source52:       airymax-status.desktop' "${SPEC}" ||
-        bad "spec 未声明 airymax-status.desktop"
-    grep -qF 'desktop/airy_status.py' "${SPEC}" ||
-        bad "spec 未安装面板实现"
-    grep -qF '%{_bindir}/airy-status' "${SPEC}" ||
-        bad "spec 未建 /usr/bin/airy-status"
-    grep -qF 'applications/airymax-status.desktop' "${SPEC}" ||
-        bad "spec 未安装菜单项"
+    spec_has 'Source51:       airy_status.py' "spec 未声明 airy_status.py"
+    spec_has 'Source52:       airymax-status.desktop' \
+        "spec 未声明 airymax-status.desktop"
+    spec_has 'desktop/airy_status.py' "spec 未安装面板实现"
+    spec_has '%{_bindir}/airy-status' "spec 未建 /usr/bin/airy-status"
+    spec_has 'applications/airymax-status.desktop' "spec 未安装菜单项"
 }
 
 # chk_decl —— 声明面：实现、菜单项与打包三处必须同源。

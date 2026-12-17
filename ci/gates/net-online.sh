@@ -231,6 +231,42 @@ root_check()
     fi
 }
 
+probe_net()
+{
+    local addr="$1" src="$2" gw="$3"
+
+    if ! addr_ok "${addr}"; then
+        WHY="无 IPv4 地址（net.ipv4=${addr:-absent}）"
+        return 1
+    fi
+    if [ "${src}" != dhcp ]; then
+        WHY="地址非 DHCP 租约（net.src=${src:-absent}）"
+        return 1
+    fi
+    if ! is_v4 "${gw}"; then
+        WHY="无默认网关（net.gw=${gw:-absent}）"
+        return 1
+    fi
+}
+
+probe_dns()
+{
+    case "$1" in
+    ''|none|absent)
+        WHY="未取得 DNS（net.dns=${1:-absent}）"
+        return 1
+        ;;
+    esac
+}
+
+probe_ping()
+{
+    ping -c 1 -W 1 "$1" >/dev/null 2>&1 || {
+        WHY="网关不可达: $1"
+        return 1
+    }
+}
+
 # probe —— 一次联机判定；失败时把原因留在 WHY，由超时处一次性报出，
 # 避免轮询期间每秒刷一行。
 probe()
@@ -246,28 +282,9 @@ probe()
     src=$(field "${out}" net.src)
     gw=$(field "${out}" net.gw)
     dns=$(field "${out}" net.dns)
-    if ! addr_ok "${addr}"; then
-        WHY="无 IPv4 地址（net.ipv4=${addr:-absent}）"
-        return 1
-    fi
-    if [ "${src}" != dhcp ]; then
-        WHY="地址非 DHCP 租约（net.src=${src:-absent}）"
-        return 1
-    fi
-    if ! is_v4 "${gw}"; then
-        WHY="无默认网关（net.gw=${gw:-absent}）"
-        return 1
-    fi
-    case "${dns}" in
-    ''|none|absent)
-        WHY="未取得 DNS（net.dns=${dns:-absent}）"
-        return 1
-        ;;
-    esac
-    if ! ping -c 1 -W 1 "${gw}" >/dev/null 2>&1; then
-        WHY="网关不可达: ${gw}"
-        return 1
-    fi
+    probe_net "${addr}" "${src}" "${gw}" || return 1
+    probe_dns "${dns}" || return 1
+    probe_ping "${gw}" || return 1
     say "联机成立: ${addr} src=${src} gw=${gw} dns=${dns}"
     return 0
 }

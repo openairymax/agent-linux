@@ -261,19 +261,10 @@ push()
 # 件、清单与 tar 来自不同轮次）。删 tag 用 best-effort：删失败也必须失败
 # 退出，并把人工处置的命令打出来，不能留下一个「已知不可信」的 tag 让下
 # 一轮当命中用。
-pp_verify()
+pp_files()
 {
-    local layer="$1" got n=0 i base
-    if ! oras pull "${REF}:${TAG}" -o "${tmp}/back" >"${tmp}/back.log" 2>&1; then
-        cat "${tmp}/back.log" >&2
-        pp_revoke "回读拉取失败"
-        return 1
-    fi
-    got="$(sha256sum "${tmp}/back/payload.tar" 2>/dev/null | cut -d' ' -f1)"
-    if [ "${got}" != "${layer}" ]; then
-        pp_revoke "回读层摘要不符（本地 ${layer}，远端 ${got:-缺失}）"
-        return 1
-    fi
+    local layer="$1" n i base got
+
     mkdir -p "${tmp}/back/x"
     tar -xf "${tmp}/back/payload.tar" -C "${tmp}/back/x" ||
         {
@@ -295,6 +286,22 @@ pp_verify()
         fi
     done
     say "回读校验通过: ${REF}:${TAG}（${n} 个包，层 ${layer}）"
+}
+
+pp_verify()
+{
+    local layer="$1" got
+    if ! oras pull "${REF}:${TAG}" -o "${tmp}/back" >"${tmp}/back.log" 2>&1; then
+        cat "${tmp}/back.log" >&2
+        pp_revoke "回读拉取失败"
+        return 1
+    fi
+    got="$(sha256sum "${tmp}/back/payload.tar" 2>/dev/null | cut -d' ' -f1)"
+    if [ "${got}" != "${layer}" ]; then
+        pp_revoke "回读层摘要不符（本地 ${layer}，远端 ${got:-缺失}）"
+        return 1
+    fi
+    pp_files "${layer}"
 }
 
 pp_revoke()
@@ -320,11 +327,8 @@ pp_arch()
     return 1
 }
 
-# pp_get —— 拉取并解出载荷、读清单、过架构门；返回 1 表示回落上游求解
-# （原因已打印），返回 0 表示 ${tmp}/in/x 可用。
-pp_get()
+pp_pull()
 {
-    login
     if ! oras pull "${REF}:${TAG}" -o "${tmp}/in" >"${tmp}/in.log" 2>&1; then
         if grep -qiE 'not found|404|manifest unknown|NAME_UNKNOWN' \
             "${tmp}/in.log"; then
@@ -334,6 +338,14 @@ pp_get()
         cat "${tmp}/in.log" >&2
         die "oras 拉取失败: ${REF}:${TAG}"
     fi
+}
+
+# pp_get —— 拉取并解出载荷、读清单、过架构门；返回 1 表示回落上游求解
+# （原因已打印），返回 0 表示 ${tmp}/in/x 可用。
+pp_get()
+{
+    login
+    pp_pull || return 1
     [ -f "${tmp}/in/payload.tar" ] || die "制品缺少载荷层: ${REF}:${TAG}"
     mkdir -p "${tmp}/in/x"
     tar -xf "${tmp}/in/payload.tar" -C "${tmp}/in/x" ||

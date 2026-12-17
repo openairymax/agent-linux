@@ -183,24 +183,39 @@ src_spec()
     done
 }
 
-# src_reg REG SCHEMA_DIR —— 注册表与 schema 默认值只能指向台账内的文件。
-src_reg()
+# reg_names REG —— 注册表每条 entries 必须落在台账内。
+reg_names()
 {
-    local reg="$1" sch="$2" have n
+    local reg="$1" n
 
-    have=$(grep -cE '<filename>[^<]+</filename>' "${reg}" 2>/dev/null)
-    [ "${have:-0}" -eq "${COUNT}" ] ||
-        bad "registry/count: 应恰为 ${COUNT} 条（实为 ${have:-0}）"
     while IFS= read -r n; do
         has_name "${n##*/}" || bad "registry/entry: ${n##*/} 不在台账内"
     done < <(sed -n 's:.*<filename>\([^<]*\)</filename>.*:\1:p' \
         "${reg}" 2>/dev/null)
+}
+
+# reg_default REG SCHEMA_DIR —— schema 必须给出覆盖值且指向台账内文件。
+reg_default()
+{
+    local sch="$1" n
 
     n=$(sed -n "s/^picture-filename='\([^']*\)'$/\1/p" \
         "${sch}"/*.override 2>/dev/null | head -n 1)
     [ -n "${n}" ] || bad "schema/default: 无 picture-filename 覆盖"
     [ -z "${n}" ] || has_name "${n##*/}" ||
         bad "schema/default: ${n##*/} 不在台账内"
+}
+
+# src_reg REG SCHEMA_DIR —— 注册表与 schema 默认值只能指向台账内的文件。
+src_reg()
+{
+    local reg="$1" sch="$2" have
+
+    have=$(grep -cE '<filename>[^<]+</filename>' "${reg}" 2>/dev/null)
+    [ "${have:-0}" -eq "${COUNT}" ] ||
+        bad "registry/count: 应恰为 ${COUNT} 条（实为 ${have:-0}）"
+    reg_names "${reg}"
+    reg_default "${sch}"
 }
 
 # src_old DIR —— 旧别名不得复活：它只有一张图，会把默认壁纸变回改名后的
