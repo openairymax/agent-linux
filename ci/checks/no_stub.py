@@ -211,12 +211,18 @@ def chr_end(text: str, i: int) -> int | None:
     return i + 3 if text[i + 2:i + 3] == "'" else None
 
 
+def line_end(text: str, i: int) -> int:
+    hit = text.find("\n", i)
+    if hit < 0:
+        return len(text)
+    return hit
+
+
 def step(text: str, i: int) -> int:
     """i 处若起一段注释或字面量返回其结束位置，否则返回 i。"""
     ch = text[i]
     if text.startswith("//", i):
-        hit = text.find("\n", i)
-        return len(text) if hit < 0 else hit
+        return line_end(text, i)
     if text.startswith("/*", i):
         return block(text, i)
     if ch in '"rb':
