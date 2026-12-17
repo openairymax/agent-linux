@@ -611,13 +611,9 @@ t3_audio() {
 # CPUWeight 有两个合法取值：单元钉住的基线 50，与 coexist 在 CPU 争用下写
 # 入的运行时提升 200（X-05）。这里断言的是「运行时只出现这两个值」——把
 # 200 判负，等于让高负载下正确的保护行为变成开机失败。
-t4_slice() {
-    need systemctl || return $?
-    local tasks weight
-    expect "$(systemctl show "user@${UID}.service" -p Slice --value 2>/dev/null)" \
-        airymax-desktop.slice "user@ service slice" || return 1
-    expect "$(systemctl is-active airymax-desktop.slice 2>/dev/null)" \
-        active "slice state" || return 1
+# slice_cpu — 运行时 CPUWeight 只接受基线 50 与共存提升 200 两个取值（X-05）。
+slice_cpu() {
+    local weight
     weight="$(slice_prop CPUWeight)"
     case "${weight}" in
     50 | 200) ;;
@@ -626,12 +622,29 @@ t4_slice() {
         return 1
         ;;
     esac
-    expect "$(slice_prop IOWeight)" 50 "slice IOWeight" || return 1
+}
+
+# slice_tasks — TasksMax 必须是有限值，infinity 等于隔离没有上限。
+slice_tasks() {
+    local tasks
     tasks="$(slice_prop TasksMax)"
-    [ -n "${tasks}" ] && [ "${tasks}" != infinity ] || {
+    case "${tasks:-}" in
+    "" | infinity)
         echo "slice TasksMax: ${tasks:-unknown}"
         return 1
-    }
+        ;;
+    esac
+}
+
+t4_slice() {
+    need systemctl || return $?
+    expect "$(systemctl show "user@${UID}.service" -p Slice --value 2>/dev/null)" \
+        airymax-desktop.slice "user@ service slice" || return 1
+    expect "$(systemctl is-active airymax-desktop.slice 2>/dev/null)" \
+        active "slice state" || return 1
+    slice_cpu || return 1
+    expect "$(slice_prop IOWeight)" 50 "slice IOWeight" || return 1
+    slice_tasks
 }
 
 # T5: 内置壁纸（默认背景、集合大小与图像内容）
