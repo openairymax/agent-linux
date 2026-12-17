@@ -457,20 +457,27 @@ report()
     say "发行自证通过: ISO ${ISO_SUM} ↔ 内核 ${MAIN%.rpm} 共 ${#PAY_SUM[@]} 包"
 }
 
-proof()
+proof_args()
 {
     [ -n "${PAYLOAD}" ] || { err "--payload 必填"; exit "${EINVAL}"; }
     [ -n "${KRPM}" ] || { err "--kernel-rpms 必填"; exit "${EINVAL}"; }
     [ -n "${SPEC}" ] || SPEC="${ROOT}/distro/specs/kernel/${KPKG}.spec"
+}
 
+steps_run()
+{
+    local fn
+
+    for fn in "$@"; do
+        "${fn}" || exit 1
+    done
+}
+
+proof()
+{
+    proof_args
     iso_pick
-    iso_sum || exit 1
-    spec_read
-    load_rel
-    load_pay
-    check_trio || exit 1
-    check_pay || exit 1
-    check_nvr || exit 1
+    steps_run iso_sum spec_read load_rel load_pay check_trio check_pay check_nvr
     report
 }
 
