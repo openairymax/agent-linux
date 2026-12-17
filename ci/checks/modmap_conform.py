@@ -151,20 +151,19 @@ def diff(left: list[dict[str, str]], right: list[dict[str, str]]) -> list[str]:
             for a, b in zip(left, right) for key in FIELDS if a[key] != b[key]]
 
 
-def main() -> int:
-    """入口：比对册子与投影，再判十九行自洽。"""
-    ap = argparse.ArgumentParser(add_help=True)
-    ap.add_argument("--root", default="")
-    args = ap.parse_args()
-    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[2]
-    book = root / "system/tui/modmap.toml"
-    proj = root / "system/tui/crates/airy-adapters/src/modmap.rs"
-    for need in (book, proj):
-        if not need.exists():
-            say(f"缺少 {need}")
-            return EXIT_USAGE
-    left, right = load_toml(book), load_rust(proj)
-    bad = check(left, root) + diff(left, right)
+def inputs(root: Path) -> tuple[Path, Path]:
+    """册子与投影的路径。"""
+    return (root / "system/tui/modmap.toml",
+            root / "system/tui/crates/airy-adapters/src/modmap.rs")
+
+
+def missing(paths: tuple[Path, Path]) -> list[Path]:
+    """返回不在场的输入路径。"""
+    return [p for p in paths if not p.exists()]
+
+
+def report(left: list[dict[str, str]], bad: list[str]) -> int:
+    """输出比对结果并给出退出码。"""
     if bad:
         for line in bad:
             say(line)
@@ -172,6 +171,20 @@ def main() -> int:
     covered = sum(1 for r in left if r["scope"] == "covered")
     say(f"{len(left)} 条登记一致（covered {covered} / deferred {len(left) - covered}）")
     return EXIT_OK
+
+
+def main() -> int:
+    """入口：比对册子与投影，再判十九行自洽。"""
+    ap = argparse.ArgumentParser(add_help=True)
+    ap.add_argument("--root", default="")
+    args = ap.parse_args()
+    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[2]
+    book, proj = inputs(root)
+    for need in missing((book, proj)):
+        say(f"缺少 {need}")
+        return EXIT_USAGE
+    left, right = load_toml(book), load_rust(proj)
+    return report(left, check(left, root) + diff(left, right))
 
 
 if __name__ == "__main__":
