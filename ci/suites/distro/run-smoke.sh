@@ -890,16 +890,10 @@ t9_name() {
     expect_prefix "${name}" "${dist}" "os-release NAME"
 }
 
-# T9: 品牌（os-release 是发行版身份的唯一载体，桌面与会话代理都读它）
-t9_brand() {
-    local file="${SYSROOT}/etc/os-release" ver pretty dist name
-    [ -r "${file}" ] || {
-        echo "${file} unreadable"
-        return 1
-    }
-    expect "$(os_rel ID)" airymaxos "os-release ID" || return 1
-    expect "$(os_rel VERSION_CODENAME)" openairymax "os-release codename" ||
-        return 1
+# t9_brand_fmt：版本号、两层展示名与登录前品牌面（/etc/issue 首行）。
+t9_brand_fmt() {
+    local ver pretty dist name
+
     ver="$(os_rel VERSION_ID)"
     t9_ver "${ver}" || return 1
     pretty="$(os_rel PRETTY_NAME)"
@@ -909,8 +903,21 @@ t9_brand() {
     t9_name "${name}" "${dist}" || return 1
     # 登录前的品牌面与 os-release 同一事实源：/etc/issue 首行逐字等于
     # PRETTY_NAME。文件缺失时 sed 给出空串，由 expect 报出差异。
-    expect "$(sed -n 1p "${SYSROOT}/etc/issue")" "${pretty}" "issue 首行" ||
+    expect "$(sed -n 1p "${SYSROOT}/etc/issue")" "${pretty}" "issue 首行"
+}
+
+# T9: 品牌（os-release 是发行版身份的唯一载体，桌面与会话代理都读它）
+t9_brand() {
+    local file="${SYSROOT}/etc/os-release"
+
+    [ -r "${file}" ] || {
+        echo "${file} unreadable"
         return 1
+    }
+    expect "$(os_rel ID)" airymaxos "os-release ID" || return 1
+    expect "$(os_rel VERSION_CODENAME)" openairymax "os-release codename" ||
+        return 1
+    t9_brand_fmt
 }
 
 # T10: 分辨率（会话输出必须处于策略模式，策略单点在 display_mode.sh）
