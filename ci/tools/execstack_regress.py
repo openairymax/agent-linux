@@ -250,29 +250,41 @@ def prepare(tmp: str) -> str | None:
     return None
 
 
-def judge(why: str, loaded: bool, allow: bool) -> None:
-    """本机是 AirymaxOS 内核时的判据①②（含例外面）。"""
+def _expect_open(loaded: bool, why: str) -> None:
+    """登记放行的一侧：加载成功记观测，失败即判负。"""
+    if loaded:
+        say("已登记的可执行栈库放行")
+        return
+    fail(f"已登记的可执行栈库仍被拒: {why.splitlines()[0]}")
+
+
+def _load_line(why: str, loaded: bool, allow: bool) -> None:
+    """可执行栈库的载入判定：登记后必须放行，未登记必须权限拒绝。"""
     if allow:
-        if loaded:
-            say("已登记的可执行栈库放行")
-        else:
-            fail(f"已登记的可执行栈库仍被拒: {why.splitlines()[0]}")
+        _expect_open(loaded, why)
     elif loaded:
         fail("带可执行栈的库被放行，W^X 已失效")
-    elif not any(s in why for s in ENFORCED):
-        fail(f"库被拒但语义不是权限拒绝，判据不可信: {why}")
-    else:
+    elif any(s in why for s in ENFORCED):
         say(f"可执行栈库被拒: {why.splitlines()[0]}")
-    ok, why = mprot_wx(allow)
-    if ok:
-        say(f"mprotect(W→X) {why}")
     else:
-        fail(why)
-    ok, why = mmap_wx()
+        fail(f"库被拒但语义不是权限拒绝，判据不可信: {why}")
+
+
+def _step(ok: bool, msg: str, good: str) -> None:
+    """单个判据的落账：通过打观测行，失败按原因为负。"""
     if ok:
-        say("mmap(W|X) 放行")
+        say(good)
     else:
-        fail(why)
+        fail(msg)
+
+
+def judge(why: str, loaded: bool, allow: bool) -> None:
+    """本机是 AirymaxOS 内核时的判据①②（含例外面）。"""
+    _load_line(why, loaded, allow)
+    ok, said = mprot_wx(allow)
+    _step(ok, said, f"mprotect(W→X) {said}")
+    ok, said = mmap_wx()
+    _step(ok, said, "mmap(W|X) 放行")
 
 
 def probe(tmp: str, allow: bool) -> int:
