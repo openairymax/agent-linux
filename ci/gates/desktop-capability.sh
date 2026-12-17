@@ -65,17 +65,20 @@ opts_dir "$@"
 
 # 声明面 -------------------------------------------------------------------
 
-chk_pkg()
+chk_shebang()
 {
-    local script="$1/distro/desktop/xserver.sh"
+    local script="$1"
 
-    say "声明面 ${1}"
-    [ -f "${script}" ] || { bad "缺少 distro/desktop/xserver.sh"; return 0; }
-    sh -n "${script}" || bad "xserver.sh 语法不通过"
     [ "$(sed -n '1p' "${script}")" = '#!/bin/sh' ] ||
         bad "首行不是 /bin/sh shebang"
     [ -x "${script}" ] || bad "xserver.sh 不可执行"
     grep -q "${TAG}" "${script}" || bad "缺少 ${TAG} 标记"
+}
+
+chk_drv()
+{
+    local script="$1"
+
     if grep -nE 'TODO|FIXME' "${script}"; then
         bad "存在桩标记"
     fi
@@ -84,6 +87,17 @@ chk_pkg()
         grep -vE '^[0-9]+:[[:space:]]*#'; then
         bad "代码里硬编码了显卡型号"
     fi
+}
+
+chk_pkg()
+{
+    local script="$1/distro/desktop/xserver.sh"
+
+    say "声明面 ${1}"
+    [ -f "${script}" ] || { bad "缺少 distro/desktop/xserver.sh"; return 0; }
+    sh -n "${script}" || bad "xserver.sh 语法不通过"
+    chk_shebang "${script}"
+    chk_drv "${script}"
     grep -q 'seat_marker' "$1/ci/suites/distro/run-smoke.sh" ||
         bad "smoke T1 未核对驱动标记"
 }
