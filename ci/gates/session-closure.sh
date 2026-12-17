@@ -244,42 +244,52 @@ check_source()
 # VERSION_ID」；NAME 可以含中文，但不能进入任何 ASCII-only 通道。派生点
 # 缺失或有人把完整展示串抄进配方，都说明出现了第二个事实源——那正是
 # 「展示名与账户名不一致」这类现场缺陷的来源。
-brand_sso()
+brand_read()
 {
-    local d="$1"
-    local osrel="${d}/distro/release/os-release"
-    local spec="${d}/distro/specs/airymaxos-release.spec"
-    local iso="${d}/distro/scripts/build-iso.sh"
-    local pretty vid dist hits name
+    local osrel="$1"
 
-    [ -f "${osrel}" ] || { bad "brand/os-release: 缺少 ${osrel}"; return 0; }
-    pretty=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' "${osrel}")
-    vid=$(sed -n 's/^VERSION_ID="\(.*\)"$/\1/p' "${osrel}")
-    name=$(sed -n 's/^NAME="\(.*\)"$/\1/p' "${osrel}")
-    [ -n "${pretty}" ] || { bad "brand/os-release: 无 PRETTY_NAME"; return 0; }
-    [ -n "${vid}" ] || { bad "brand/os-release: 无 VERSION_ID"; return 0; }
+    [ -f "${osrel}" ] || { bad "brand/os-release: 缺少 ${osrel}"; return 1; }
+    BRAND_PRETTY=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' "${osrel}")
+    BRAND_VID=$(sed -n 's/^VERSION_ID="\(.*\)"$/\1/p' "${osrel}")
+    BRAND_NAME=$(sed -n 's/^NAME="\(.*\)"$/\1/p' "${osrel}")
+    [ -n "${BRAND_PRETTY}" ] || { bad "brand/os-release: 无 PRETTY_NAME"; return 1; }
+    [ -n "${BRAND_VID}" ] || { bad "brand/os-release: 无 VERSION_ID"; return 1; }
+}
 
-    dist="${pretty% *}"
+brand_shape()
+{
+    local dist="${BRAND_PRETTY% *}"
+
     # NAME 走的是与控制台同一条非 UTF-8 通道：openEuler 的
     # /etc/grub.d/10_linux 把 NAME 原样写进引导菜单标题，而 GRUB 只加载
     # 无 CJK 字形的 unicode.pf2。故 NAME 必须等于 ASCII 短名本身，不允许
     # 再挂人读后缀——285H 实测「开源极境」四字在菜单上整段不显示。
-    if [ "${name}" != "${dist}" ]; then
-        bad "brand/name: NAME「${name:-absent}」不等于短名「${dist}」"
-        return 0
+    if [ "${BRAND_NAME}" != "${dist}" ]; then
+        bad "brand/name: NAME「${BRAND_NAME:-absent}」不等于短名「${dist}」"
+        return 1
     fi
-    if [ "${pretty}" != "${dist} ${vid}" ]; then
-        bad "brand/pretty-shape: PRETTY_NAME「${pretty}」不等于「${dist} ${vid}」"
-        return 0
+    if [ "${BRAND_PRETTY}" != "${dist} ${BRAND_VID}" ]; then
+        bad "brand/pretty-shape: PRETTY_NAME「${BRAND_PRETTY}」不等于「${dist} ${BRAND_VID}」"
+        return 1
     fi
     printf '%s' "${dist}" | LC_ALL=C grep -qxE '[ -~]+' ||
         bad "brand/ascii: 短名「${dist}」含非 ASCII 或控制字符"
+}
 
+brand_sso()
+{
+    local d="$1"
+    local spec="${d}/distro/specs/airymaxos-release.spec"
+    local iso="${d}/distro/scripts/build-iso.sh"
+    local hits
+
+    brand_read "${d}/distro/release/os-release" || return 0
+    brand_shape || return 0
     want_text "${iso}" 'PRETTY_NAME' "brand/build-iso"
     want_text "${spec}" 'test "${airy_pretty}" = "${airy_dist} ${airy_vid}"' \
         "brand/spec-invariant"
 
-    hits=$(grep -rIlF -- "${pretty}" "${d}/distro/scripts" \
+    hits=$(grep -rIlF -- "${BRAND_PRETTY}" "${d}/distro/scripts" \
         "${d}/distro/specs" "${d}/distro/kickstart" \
         "${d}/distro/desktop" "${d}/ci/suites/distro" 2>/dev/null)
     [ -z "${hits}" ] || bad "brand/dup-literal: 展示串被写死在 ${hits}"
