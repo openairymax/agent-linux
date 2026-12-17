@@ -200,17 +200,33 @@ verify_tar()
     fi
 }
 
-snapshot()
+snap_prep()
 {
-    local name="agent-linux-${VER}-airy-defconfig.tar.xz"
-
     [ -d "${SRC}" ] || die "内核源码目录不存在: ${SRC}"
     epoch="${SOURCE_DATE_EPOCH:-0}"
     case "${epoch}" in
         ''|*[!0-9]*) die "SOURCE_DATE_EPOCH 须为非负整数: ${epoch}" ;;
     esac
     mkdir -p "${OUT}" || die "无法创建输出目录: ${OUT}"
+}
 
+snap_pack()
+{
+    local name="$1"
+
+    build_tar "${STAGE}" "${OUT}/${name}" || exit 1
+    build_tar "${STAGE}" "${TWIN}/${name}" || exit 1
+    cmp -s "${OUT}/${name}" "${TWIN}/${name}" ||
+        die "${name} 两次打包不一致（确定性被破坏）"
+    verify_tar "${OUT}/${name}" || exit 1
+    say "${name} $(wc -c <"${OUT}/${name}") 字节 $(sha256sum "${OUT}/${name}" | cut -d' ' -f1)"
+}
+
+snapshot()
+{
+    local name="agent-linux-${VER}-airy-defconfig.tar.xz"
+
+    snap_prep
     STAGE="$(mktemp -d)"
     TWIN="$(mktemp -d)"
 
@@ -220,12 +236,7 @@ snapshot()
     endgroup
 
     group "Pack snapshot"
-    build_tar "${STAGE}" "${OUT}/${name}" || exit 1
-    build_tar "${STAGE}" "${TWIN}/${name}" || exit 1
-    cmp -s "${OUT}/${name}" "${TWIN}/${name}" ||
-        die "${name} 两次打包不一致（确定性被破坏）"
-    verify_tar "${OUT}/${name}" || exit 1
-    say "${name} $(wc -c <"${OUT}/${name}") 字节 $(sha256sum "${OUT}/${name}" | cut -d' ' -f1)"
+    snap_pack "${name}"
     endgroup
 }
 
