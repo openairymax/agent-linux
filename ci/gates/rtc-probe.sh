@@ -217,14 +217,17 @@ blocks()
                     return substr(a[i], length(key) + 2)
             return ""
         }
+        function state_of() {
+            if (!end) return "incomplete"
+            if (con == "") return "unjudged"
+            if (con == "SKIP") return "skip"
+            if (con == "SLOW") return "slow"
+            if (ms + 0 > deflim + 0) return "silent"
+            return "ok"
+        }
         function flush() {
             if (!blk) return
-            if (!end) st = "incomplete"
-            else if (con == "") st = "unjudged"
-            else if (con == "SKIP") st = "skip"
-            else if (con == "SLOW") st = "slow"
-            else if (ms + 0 > deflim + 0) st = "silent"
-            else st = "ok"
+            st = state_of()
             printf "%d %s %s %s %s\n", blk, st,
                 (ms == "" ? 0 : ms), (lim == "" ? deflim : lim),
                 (rsn == "" ? "-" : rsn)
