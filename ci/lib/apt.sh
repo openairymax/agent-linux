@@ -60,21 +60,35 @@ _apt_run()
 # 「no longer signed」并令 update 整轮退 100，连 Ubuntu 源里的交叉工具链也
 # 一起装不上。本仓依赖全部来自发行版归档，update 时把该第三方源隔离到临时
 # sourceparts：不改宿主 /etc/apt，也不吞掉归档源自身的失败。
+_apt_skip()
+{
+    local f="$1" name="$2"
+
+    if [ "${GITHUB_ACTIONS:-}" = true ] &&
+        grep -qs 'packages\.microsoft\.com' "${f}"; then
+        _apt_note "跳过托管 runner 的第三方源（不可达会令 update 整轮失败）: ${name}"
+        return 0
+    fi
+    return 1
+}
+
+_apt_link()
+{
+    local f="$1" dst="$2" name="${1##*/}"
+
+    _apt_skip "${f}" "${name}" && return 0
+    ln -s "${f}" "${dst}/${name}"
+}
+
 _apt_srcparts()
 {
-    local src="$1" dst="$2" f name
+    local src="$1" dst="$2" f
 
     mkdir -p "${dst}" || return 1
     [ -d "${src}" ] || return 0
     for f in "${src}"/*.list "${src}"/*.sources; do
         [ -f "${f}" ] || continue
-        name="${f##*/}"
-        if [ "${GITHUB_ACTIONS:-}" = true ] &&
-            grep -qs 'packages\.microsoft\.com' "${f}"; then
-            _apt_note "跳过托管 runner 的第三方源（不可达会令 update 整轮失败）: ${name}"
-            continue
-        fi
-        ln -s "${f}" "${dst}/${name}" || return 1
+        _apt_link "${f}" "${dst}" || return 1
     done
 }
 

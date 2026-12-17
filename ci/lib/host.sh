@@ -48,9 +48,18 @@ FREE_TARGETS=(
 #
 # 只在 GITHUB_ACTIONS=true 时执行：这些路径属于宿主自己的安装，本地开发者
 # 不该因为跑一次门禁就被删掉 /usr/share/dotnet。
+free_report()
+{
+    local tmp="$1" elapsed path
+
+    while read -r elapsed path; do
+        say "  ${elapsed}s ${path}"
+    done < <(sort -rn "${tmp}")
+}
+
 free_disk()
 {
-    local before after gained tmp path elapsed spent pid
+    local before after gained tmp path spent pid
     local -a pids=()
 
     if [ "${GITHUB_ACTIONS:-}" != true ]; then
@@ -76,9 +85,7 @@ free_disk()
 
     after="$(avail_kb)"
     gained=$(( (after - before) / 1024 ))
-    while read -r elapsed path; do
-        say "  ${elapsed}s ${path}"
-    done < <(sort -rn "${tmp}")
+    free_report "${tmp}"
     rm -f "${tmp}"
     say "清理释放 ${gained} MiB（/${after} MiB 可用）"
     df -h /
@@ -131,6 +138,13 @@ uefi_fw_code()
 # 托管 runner 的 /dev/kvm 存在但默认只有 root 可读写。可写时直接使用，
 # 不可写再尝试 chmod；两处都失败不算错误——install-test.sh 会自行回退
 # TCG，只是耗时上升。
+kvm_state()
+{
+    [ -r /dev/kvm ] && [ -w /dev/kvm ] && return 0
+    sudo -n chmod 666 /dev/kvm 2>/dev/null || return 2
+    return 1
+}
+
 enable_kvm()
 {
     # 跨架构没有可用的 KVM：x86 宿主上的 aarch64 只能走 TCG。先判这一条，
@@ -144,11 +158,10 @@ enable_kvm()
         warn "/dev/kvm 不可用，回退 TCG（耗时显著上升）"
         return 0
     fi
-    if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-        say "KVM 可用（权限已满足）"
-    elif sudo -n chmod 666 /dev/kvm 2>/dev/null; then
-        say "KVM 可用（已放开权限）"
-    else
-        warn "/dev/kvm 存在但不可授权，回退 TCG"
-    fi
+    kvm_state
+    case "$?" in
+    0) say "KVM 可用（权限已满足）" ;;
+    1) say "KVM 可用（已放开权限）" ;;
+    *) warn "/dev/kvm 存在但不可授权，回退 TCG" ;;
+    esac
 }

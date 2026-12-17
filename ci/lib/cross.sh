@@ -53,6 +53,17 @@ cross_ready()
     [ "${crt}" != Scrt1.o ] && [ -f "${crt}" ]
 }
 
+cross_install()
+{
+    local pkgs="$1"
+
+    # shellcheck source=apt.sh
+    . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/apt.sh"
+    note "补齐交叉工具链：${pkgs}"
+    # shellcheck disable=SC2086  # 包名按空格拆分是本表的接口约定
+    apt_sync && apt_install ${pkgs}
+}
+
 # cross_ensure TRIPLE —— 工具链不就绪时按登记表装机，装完复判。
 cross_ensure()
 {
@@ -63,11 +74,7 @@ cross_ensure()
     cross_ready "${ld}" && return 0
     pkgs="$(cross_pkgs "$1")" ||
         die "未登记目标 $1 的宿主包（见 cross_pkgs）"
-    # shellcheck source=apt.sh
-    . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/apt.sh"
-    note "补齐交叉工具链：${pkgs}"
-    # shellcheck disable=SC2086  # 包名按空格拆分是本表的接口约定
-    apt_sync && apt_install ${pkgs} ||
+    cross_install "${pkgs}" ||
         die "交叉工具链安装失败（${pkgs}）"
     cross_ready "${ld}" ||
         die "交叉工具链不完整：${ld} 解析不到目标启动文件（${pkgs}）"

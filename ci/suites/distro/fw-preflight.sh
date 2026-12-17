@@ -155,18 +155,28 @@ ft_one()
 
 # 一遍名字集。ft_names 只数目录步的条目，与实现侧统计口径一致；跳过规则
 # 也在这里落地，被跳过的名字不计数——它既没建成也不该算进「名单有几个」。
+ft_skip()
+{
+    case "$1" in
+    '' | /* | */) return 0 ;;
+    esac
+    return 1
+}
+
+ft_fail()
+{
+    ft_bad=$(( ft_bad + 1 ))
+    [ -n "${ft_why}" ] || ft_why="$1:$2:${ft_err}"
+}
+
 ft_pass()
 {
     ft_rel=
     while IFS= read -r ft_rel; do
-        [ -n "${ft_rel}" ] || continue
-        case "${ft_rel}" in
-        /* | */) continue ;;
-        esac
+        ft_skip "${ft_rel}" && continue
         [ "$2" = dir ] && ft_names=$(( ft_names + 1 ))
         ft_one "$1" "${ft_rel}" "$2" && continue
-        ft_bad=$(( ft_bad + 1 ))
-        [ -n "${ft_why}" ] || ft_why="$2:${ft_rel}:${ft_err}"
+        ft_fail "$2" "${ft_rel}"
     done <"$3"
 }
 
