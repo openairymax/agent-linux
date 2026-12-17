@@ -230,20 +230,26 @@ case_s2()
     s2_ready "${base}"
 }
 
-case_s3()
+# s3_ready：GUI 转 TUI 后的就绪断言（boot-tui 接管前台且 tpgid 为主进程）。
+s3_ready()
 {
     local pid tpgid
 
-    wait_idle 150 || { bad 3 GUI转TUI "上一事务未落定"; return; }
-    need_gui || { bad 3 GUI转TUI "无法进入 gui"; return; }
-    "$BIN" tui >/dev/null 2>&1 || { bad 3 GUI转TUI "提交失败"; return; }
-    wait_mode tui 40 || { bad 3 GUI转TUI "mode 未变: $(mode)"; return; }
     active boot-tui.service || { bad 3 GUI转TUI "boot-tui 未 active"; return; }
     pid=$(systemctl show -p MainPID --value boot-tui.service)
     tpgid=$(ps -o tpgid= -p "${pid}" 2>/dev/null | tr -d ' ')
     [ "${tpgid}" = "${pid}" ] || { bad 3 GUI转TUI "tpgid ${tpgid}≠${pid}"; return; }
     [ "$(fg)" = 1 ] || { bad 3 GUI转TUI "前台 $(fg)≠1"; return; }
     ok 3 GUI转TUI
+}
+
+case_s3()
+{
+    wait_idle 150 || { bad 3 GUI转TUI "上一事务未落定"; return; }
+    need_gui || { bad 3 GUI转TUI "无法进入 gui"; return; }
+    "$BIN" tui >/dev/null 2>&1 || { bad 3 GUI转TUI "提交失败"; return; }
+    wait_mode tui 40 || { bad 3 GUI转TUI "mode 未变: $(mode)"; return; }
+    s3_ready
 }
 
 case_s4()
