@@ -231,44 +231,68 @@ ready()
     return 1
 }
 
+# cap_for IDX —— 计算当前镜像的下载时限：扣除后续每项各自保留的地板秒数，
+# 并限制在上限内；不足 60 秒时返回失败，调用方据此停止本轮抓取。
+cap_for()
+{
+    local idx="$1" left cap
+
+    left=$(( deadline - $(date +%s) ))
+    # 后续每项各留 FLOOR 秒：先下的大件不得把后面的挤成零头。
+    cap=$(( left - FLOOR * (total - idx - 1) ))
+    [ "${cap}" -ge 60 ] || return 1
+    if [ "${cap}" -gt "${CAP}" ]; then
+        cap="${CAP}"
+    fi
+    printf '%s\n' "${cap}"
+}
+
+# pull_mirror URL NAME WANT CAP —— 从单个镜像源下载并核对摘要；
+# 命中时落盘并返回 0，摘要不符或下载失败则清理残片并返回 1。
+pull_mirror()
+{
+    local url="${1%/}/${3}/${2}" name="$2" want="$4" cap="$5"
+    local got
+
+    group "fetch ${url} (max ${cap}s)"
+    if curl -fL --progress-bar -C - \
+        --connect-timeout 20 --max-time "${cap}" \
+        --retry 2 --retry-delay 5 --retry-all-errors \
+        --speed-limit 102400 --speed-time 30 \
+        -o "${DIR}/${name}.part" "${url}"; then
+        got="$(sha256sum "${DIR}/${name}.part" | cut -d' ' -f1)"
+        if [ "${got}" = "${want}" ]; then
+            mv "${DIR}/${name}.part" "${DIR}/${name}"
+            say "${name}: sha256 ${got} ok"
+            endgroup
+            return 0
+        fi
+        warn "${url} 摘要不符: ${got}"
+        rm -f "${DIR}/${name}.part"
+    else
+        warn "${url} 下载失败"
+    fi
+    endgroup
+    return 1
+}
+
 fetch()
 {
     local name="$1" path="$2" want="$3" idx="$4"
-    local url got left cap
+    local url cap
 
     ready "${name}" "${want}" && return 0
     # 只有真要触网才探测：全部命中缓存时不为排序多花一秒。
     [ "${PROBED}" = 1 ] || apply_probe
 
     for url in "${MIRRORS[@]}"; do
-        left=$(( deadline - $(date +%s) ))
-        # 后续每项各留 FLOOR 秒：先下的大件不得把后面的挤成零头。
-        cap=$(( left - FLOOR * (total - idx - 1) ))
-        if [ "${cap}" -lt 60 ]; then
+        if ! cap="$(cap_for "${idx}")"; then
             warn "预算不足以保住后续地板，放弃 ${name}"
             break
         fi
-        [ "${cap}" -gt "${CAP}" ] && cap=${CAP}
-        url="${url%/}/${path}/${name}"
-        group "fetch ${url} (max ${cap}s)"
-        if curl -fL --progress-bar -C - \
-            --connect-timeout 20 --max-time "${cap}" \
-            --retry 2 --retry-delay 5 --retry-all-errors \
-            --speed-limit 102400 --speed-time 30 \
-            -o "${DIR}/${name}.part" "${url}"; then
-            got="$(sha256sum "${DIR}/${name}.part" | cut -d' ' -f1)"
-            if [ "${got}" = "${want}" ]; then
-                mv "${DIR}/${name}.part" "${DIR}/${name}"
-                say "${name}: sha256 ${got} ok"
-                endgroup
-                return 0
-            fi
-            warn "${url} 摘要不符: ${got}"
-            rm -f "${DIR}/${name}.part"
-        else
-            warn "${url} 下载失败"
+        if pull_mirror "${url}" "${name}" "${path}" "${want}" "${cap}"; then
+            return 0
         fi
-        endgroup
     done
 
     err "${name} 在所有镜像源均不可得"
