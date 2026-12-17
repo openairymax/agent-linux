@@ -107,16 +107,18 @@ def check_agree(line, raw):
     return 0
 
 
+MODES = {"line": (1, check_line), "json": (1, check_json),
+         "agree": (2, check_agree)}
+
+
 def main(argv):
     mode = argv[1] if len(argv) > 1 else ""
-    if mode == "line" and len(argv) == 3:
-        return check_line(argv[2])
-    if mode == "json" and len(argv) == 3:
-        return check_json(argv[2])
-    if mode == "agree" and len(argv) == 4:
-        return check_agree(argv[2], argv[3])
-    print("用法: accel_contract.py (line|json|agree) ...", file=sys.stderr)
-    return 2
+    args = argv[2:]
+    spec = MODES.get(mode)
+    if spec is None or len(args) != spec[0]:
+        print("用法: accel_contract.py (line|json|agree) ...", file=sys.stderr)
+        return 2
+    return spec[1](*args)
 
 
 if __name__ == "__main__":
