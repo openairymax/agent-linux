@@ -416,6 +416,49 @@ OUT
 out="$(run)"
 check "here-string 不吃掉后续分支" 1 "$?" "${out}" "quality/cc: "
 
+# 顶层 heredoc（没有外层 shell 函数包裹）同样按数据整段跳过：脚本把内嵌
+# python 写在顶层时，正文里的 `await_quiet()` 调用行会被当成函数定义，后续
+# 关键字全记到它头上（run-field.sh 实测虚增）。正文里的假定义必须放行且不
+# 进基线，收束后的真函数照常计量。
+seed
+run --update >/dev/null
+cat >"${FX}/top.sh" <<'OUT'
+#!/usr/bin/env bash
+main "$@"
+python3 - <<'PY'
+def wait_quiet():
+    pass
+
+wait_quiet()
+if one
+if two
+if three
+if four
+if five
+if six
+if seven
+if eight
+if nine
+if ten
+if eleven
+PY
+real()
+{
+    echo real
+}
+OUT
+out="$(run)"
+check "顶层 heredoc 正文不计入度量" 0 "$?" "${out}" "棘轮通过"
+out="$(run --update)"
+check "含顶层 heredoc 的文件可建档" 0 "$?" "${out}" "基线已写入"
+if grep -q '"wait_quiet"' "${BASE}"; then
+    bad "顶层 heredoc 正文里的调用行被登记为函数"
+else
+    ok "顶层 heredoc 正文里的调用行不进基线"
+fi
+out="$(run)"
+check "顶层 heredoc 收束后的真函数仍参与度量" 0 "$?" "${out}" "棘轮通过"
+
 if [ "${fails}" -eq 0 ]; then
     printf 'ok   %s\n' "quality-metrics 回归全部通过"
 else

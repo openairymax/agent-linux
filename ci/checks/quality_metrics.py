@@ -244,6 +244,8 @@ def sh_funcs(path):
             name, cc, state = hit.group(1), 1, None
             continue
         if name is None:
+            if not line.lstrip().startswith("#"):
+                sh_line(line, None, here)
             continue
         if line.startswith("}"):
             out.append((name, cc))
