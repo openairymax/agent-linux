@@ -104,6 +104,29 @@ wait_mode()
     return 1
 }
 
+# wait_reset：清掉两路切换单元的 failed 状态，避免污染 is-active 判据。
+wait_reset()
+{
+    local unit
+
+    for unit in airy-session-switch@gui.service airy-session-switch@tui.service; do
+        systemctl reset-failed "${unit}" >/dev/null 2>&1
+    done
+}
+
+# wait_clear：两路切换单元都不在跑且无存活锁时为真。
+wait_clear()
+{
+    local unit holder
+
+    for unit in airy-session-switch@gui.service airy-session-switch@tui.service; do
+        systemctl is-active --quiet "${unit}" && return 1
+    done
+    holder=$(cat "${DIR}/.switching" 2>/dev/null)
+    [ -n "${holder}" ] && [ -d "/proc/${holder}" ] && return 1
+    return 0
+}
+
 # wait_idle [秒]：等上一个切换事务落定后再开下一个用例。
 #
 # 判据是「没有切换单元在 active/activating」且「没有存活锁」。门禁自己会
@@ -113,19 +136,11 @@ wait_mode()
 # 输出，且 S-8 的同名 transient 单元需要清掉才能复用。
 wait_idle()
 {
-    local left=${1:-150} unit holder busy
+    local left=${1:-150}
 
-    for unit in airy-session-switch@gui.service airy-session-switch@tui.service; do
-        systemctl reset-failed "${unit}" >/dev/null 2>&1
-    done
+    wait_reset
     while [ "${left}" -gt 0 ]; do
-        busy=0
-        for unit in airy-session-switch@gui.service airy-session-switch@tui.service; do
-            systemctl is-active --quiet "${unit}" && busy=1
-        done
-        holder=$(cat "${DIR}/.switching" 2>/dev/null)
-        [ -n "${holder}" ] && [ -d "/proc/${holder}" ] && busy=1
-        [ "${busy}" -eq 0 ] && return 0
+        wait_clear && return 0
         sleep 1
         left=$((left - 1))
     done
