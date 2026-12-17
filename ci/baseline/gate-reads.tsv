@@ -29,6 +29,7 @@ build-budget	-
 build-drift	-
 build-provenance	distro
 c-verify	kernel
+cache-prune	-
 card-budget	system
 channel-fetch	system
 channel-publish	-

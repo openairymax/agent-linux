@@ -154,6 +154,12 @@ jobs:
             img_sha256: 'a050f3dd9015badab7bc6802076b6331fd606cc0c7459363f01a7a389d744dae'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
+    # 清理旧代闭包缓存条目需要删除 Actions 缓存（actions: write）；权限按
+    # job 收口，accept 腿仍保持顶层声明的读权限与包写权限。
+    permissions:
+      contents: read
+      actions: write
+      packages: write
     steps:
       # 子模块按需取：递归 checkout 要把九棵树全拉下来，其中 kernel 1.5G，
       # 而组装只有「不复用 Release 内核包」时才读它，其余六棵在组装链里
@@ -397,6 +403,16 @@ jobs:
         id: poolstate
         if: always()
         run: ci/ci.sh pool-state --dir "$RUNNER_TEMP/closure-cache"
+
+      # 旧代缓存不会因新键保存而自动退场：摘要一变就落到新键，上一代仍占
+      # 着配额，越限后由 LRU 决定去留，被逐出的可能恰是刚恢复过的介质缓存
+      # （run 49910554333）。保存前先删本架构同一闭包定义前缀下的旧条目，
+      # 保留本次待保存的新键；其他架构与介质、工具链缓存不在前缀内。
+      - name: Prune stale closure cache entries
+        if: success() && steps.poolstate.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ci/ci.sh cache-prune --repo "$GITHUB_REPOSITORY" --prefix "closure-${{ matrix.arch }}-${{ hashFiles('distro/repo/mirrors.list', 'distro/kickstart/airymaxos-workstation.ks') }}-" --keep "closure-${{ matrix.arch }}-${{ hashFiles('distro/repo/mirrors.list', 'distro/kickstart/airymaxos-workstation.ks') }}-${{ steps.poolstate.outputs.digest }}"
 
       # 保存键与上面的恢复键、payload-seed 的恢复键同形：架构、闭包定义摘要
       # （镜像根表 + 配方）、池内容摘要。缺了架构这两段，保存下来的池在任何
