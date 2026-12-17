@@ -834,6 +834,16 @@ def _helper_job(spec: Mapping[str, Any], man: Mapping[str, Any],
     return problems
 
 
+def _selfhost_on(man: Mapping[str, Any],
+                 job: Mapping[str, Any]) -> set[str]:
+    """job 的 runs-on 上命中的托管 runner 标签。"""
+    runner = man.get("runner") or {}
+    hosted = set(runner.get("labels") or [])
+    if runner.get("label"):
+        hosted.add(runner["label"])
+    return _runs_labels(job.get("runs-on")) & hosted
+
+
 def _selfhost_probs(spec: Mapping[str, Any], key: str,
                     man: Mapping[str, Any],
                     job: Mapping[str, Any]) -> list[str]:
@@ -850,11 +860,7 @@ def _selfhost_probs(spec: Mapping[str, Any], key: str,
         return []
     if not entry.get("requires_self_hosted"):
         return []
-    runner = man.get("runner") or {}
-    hosted = set(runner.get("labels") or [])
-    if runner.get("label"):
-        hosted.add(runner["label"])
-    hits = _runs_labels(job.get("runs-on")) & hosted
+    hits = _selfhost_on(man, job)
     if not hits:
         return []
     return [f"{key} 需 self-hosted runner，{spec['name']} 仍跑在 "
