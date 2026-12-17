@@ -415,26 +415,15 @@ want_closure()
     esac
 }
 
-media_args()
+# media_repos — 组装 ISO 载荷仓库与附加项。--skip-rpms/--skip-kernel 只抑制
+# "构建"，不抑制"载荷"：产物目录里已有的包仍须进 ISO，否则闭包求解找不到
+# airymaxos-system 之类的本地包，复跑就会退化成必须全量重建。
+media_repos()
 {
     local a
-    MEDIA_ARGS=(--iso "${ISO_BASE}" --ks "${KS}" --arch "${ARCH}")
-    if [ "${PROFILE}" = desktop ]; then
-        MEDIA_ARGS+=(--out "${OUT}/desktop")
-    else
-        MEDIA_ARGS+=(--out "${OUT}" --require airymaxos-kernel \
-            --require airymaxos-kernel-core \
-            --require airymaxos-kernel-modules)
-    fi
-    if want_closure; then
-        MEDIA_ARGS+=(--closure)
-    fi
     for a in "${RPMS_DIRS[@]}"; do
         MEDIA_ARGS+=(--rpms "$a")
     done
-    # --skip-rpms/--skip-kernel 只抑制"构建"，不抑制"载荷"。产物目录里已有
-    # 的包仍须进 ISO，否则闭包求解找不到 airymaxos-system 之类的本地包，
-    # 复跑就会退化成必须全量重建。
     if [ -d "${OUT}/rpms/RPMS" ]; then
         MEDIA_ARGS+=(--rpms "${OUT}/rpms/RPMS")
     fi
@@ -446,6 +435,29 @@ media_args()
     for a in "${ADDS[@]}"; do
         MEDIA_ARGS+=(--add "$a")
     done
+}
+
+# media_out — desktop 剖面产出到独立子目录；minimal 复用输出根，并显式声明
+# 内核三包为必需载荷，缺包时在组装前失败而不是装出一张不能启动的盘。
+media_out()
+{
+    if [ "${PROFILE}" = desktop ]; then
+        MEDIA_ARGS+=(--out "${OUT}/desktop")
+    else
+        MEDIA_ARGS+=(--out "${OUT}" --require airymaxos-kernel \
+            --require airymaxos-kernel-core \
+            --require airymaxos-kernel-modules)
+    fi
+}
+
+media_args()
+{
+    MEDIA_ARGS=(--iso "${ISO_BASE}" --ks "${KS}" --arch "${ARCH}")
+    media_out
+    if want_closure; then
+        MEDIA_ARGS+=(--closure)
+    fi
+    media_repos
 }
 
 iso_build()
