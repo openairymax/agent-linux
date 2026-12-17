@@ -51,39 +51,59 @@ opts_tree "$@"
 
 bad() { err "$*"; FAILS=$((FAILS + 1)); }
 
-# load_lock FILE —— 解析台账。packages 段每条两行（name + sha256），条数
-# 必须恰为 COUNT；upstream 段是拒绝清单。解析失败不短路，后续判据仍会
-# 各自报出缺失项。
-load_lock()
+# lock_init —— 每次解析前清空三段集合与当前段标记。
+lock_init()
 {
-    local f="$1" line sect=""
-
     NAMES=()
     SHAS=()
     UPN=()
-    [ -f "${f}" ] || { bad "lockfile: 缺少 ${f}"; return 0; }
-    while IFS= read -r line; do
-        case "${line}" in
-            packages:*) sect=packages ;;
-            upstream:*) sect=upstream ;;
-            "  - name: "*)
-                [ "${sect}" = packages ] &&
-                    NAMES+=("${line#  - name: }")
-                ;;
-            "    sha256: "*)
-                [ "${sect}" = packages ] &&
-                    SHAS+=("${line#    sha256: }")
-                ;;
-            "  - "*)
-                [ "${sect}" = upstream ] && UPN+=("${line#  - }")
-                ;;
-        esac
-    done <"${f}"
+    SECT=""
+}
+
+# lock_line LINE —— 按当前段把一行归入 packages 或 upstream；段标记随
+# 命中段头更新，后续行沿用同一标记。
+lock_line()
+{
+    case "$1" in
+        packages:*) SECT=packages ;;
+        upstream:*) SECT=upstream ;;
+        "  - name: "*)
+            [ "${SECT}" = packages ] &&
+                NAMES+=("${1#  - name: }")
+            ;;
+        "    sha256: "*)
+            [ "${SECT}" = packages ] &&
+                SHAS+=("${1#    sha256: }")
+            ;;
+        "  - "*)
+            [ "${SECT}" = upstream ] && UPN+=("${1#  - }")
+            ;;
+    esac
+}
+
+# lock_fit —— packages 段的 name 与 sha256 条数必须同为 COUNT。
+lock_fit()
+{
     if [ "${#NAMES[@]}" -ne "${COUNT}" ] ||
         [ "${#SHAS[@]}" -ne "${COUNT}" ]; then
         bad "lockfile: 集合应恰为 ${COUNT} 条" \
             "（name=${#NAMES[@]} sha=${#SHAS[@]}）"
     fi
+}
+
+# load_lock FILE —— 解析台账。packages 段每条两行（name + sha256），条数
+# 必须恰为 COUNT；upstream 段是拒绝清单。解析失败不短路，后续判据仍会
+# 各自报出缺失项。
+load_lock()
+{
+    local f="$1" line
+
+    lock_init
+    [ -f "${f}" ] || { bad "lockfile: 缺少 ${f}"; return 0; }
+    while IFS= read -r line; do
+        lock_line "${line}"
+    done <"${f}"
+    lock_fit
 }
 
 # has_name NAME —— 名称是否在台账内；注册表与默认值共用这一处成员判定。
