@@ -205,20 +205,9 @@ chan_arch()
 # 清单只在取到装配轮制品之后才在场，预发布没有清单，缺省即跳过。清单按
 # 架构分名，逐份与同架构的内核主包对账：一份清单只声明一台架构的载荷，
 # 拿别的架构的包去比，要么比出「分叉」，要么把两台架构的凭证混为一谈。
-chan_pin()
+chan_want()
 {
-    local chan arch hit want got
-
-    while IFS= read -r chan; do
-        [ -n "${chan}" ] || continue
-        arch="$(chan_arch "${chan}")" ||
-            { err "无法从文件名判定架构: ${chan##*/}"; return 1; }
-        hit="$(walk -name "${KPKG}-[0-9]*.${arch}.rpm" | sort)"
-        [ -n "${hit}" ] ||
-            { err "有 ${chan##*/} 但缺 ${arch} 内核主包"; return 1; }
-        [ "$(printf '%s\n' "${hit}" | wc -l)" -eq 1 ] ||
-            { err "${arch} 内核主包不唯一"; return 1; }
-        want="$(python3 - "${chan}" <<'PY'
+    python3 - "$1" <<'PY'
 import json, sys
 try:
     print(json.load(open(sys.argv[1], encoding="utf-8"))["kernel"]["sha256"])
@@ -226,11 +215,33 @@ except Exception as exc:
     print("%s 读不出 kernel.sha256: %s" % (sys.argv[1].rsplit("/", 1)[-1], exc))
     sys.exit(1)
 PY
-)" || { err "${want}"; return 1; }
-        got="$(sha256sum "${hit}" | cut -d' ' -f1)"
-        [ "${got}" = "${want}" ] ||
-            { err "内核包与 ${chan##*/} 分叉: ${hit##*/} ${got} != ${want}"; return 1; }
-        say "内核包与通道清单同字节: ${hit##*/}"
+}
+
+chan_one()
+{
+    local chan="$1" arch hit want got
+
+    arch="$(chan_arch "${chan}")" ||
+        { err "无法从文件名判定架构: ${chan##*/}"; return 1; }
+    hit="$(walk -name "${KPKG}-[0-9]*.${arch}.rpm" | sort)"
+    [ -n "${hit}" ] ||
+        { err "有 ${chan##*/} 但缺 ${arch} 内核主包"; return 1; }
+    [ "$(printf '%s\n' "${hit}" | wc -l)" -eq 1 ] ||
+        { err "${arch} 内核主包不唯一"; return 1; }
+    want="$(chan_want "${chan}")" || { err "${want}"; return 1; }
+    got="$(sha256sum "${hit}" | cut -d' ' -f1)"
+    [ "${got}" = "${want}" ] ||
+        { err "内核包与 ${chan##*/} 分叉: ${hit##*/} ${got} != ${want}"; return 1; }
+    say "内核包与通道清单同字节: ${hit##*/}"
+}
+
+chan_pin()
+{
+    local chan
+
+    while IFS= read -r chan; do
+        [ -n "${chan}" ] || continue
+        chan_one "${chan}" || return 1
     done < <(walk -name 'channel*.json' | sort)
     return 0
 }
