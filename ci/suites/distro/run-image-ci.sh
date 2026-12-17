@@ -257,13 +257,18 @@ chk_iso()
         die "基础 ISO 不存在: ${ISO_BASE}"
 }
 
+no_iso()
+{
+    [ -z "${ISO}" ] && [ -z "${ISO_BASE}" ]
+}
+
 # 组装与装机两条腿各自需要 ISO；跳过组装只能靠显式 --iso 补位。
 chk_need()
 {
-    if [ "${SKIP_ISO}" -eq 0 ] && [ -z "${ISO}" ] && [ -z "${ISO_BASE}" ]; then
+    if [ "${SKIP_ISO}" -eq 0 ] && no_iso; then
         die "需要 --iso 或 --iso-base（或显式 --skip-iso）"
     fi
-    if [ "${SKIP_INSTALL}" -eq 0 ] && [ -z "${ISO}" ] && [ -z "${ISO_BASE}" ]; then
+    if [ "${SKIP_INSTALL}" -eq 0 ] && no_iso; then
         die "装机段需要可用 ISO"
     fi
 }
@@ -535,10 +540,15 @@ iso_locate()
     [ -f "${ISO}" ] || return 1
 }
 
+iso_prebuilt()
+{
+    [ "${SKIP_ISO}" -eq 1 ] || [ -n "${ISO}" ]
+}
+
 stage_iso()
 {
     local dir log="${LOGS}/build-desktop.log"
-    if [ "${SKIP_ISO}" -eq 1 ] || [ -n "${ISO}" ]; then
+    if iso_prebuilt; then
         tap_skip 3 "iso assembly" "prebuilt"
         ROWS+=("iso=skip")
         return 0
@@ -680,6 +690,12 @@ hit_row()
     printf 'hit closure=%s/%s pct=%s\n' "$h" "$t" "$p"
 }
 
+manifest_iso()
+{
+    [ -n "${ISO}" ] && [ -f "${ISO}" ] || return 0
+    printf 'iso %s %s\n' "${ISO_SUM}" "$(basename "${ISO}")"
+}
+
 manifest()
 {
     local row sde bid total=0
@@ -703,9 +719,7 @@ manifest()
         done
         printf 'time accounted=%d\n' "${total}"
         hit_row
-        if [ -n "${ISO}" ] && [ -f "${ISO}" ]; then
-            printf 'iso %s %s\n' "${ISO_SUM}" "$(basename "${ISO}")"
-        fi
+        manifest_iso
         if [ "${FAIL}" -eq 0 ]; then
             printf 'result=pass\n'
         else
