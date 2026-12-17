@@ -223,20 +223,35 @@ def sh_emit(out, name, cc):
     out.append((name, cc))
 
 
+def sh_here(line, here):
+    """消费一行 heredoc 正文；该行仍属正文时返回 True。"""
+    if not here:
+        return False
+    if sh_end(line, here[0]):
+        here.pop(0)
+    return True
+
+
+def sh_scan(line, state, here):
+    """跳过整行注释后解析一行，返回 (shell 代码, 跨行引号状态)。"""
+    if line.lstrip().startswith("#"):
+        return "", state
+    return sh_line(line, state, here)
+
+
 def sh_funcs(path):
     """行内关键字近似；`}` 顶格行视为函数结束，避免把尾部调用段计入最后一个函数。
 
     heredoc 正文整段跳过：正文是数据不是脚本，里面既可能有 `name()` 形态的
     说明或调用行（会被当成函数定义，凭空多出函数名），也可能有内嵌 python／
     awk 的 `if`／`&&`（会被记到外层函数头上，att_facts 因此虚增 5 点）。
-    正文之外的部分照旧按行计数，`cat <<EOF` 那一行仍在代码里。
+    正文之外的部分照旧按行计数，`cat <<EOF` 那一行仍在代码里。开头与
+    函数体之外的两处注释判断统一由 sh_scan 承担。
     """
     out, name, cc, state, here = [], None, 1, None, []
     text = path.read_text(encoding="utf-8", errors="replace")
     for line in text.splitlines():
-        if here:
-            if sh_end(line, here[0]):
-                here.pop(0)
+        if sh_here(line, here):
             continue
         hit = SH_DEF.match(line)
         if hit:
@@ -244,16 +259,14 @@ def sh_funcs(path):
             name, cc, state = hit.group(1), 1, None
             continue
         if name is None:
-            if not line.lstrip().startswith("#"):
-                sh_line(line, None, here)
+            sh_scan(line, None, here)
             continue
         if line.startswith("}"):
             out.append((name, cc))
             name, cc, state = None, 1, None
             continue
-        if not line.lstrip().startswith("#"):
-            code, state = sh_line(line, state, here)
-            cc += len(SH_STEP.findall(code))
+        code, state = sh_scan(line, state, here)
+        cc += len(SH_STEP.findall(code))
     sh_emit(out, name, cc)
     return out
 
