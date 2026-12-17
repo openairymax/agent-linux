@@ -215,11 +215,11 @@ sparse_checked()
     say "sparse 通过（${objs} 个 Airymax 目标，${hit} 条告警均已登记评估）"
 }
 
-run_sparse()
+# sparse_objs — 收集 Airymax 目录下已有目标文件的源与被检目标，写入调用
+# 方的 srcs 与 objs 数组。
+sparse_objs()
 {
-    local log="${LOG:-sparse.log}"
-    local objs=() srcs=()
-    local c seen
+    local d c
 
     for d in "${AIRY_DIRS[@]}"; do
         [ -d "${d}" ] || continue
@@ -229,6 +229,15 @@ run_sparse()
             objs+=("${c%.c}.o")
         done < <(find "${d}" -name '*.c')
     done
+}
+
+run_sparse()
+{
+    local log="${LOG:-sparse.log}"
+    local objs=() srcs=()
+    local seen
+
+    sparse_objs
     # 没有目标文件说明参考构建没跑或产物被清掉了。此时 sparse 一个文件都
     # 不碰，是最危险的假绿，必须显式失败。
     [ "${#objs[@]}" -gt 0 ] || die "找不到已编译的 Airymax 目标文件，先跑 kernel-refbuild.sh"
