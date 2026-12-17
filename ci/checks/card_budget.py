@@ -171,23 +171,31 @@ def report(judged: int, skipped: int, bad: list[str], err: int) -> int:
     return int(bool(bad))
 
 
+def _sources(opt) -> tuple[int, list[str]]:
+    """把选项展开成提交列表；缺对象、取不到范围与空范围各有出口。"""
+    label = opt.range or opt.commit
+    if not label:
+        print("card-budget: 未指定判定对象，逐卡判定由作者给出提交或范围",
+              file=sys.stderr)
+        return NA, []
+    shas = revs(opt.root, opt)
+    if shas is None:
+        print(f"card-budget: 取不到提交范围: {label}", file=sys.stderr)
+        return EINVAL, []
+    if not shas:
+        print(f"card-budget: 范围内没有提交: {opt.range}", file=sys.stderr)
+        return NA, []
+    return 0, shas
+
+
 def main() -> int:
     opt = opts()
     bad_arg = bounds(opt)
     if bad_arg is not None:
         return bad_arg
-    if not opt.commit and not opt.range:
-        print("card-budget: 未指定判定对象，逐卡判定由作者给出提交或范围",
-              file=sys.stderr)
-        return NA
-    shas = revs(opt.root, opt)
-    if shas is None:
-        print(f"card-budget: 取不到提交范围: {opt.range or opt.commit}",
-              file=sys.stderr)
-        return EINVAL
-    if not shas:
-        print(f"card-budget: 范围内没有提交: {opt.range}", file=sys.stderr)
-        return NA
+    rc, shas = _sources(opt)
+    if rc:
+        return rc
     return report(*scan(opt, shas))
 
 
