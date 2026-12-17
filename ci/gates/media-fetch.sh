@@ -27,6 +27,13 @@
 #   * --skip 按介质名整项剔除，空值视为不跳过：调用方可以无条件传一项跳过
 #     名单，由值本身决定是否生效。非空却没命中任何介质判参数错，避免名单
 #     写错时静默多下一件；剔除后一件不剩同样判错。
+#   * 首次真要触网前用 distro/tools/mirror_probe.py 对候选根抽样测速，按
+#     实测吞吐降序重排：镜像表行序是人工写的，首行跨洋源实测 0.76 MiB/s，
+#     1.6 GiB 介质要下 35 分钟（run 49910554333 缓存被驱逐后的重下）。与
+#     闭包求解共用同一份探测与同一张镜像表。探测是优化而非前提：工具缺失、
+#     无 python3、无输出或输出集合与候选不一致时保持原序；非 http(s) 根不
+#     参与探测并排在探测结果之后。MEDIA_PROBE=0 关闭，MEDIA_PROBE_TOOL 与
+#     MEDIA_PROBE_TIME 可覆盖工具路径与单根超时。
 #
 # 退出码: 0 全部介质就绪；1 任一介质在所有源不可得；5 参数不满足。
 # ===========================================================================
@@ -37,6 +44,9 @@ readonly EINVAL=5
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/log.sh"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 readonly MIRROR_LIST="${ROOT}/distro/repo/mirrors.list"
+readonly PROBE_ON="${MEDIA_PROBE:-1}"
+readonly PROBE_TOOL="${MEDIA_PROBE_TOOL:-${ROOT}/distro/tools/mirror_probe.py}"
+readonly PROBE_TIME="${MEDIA_PROBE_TIME:-6}"
 
 DIR=""
 BUDGET=2700
@@ -45,6 +55,7 @@ FLOOR=600
 MIRRORS=()
 SKIPS=()
 ITEMS=()
+PROBED=0
 
 usage()
 {
@@ -131,8 +142,8 @@ drop_skips()
 [ "${#ITEMS[@]}" -gt 0 ] || { err "所有介质都被 --skip 排除"; exit "${EINVAL}"; }
 
 if [ "${#MIRRORS[@]}" -eq 0 ]; then
-    # 顺序即优先级：官方源优先，跨洋链路停滞时自动落到国内镜像。镜像根
-    # 只在 distro/repo/mirrors.list 声明一次，装机镜像与闭包收割读同一份。
+    # 镜像根只在 distro/repo/mirrors.list 声明一次，装机镜像与闭包收割读
+    # 同一份；表内行序只是候选集，真正尝试顺序由首次触网前的探测决定。
     [ -f "$MIRROR_LIST" ] || die "镜像根表缺失: $MIRROR_LIST"
     mapfile -t MIRRORS < <(sed -e 's/#.*//' -e 's/[[:space:]]//g' \
         "$MIRROR_LIST" | grep -v '^$' || true)
@@ -144,6 +155,55 @@ mkdir -p "${DIR}"
 
 deadline=$(( $(date +%s) + BUDGET ))
 total=$(( ${#ITEMS[@]} / 3 ))
+
+# 只探测 http(s) 根：探测工具按 repo 根抽样，其余协议不参与也不丢项。
+http_roots()
+{
+    local u
+
+    for u in "${MIRRORS[@]}"; do
+        case "${u}" in
+            http://*|https://*) printf '%s\n' "${u}" ;;
+        esac
+    done
+}
+
+probe_ready()
+{
+    [ "${PROBE_ON}" = 1 ] || return 1
+    [ -f "${PROBE_TOOL}" ] || return 1
+    command -v python3 >/dev/null 2>&1
+}
+
+# 探测输出只用于重排，不用于删减：输出集合必须与候选集合相等，否则保持
+# 原序。未参与探测的非 http(s) 根接在探测结果之后。
+apply_probe()
+{
+    local -a roots=() order=() rest=()
+    local out src dst
+
+    PROBED=1
+    [ "${#MIRRORS[@]}" -gt 1 ] || return 0
+    probe_ready || return 0
+    mapfile -t roots < <(http_roots)
+    [ "${#roots[@]}" -gt 1 ] || return 0
+
+    say "按实测吞吐重排镜像根（${#roots[@]} 个候选）"
+    out="$(python3 "${PROBE_TOOL}" --timeout "${PROBE_TIME}" "${roots[@]}")" || :
+    [ -n "${out}" ] || return 0
+    src="$(printf '%s\n' "${roots[@]}" | sort)"
+    dst="$(printf '%s\n' "${out}" | sort)"
+    [ "${src}" = "${dst}" ] || return 0
+
+    mapfile -t order < <(printf '%s\n' "${out}")
+    mapfile -t rest < <(printf '%s\n' "${MIRRORS[@]}" |
+        grep -vE '^https?://' || true)
+    if [ "${#rest[@]}" -gt 0 ]; then
+        MIRRORS=("${order[@]}" "${rest[@]}")
+    else
+        MIRRORS=("${order[@]}")
+    fi
+}
 
 # 落地目录本身即缓存：摘要相符就复用，不再触网。
 ready()
@@ -167,6 +227,8 @@ fetch()
     local url got left cap
 
     ready "${name}" "${want}" && return 0
+    # 只有真要触网才探测：全部命中缓存时不为排序多花一秒。
+    [ "${PROBED}" = 1 ] || apply_probe
 
     for url in "${MIRRORS[@]}"; do
         left=$(( deadline - $(date +%s) ))
