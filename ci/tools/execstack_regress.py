@@ -216,13 +216,17 @@ def mprot_wx(allow: bool) -> tuple[bool, str]:
     return False, f"mprotect(W→X) 以 errno={err} 失败，不是拒绝语义"
 
 
+def regular_file(path: str) -> bool:
+    return not os.path.islink(path) and os.path.isfile(path)
+
+
 def scan_tree(root: str) -> int:
     """遍历目录，逐条列出 RWE 的 ELF；返回命中数。"""
     hits = 0
     for base, _dirs, files in os.walk(root):
         for name in sorted(files):
             path = os.path.join(base, name)
-            if os.path.islink(path) or not os.path.isfile(path):
+            if not regular_file(path):
                 continue
             rwe, why = elf_stack(path)
             if rwe is None:
