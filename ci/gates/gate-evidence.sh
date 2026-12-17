@@ -91,24 +91,35 @@ pick_run()
     printf '%s\n' "${id}"
 }
 
+# art_pick DIR I RID —— 匹配第 I 个制品：命中时输出编号并返回 0；
+# 名称不匹配返回 1；已过保留期则告警并返回 2。
+art_pick()
+{
+    local dir="$1" i="$2" rid="$3" out="$1/artifacts.json" name exp
+
+    name="$(field "${out}" "artifacts.${i}.name" 2>/dev/null)" || return 1
+    [ "${name}" = "${ART}" ] || return 1
+    exp="$(field "${out}" "artifacts.${i}.expired" 2>/dev/null)" || exp="False"
+    if [ "${exp}" = "True" ]; then
+        err "制品 ${ART} 已过保留期（运行 ${rid}）"
+        return 2
+    fi
+    field "${out}" "artifacts.${i}.id"
+}
+
 # pick_art DIR RUNID —— 输出该运行的制品号；缺件或已过期输出空串。
 pick_art()
 {
-    local dir="$1" rid="$2" out="$1/artifacts.json" code n i name exp
+    local dir="$1" rid="$2" out="$1/artifacts.json" code n i
 
     code="$(api "${API}/repos/${REPO}/actions/runs/${rid}/artifacts?per_page=100" "${out}")"
     [ "${code}" = "200" ] || { err "读取制品列表失败: HTTP ${code}"; return 1; }
     n="$(field "${out}" total_count 2>/dev/null)" || n=0
     for ((i = 0; i < n; i++)); do
-        name="$(field "${out}" "artifacts.${i}.name" 2>/dev/null)" || continue
-        [ "${name}" = "${ART}" ] || continue
-        exp="$(field "${out}" "artifacts.${i}.expired" 2>/dev/null)" || exp="False"
-        if [ "${exp}" = "True" ]; then
-            err "制品 ${ART} 已过保留期（运行 ${rid}）"
-            return 0
-        fi
-        field "${out}" "artifacts.${i}.id"
-        return 0
+        art_pick "${dir}" "${i}" "${rid}"
+        case $? in
+            0|2) return 0 ;;
+        esac
     done
     err "运行 ${rid} 没有 ${ART} 制品"
     return 0
