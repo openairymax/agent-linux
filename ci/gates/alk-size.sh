@@ -44,22 +44,30 @@ usage()
 EOF
 }
 
+need_val()
+{
+    [ -n "${2:-}" ] || { err "$1 需要值"; exit "${EINVAL}"; }
+}
+
+check_args()
+{
+    [ -n "${CAND}" ] || { err "缺少 --cand"; exit "${EINVAL}"; }
+    [ -n "${BASE}" ] || [ -n "${BASE_SIZE}" ] ||
+        { err "缺少 --base 或 --base-size"; exit "${EINVAL}"; }
+}
+
 parse_args()
 {
     while [ "$#" -gt 0 ]; do
         case "$1" in
-        --base) BASE="${2:-}"; shift 2 || shift ;;
-        --base-size) BASE_SIZE="${2:-}"; shift 2 || shift ;;
-        --cand) CAND="${2:-}"; shift 2 || shift ;;
+        --base) need_val "$1" "${2:-}"; BASE="$2"; shift 2 ;;
+        --base-size) need_val "$1" "${2:-}"; BASE_SIZE="$2"; shift 2 ;;
+        --cand) need_val "$1" "${2:-}"; CAND="$2"; shift 2 ;;
         -h | --help) usage; exit 0 ;;
         *) err "未知参数: $1"; usage >&2; exit "${EINVAL}" ;;
         esac
     done
-    [ -n "${CAND}" ] || { err "缺少 --cand"; exit "${EINVAL}"; }
-    if [ -z "${BASE}" ] && [ -z "${BASE_SIZE}" ]; then
-        err "缺少 --base 或 --base-size"
-        exit "${EINVAL}"
-    fi
+    check_args
 }
 
 # 镜像名按架构产物与发行包两种布局依次尝试；-f 判定的是普通文件，
