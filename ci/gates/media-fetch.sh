@@ -177,25 +177,35 @@ probe_ready()
 
 # 探测输出只用于重排，不用于删减：输出集合必须与候选集合相等，否则保持
 # 原序。未参与探测的非 http(s) 根接在探测结果之后。
+same_set()
+{
+    [ "$(printf '%s\n' "$1" | sort)" = "$(printf '%s\n' "$2" | sort)" ]
+}
+
+# 探测候选并校验集合守恒；退出码 3 只声明「没有根达标」，输出仍可用。
+probe_run()
+{
+    local -a roots=()
+
+    mapfile -t roots < <(http_roots)
+    [ "${#roots[@]}" -gt 1 ] || return 1
+    say "按实测吞吐重排镜像根（${#roots[@]} 个候选）"
+    PROBE_OUT="$(python3 "${PROBE_TOOL}" --timeout "${PROBE_TIME}" \
+        "${roots[@]}")" || :
+    [ -n "${PROBE_OUT}" ] || return 1
+    same_set "$(printf '%s\n' "${roots[@]}")" "${PROBE_OUT}"
+}
+
 apply_probe()
 {
-    local -a roots=() order=() rest=()
-    local out src dst
+    local -a order=() rest=()
 
     PROBED=1
     [ "${#MIRRORS[@]}" -gt 1 ] || return 0
     probe_ready || return 0
-    mapfile -t roots < <(http_roots)
-    [ "${#roots[@]}" -gt 1 ] || return 0
+    probe_run || return 0
 
-    say "按实测吞吐重排镜像根（${#roots[@]} 个候选）"
-    out="$(python3 "${PROBE_TOOL}" --timeout "${PROBE_TIME}" "${roots[@]}")" || :
-    [ -n "${out}" ] || return 0
-    src="$(printf '%s\n' "${roots[@]}" | sort)"
-    dst="$(printf '%s\n' "${out}" | sort)"
-    [ "${src}" = "${dst}" ] || return 0
-
-    mapfile -t order < <(printf '%s\n' "${out}")
+    mapfile -t order < <(printf '%s\n' "${PROBE_OUT}")
     mapfile -t rest < <(printf '%s\n' "${MIRRORS[@]}" |
         grep -vE '^https?://' || true)
     if [ "${#rest[@]}" -gt 0 ]; then
