@@ -86,10 +86,8 @@ parse_args()
     done
 }
 
-check_args()
+check_stage()
 {
-    [ -n "${TAG}" ] || { err "缺少 --tag"; exit "${EINVAL}"; }
-    [ -n "${REPO}" ] || { err "缺少 --repo（或 GITHUB_REPOSITORY）"; exit "${EINVAL}"; }
     case "${STAGE}" in
     hold|promote|check) ;;
     *) err "--stage 只能是 hold / promote / check: ${STAGE}"; exit "${EINVAL}" ;;
@@ -98,6 +96,10 @@ check_args()
     ''|held|latest|prerelease) ;;
     *) err "--expect 只能是 held / latest / prerelease: ${EXPECT}"; exit "${EINVAL}" ;;
     esac
+}
+
+check_write()
+{
     if [ "${STAGE}" = promote ] && [ -z "${EVIDENCE}" ]; then
         err "promote 必须给 --evidence（B 轮验收的 TAP 或串口日志）"
         exit "${EINVAL}"
@@ -107,6 +109,14 @@ check_args()
         err "写操作需要 TOKEN / GITHUB_TOKEN"
         exit "${EINVAL}"
     fi
+}
+
+check_args()
+{
+    [ -n "${TAG}" ] || { err "缺少 --tag"; exit "${EINVAL}"; }
+    [ -n "${REPO}" ] || { err "缺少 --repo（或 GITHUB_REPOSITORY）"; exit "${EINVAL}"; }
+    check_stage
+    check_write
 }
 
 # 页面对象的四个字段一次取出，后续断言都基于同一份 JSON。
