@@ -182,17 +182,29 @@ chk_ks()
     done
 }
 
+chk_obs_emit()
+{
+    local k
+
+    for k in rtc.device rtc.name rtc.epoch rtc.drift rtc.hctosys; do
+        grep -qF "emit ${k} " "${OBS}" || bad "观察面缺少 ${k}"
+    done
+}
+
+chk_obs_wire()
+{
+    grep -qE '^        rtc\) rtc_report ;;$' "${OBS}" ||
+        bad "观察面未把 rtc 接入主题分发"
+    grep -q '主题: .*rtc' "${OBS}" || bad "观察面用法未列出 rtc 主题"
+}
+
 chk_obs()
 {
     [ -r "${OBS}" ] || { bad "缺少 ${OBS#"${TREE}"/}"; return 0; }
     sh -n "${OBS}" || bad "观察面语法不通过"
     grep -qxF 'rtc_report() {' "${OBS}" || bad "观察面缺少 rtc_report"
-    for k in rtc.device rtc.name rtc.epoch rtc.drift rtc.hctosys; do
-        grep -qF "emit ${k} " "${OBS}" || bad "观察面缺少 ${k}"
-    done
-    grep -qE '^        rtc\) rtc_report ;;$' "${OBS}" ||
-        bad "观察面未把 rtc 接入主题分发"
-    grep -q '主题: .*rtc' "${OBS}" || bad "观察面用法未列出 rtc 主题"
+    chk_obs_emit
+    chk_obs_wire
 }
 
 chk_decl()
