@@ -110,49 +110,62 @@ report()
     done
 }
 
-main()
+# 读入清单实测合计与逐段耗时；清单缺失或尚未进入计时阶段直接以 0 退出。
+read_inputs()
 {
-    local acc need rest
-    parse_args "$@"
     if [ ! -f "${MANIFEST}" ]; then
         say "无组装清单（assemble 未产出），跳过预算核对: ${MANIFEST}"
         exit 0
     fi
-    acc="$(sed -n 's/^time accounted=\([0-9]\+\)$/\1/p' "${MANIFEST}" |
+    ACC="$(sed -n 's/^time accounted=\([0-9]\+\)$/\1/p' "${MANIFEST}" |
         tail -n 1)"
     ROWS=()
     mapfile -t ROWS < <(segs)
-    if [ "${#ROWS[@]}" -eq 0 ] && [ -z "${acc}" ]; then
+    if [ "${#ROWS[@]}" -eq 0 ] && [ -z "${ACC}" ]; then
         say "清单无段耗时（组装未进入计时阶段），跳过预算核对"
         exit 0
     fi
-    if [ -z "${acc}" ]; then
+    if [ -z "${ACC}" ]; then
         err "清单缺少 time accounted= 行，无法核对预算: ${MANIFEST}"
         exit 5
     fi
-    declare -gA BASE=() SRC=()
-    load_ledger
-    BASE_SUM=0
-    MISS=0
-    report
+}
+
+# 打印合计并核对余量；有段未入账或余量不足时以 1 退出。
+check_total()
+{
+    local need rest
+
     # 上取整：(acc × 6) / 5 在整数域等价于 acc × 1.2，避免引入浮点。
-    need=$(( (acc * 6 + 4) / 5 ))
+    need=$(( (ACC * 6 + 4) / 5 ))
     if [ -n "${SUMMARY}" ]; then
         printf '| **合计** | **%s** | **%s** | 需 ≥ %s |\n' \
-            "${acc}" "${BASE_SUM}" "${need}" >>"${SUMMARY}"
+            "${ACC}" "${BASE_SUM}" "${need}" >>"${SUMMARY}"
     fi
     printf '合计: 实测 %ss，台账 %ss，需 ≥ %ss（实测 × 1.2）\n' \
-        "${acc}" "${BASE_SUM}" "${need}"
+        "${ACC}" "${BASE_SUM}" "${need}"
     if [ "${MISS}" -ne 0 ]; then
         err "AIRY-BUILD-BUDGET 有段未在台账登记，合计无处可算"
         exit 1
     fi
     if [ "${BASE_SUM}" -lt "${need}" ]; then
-        err "AIRY-BUILD-BUDGET ledger=${BASE_SUM}s need=${need}s actual=${acc}s"
+        err "AIRY-BUILD-BUDGET ledger=${BASE_SUM}s need=${need}s actual=${ACC}s"
         exit 1
     fi
-    rest=$((BASE_SUM - acc))
+    rest=$((BASE_SUM - ACC))
     say "预算足额：台账 ${BASE_SUM}s ≥ ${need}s，未用余量 ${rest}s"
+}
+
+main()
+{
+    parse_args "$@"
+    read_inputs
+    declare -gA BASE=() SRC=()
+    load_ledger
+    BASE_SUM=0
+    MISS=0
+    report
+    check_total
     exit 0
 }
 
