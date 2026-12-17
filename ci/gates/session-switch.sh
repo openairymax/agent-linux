@@ -205,20 +205,29 @@ case_s1()
     ok 1 幂等
 }
 
-case_s2()
+# s2_ready <base>：GUI 切换后的就绪断言（新就绪标记、boot-tui 退出、
+# 前台 VT 与座位 TTY 一致）。
+s2_ready()
 {
-    local base tty
+    local tty
 
-    wait_idle 150 || { bad 2 TUI转GUI "上一事务未落定"; return; }
-    base=$(mark)
-    "$BIN" gui >/dev/null 2>&1 || { bad 2 TUI转GUI "提交失败"; return; }
-    wait_mode gui 120 || { bad 2 TUI转GUI "mode 未变: $(mode)"; return; }
-    [ "$(mark)" -gt "${base}" ] || { bad 2 TUI转GUI "无新就绪标记"; return; }
+    [ "$(mark)" -gt "$1" ] || { bad 2 TUI转GUI "无新就绪标记"; return; }
     active boot-tui.service && { bad 2 TUI转GUI "boot-tui 仍 active"; return; }
     tty=$(tty_of)
     [ -n "${tty}" ] || { bad 2 TUI转GUI "无座位 TTY"; return; }
     [ "$(fg)" = "${tty#tty}" ] || { bad 2 TUI转GUI "前台 $(fg)≠${tty#tty}"; return; }
     ok 2 TUI转GUI
+}
+
+case_s2()
+{
+    local base
+
+    wait_idle 150 || { bad 2 TUI转GUI "上一事务未落定"; return; }
+    base=$(mark)
+    "$BIN" gui >/dev/null 2>&1 || { bad 2 TUI转GUI "提交失败"; return; }
+    wait_mode gui 120 || { bad 2 TUI转GUI "mode 未变: $(mode)"; return; }
+    s2_ready "${base}"
 }
 
 case_s3()
