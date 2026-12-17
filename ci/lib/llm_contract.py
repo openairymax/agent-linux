@@ -33,6 +33,14 @@ BLOCK = "blocked by "
 LAST = "status"
 
 
+def _row_shape(row):
+    if sorted(row) != ROW_FIELDS:
+        sys.exit("%s: 元素字段 %r 偏离契约"
+                 % (row.get("name"), sorted(row)))
+    if not isinstance(row["ok"], bool):
+        sys.exit("%s: ok 必须是布尔值" % row["name"])
+
+
 def _shape(obj, names):
     """顶层字段、逐项顺序与逐项形状；任一不符即停在这里。"""
     if sorted(obj) != TOP_FIELDS:
@@ -42,11 +50,7 @@ def _shape(obj, names):
     if got != names:
         sys.exit("检查项顺序 %r 偏离契约" % got)
     for row in rows:
-        if sorted(row) != ROW_FIELDS:
-            sys.exit("%s: 元素字段 %r 偏离契约"
-                     % (row.get("name"), sorted(row)))
-        if not isinstance(row["ok"], bool):
-            sys.exit("%s: ok 必须是布尔值" % row["name"])
+        _row_shape(row)
     return rows
 
 

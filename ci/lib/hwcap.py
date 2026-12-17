@@ -258,20 +258,28 @@ def as_json(rows, summary, need, accept, missing):
     }, ensure_ascii=False)
 
 
+def _class_line(cid, verdict, evidence, note):
+    label = "N/A" if verdict == "n/a" else verdict.upper()
+    line = "CLASS %s %s %s" % (cid, label, evidence)
+    if note:
+        line += " note=%s" % note
+    return line
+
+
+def _select_line(accept, missing):
+    if accept:
+        return "SELECT machine accept"
+    return "SELECT machine reject missing=" + ",".join(missing)
+
+
 def as_text(rows, summary, need, accept, missing):
     """行式形态：每类一行，末尾两行为汇总与选机结论。"""
     for cid, verdict, evidence, note in rows:
-        label = "N/A" if verdict == "n/a" else verdict.upper()
-        line = "CLASS %s %s %s" % (cid, label, evidence)
-        if note:
-            line += " note=%s" % note
-        print(line)
+        print(_class_line(cid, verdict, evidence, note))
     print("HW-MATRIX pass=%d na=%d fail=%d"
           % (summary["pass"], summary["n/a"], summary["fail"]))
     if need:
-        print("SELECT machine %s%s"
-              % ("accept" if accept else "reject",
-                 "" if accept else " missing=" + ",".join(missing)))
+        print(_select_line(accept, missing))
 
 
 def _tally(rows):

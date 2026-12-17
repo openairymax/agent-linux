@@ -45,15 +45,23 @@ def _pairs(raw):
     return got, [item.split("=", 1) for item in got]
 
 
+def _pair_flag(pair):
+    return pair[1] if len(pair) == 2 else ""
+
+
+def _check_pairs(pairs):
+    for pair in pairs:
+        flag = _pair_flag(pair)
+        if flag not in FLAGS:
+            _fail("状态 %r 不是 present/absent" % flag)
+
+
 def check_line(raw):
     """行式：四段、顺序、状态取值与 CPU 恒在。"""
     got, pairs = _pairs(raw)
     if [pair[0] for pair in pairs] != WANT:
         _fail("后端顺序偏离契约: %r" % raw)
-    for pair in pairs:
-        flag = pair[1] if len(pair) == 2 else ""
-        if flag not in FLAGS:
-            _fail("状态 %r 不是 present/absent" % flag)
+    _check_pairs(pairs)
     if got[-1] != "cpu=present":
         _fail("CPU 后端必须恒为 present")
     return 0

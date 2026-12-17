@@ -81,6 +81,14 @@ def tail_bad(blob, size):
     return ""
 
 
+def _pkcs7_bad(signer, key_id) -> str:
+    return "bad-pkcs7" if signer or key_id else ""
+
+
+def _note_bad(signer, key_id) -> str:
+    return "" if signer and key_id else "bad-note"
+
+
 def id_bad(ident, signer, key_id):
     """签名构型：PKCS#7 不带名字，NOTE 构型必须两者俱全。
 
@@ -89,9 +97,9 @@ def id_bad(ident, signer, key_id):
     构型之外的取值只可能来自损坏或伪造的尾部，单独成码以免混进上面两类。
     """
     if ident == PKCS7:
-        return "bad-pkcs7" if signer or key_id else ""
+        return _pkcs7_bad(signer, key_id)
     if ident == NOTE:
-        return "" if signer and key_id else "bad-note"
+        return _note_bad(signer, key_id)
     return "bad-id-type"
 
 
