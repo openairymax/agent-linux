@@ -1400,11 +1400,17 @@ t16_obs_cli() {
     rm -rf "${tmp}"
 }
 
-t16_obs_tools() {
-    local out tmp tool
+t16_need_tools() {
+    local tool
+
     for tool in airy-bench airy-observe airy-demo airy-token airy-mem airy-perf; do
         need "${tool}" || return 1
     done
+}
+
+t16_checks() {
+    local out tmp
+
     want_ok airy-bench --check || return 1
     want_ok airy-demo --check || return 1
     out=$(run_out airy-observe --static --root "${SYSROOT:-/}") || return 1
@@ -1413,6 +1419,11 @@ t16_obs_tools() {
     # 返回空集而不是错误，把「未创建」当故障会让首装机器上的观测命令全部失败。
     # perf 的报告输入不存在仍是错误，退出码 4。
     t16_obs_cli "${tmp}" || return 1
+}
+
+t16_obs_tools() {
+    t16_need_tools || return 1
+    t16_checks || return 1
     printf 'bench=ok demo=ok observe=ok token=ok mem=ok perf=ok\n'
 }
 
