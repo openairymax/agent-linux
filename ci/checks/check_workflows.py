@@ -1230,7 +1230,7 @@ def check_ref_kind(name: str, text: str) -> list[str]:
     return errors
 
 
-def _before_checkout(rows: list[tuple[int, str]]) -> list[tuple[int, str]]:
+def _pre_ckout(rows: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """作业步骤里 checkout 之前的那一段；没有 checkout 时取全部。"""
     cut = next(
         (i for i, (_, s) in enumerate(rows)
@@ -1247,7 +1247,7 @@ def check_order(name: str, text: str) -> list[str]:
     """
     errors: list[str] = []
     for job, _, rows in job_rows(text):
-        for no, s in _before_checkout(rows):
+        for no, s in _pre_ckout(rows):
             if s.lstrip().startswith("#"):
                 continue
             hit = REPO_PATH.search(s)
