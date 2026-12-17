@@ -317,9 +317,46 @@ rpm_find()
     awk -v p="$2" '$NF == p { print $1; exit }' <<<"$1"
 }
 
+rpm_bins()
+{
+    local list="$1" bins p mode
+
+    bins="$(unit_bins)"
+    if [ -z "${bins}" ]; then
+        fail "无法从 system/units 推导入口二进制"
+        return 0
+    fi
+    while IFS= read -r p; do
+        mode="$(rpm_find "${list}" "${p}")"
+        case "${mode}" in
+            '') fail "发行包缺 ${p}" ;;
+            -rwx*) ;;
+            *) fail "${p} 不是可执行文件（${mode}）" ;;
+        esac
+    done <<<"${bins}"
+}
+
+rpm_paths()
+{
+    local list="$1" p
+
+    for p in "${UNITS[@]}" "${FILES[@]}"; do
+        [ -n "$(rpm_find "${list}" "${p}")" ] || fail "发行包缺 ${p}"
+    done
+}
+
+rpm_themes()
+{
+    local list="$1" themes
+
+    themes="$(awk '$NF ~ /^\/usr\/share\/airymaxos\/system\/tui\/themes\/.+\.toml$/ { n++ } END { print n + 0 }' <<<"${list}")"
+    [ "${themes}" -gt 0 ] ||
+        fail "发行包缺 /usr/share/airymaxos/system/tui/themes/*.toml"
+}
+
 rpm_check()
 {
-    local list p mode themes bins
+    local list
 
     [ -n "${RPMDIR}" ] || return 0
     need_cmd rpm
@@ -327,24 +364,9 @@ rpm_check()
     list="$(rpm_list)"
     [ -n "${list}" ] || { fail "${RPMDIR} 内无发行包（airymaxos-release/system）"; endgroup; return 0; }
 
-    bins="$(unit_bins)"
-    if [ -z "${bins}" ]; then
-        fail "无法从 system/units 推导入口二进制"
-    else
-        while IFS= read -r p; do
-            mode="$(rpm_find "${list}" "${p}")"
-            case "${mode}" in
-                '') fail "发行包缺 ${p}" ;;
-                -rwx*) ;;
-                *) fail "${p} 不是可执行文件（${mode}）" ;;
-            esac
-        done <<<"${bins}"
-    fi
-    for p in "${UNITS[@]}" "${FILES[@]}"; do
-        [ -n "$(rpm_find "${list}" "${p}")" ] || fail "发行包缺 ${p}"
-    done
-    themes="$(awk '$NF ~ /^\/usr\/share\/airymaxos\/system\/tui\/themes\/.+\.toml$/ { n++ } END { print n + 0 }' <<<"${list}")"
-    [ "${themes}" -gt 0 ] || fail "发行包缺 /usr/share/airymaxos/system/tui/themes/*.toml"
+    rpm_bins "${list}"
+    rpm_paths "${list}"
+    rpm_themes "${list}"
     endgroup
 }
 
