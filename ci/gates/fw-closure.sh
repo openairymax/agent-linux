@@ -105,6 +105,41 @@ rows()
     sed 's/#.*//' "$1" | awk 'NF'
 }
 
+row_bad()
+{
+    err "清单第 $1 行$2"
+    bad=1
+}
+
+# row_fields —— 校验单行字段数、类别、路径前缀与上级引用；不合格时错误
+# 原因由 row_bad 统一打印，返回非零让调用方跳过该行。
+row_fields()
+{
+    if [ -z "$4" ] || [ -n "$5" ]; then
+        row_bad "$1" "字段数不等于 3"
+        return 1
+    fi
+    case "$3" in
+        ''|*[!a-z0-9-]*)
+            row_bad "$1" "器件类别非法: $3"
+            return 1
+            ;;
+    esac
+    case "$4" in
+        "${FWDIR}"/*) ;;
+        *)
+            row_bad "$1" "不在 ${FWDIR} 下: $4"
+            return 1
+            ;;
+    esac
+    case "$4" in
+        *..*)
+            row_bad "$1" "含上级引用: $4"
+            return 1
+            ;;
+    esac
+}
+
 # row_check —— 逐行校验字段数、类别、路径前缀与上级引用，合格行写入
 # data 供后续对账；置 bad=1 而不提前退出，让一轮跑完全部问题。
 row_check()
@@ -113,33 +148,7 @@ row_check()
 
     while read -r pkg cls pat extra; do
         n=$((n + 1))
-        if [ -z "${pat}" ] || [ -n "${extra}" ]; then
-            err "清单第 ${n} 行字段数不等于 3"
-            bad=1
-            continue
-        fi
-        case "${cls}" in
-            ''|*[!a-z0-9-]*)
-                err "清单第 ${n} 行器件类别非法: ${cls}"
-                bad=1
-                continue
-                ;;
-        esac
-        case "${pat}" in
-            "${FWDIR}"/*) ;;
-            *)
-                err "清单第 ${n} 行不在 ${FWDIR} 下: ${pat}"
-                bad=1
-                continue
-                ;;
-        esac
-        case "${pat}" in
-            *..*)
-                err "清单第 ${n} 行含上级引用: ${pat}"
-                bad=1
-                continue
-                ;;
-        esac
+        row_fields "${n}" "${pkg}" "${cls}" "${pat}" "${extra}" || continue
         printf '%s\t%s\t%s\n' "${pkg}" "${cls}" "${pat}" >>"${TMP}/data"
     done <"${TMP}/rows"
 
