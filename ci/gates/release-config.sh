@@ -150,24 +150,34 @@ olddefconfig 只在最后跑一次，靠后的片段覆盖靠前的。
 EOF
 }
 
+stage_cp()
+{
+    cp "$1" "$2" || die "复制失败: ${3}"
+}
+
+stage_arch()
+{
+    local dir="$1" arch="$2" kdir="$3" src
+
+    src="${SRC}/arch/${kdir}/configs/airy_defconfig"
+    [ -f "${src}" ] || die "缺少 ${src}（内核子模块未初始化？）"
+    check_frag "${src}" "${arch}"
+    stage_cp "${src}" "${dir}/${arch}-airy_defconfig" "${arch}"
+}
+
 stage()
 {
-    local dir="$1" item arch kdir src agent
+    local dir="$1" item arch kdir agent
 
     mkdir -p "${dir}" || die "无法创建暂存目录: ${dir}"
     agent="${SRC}/${AGENT}"
     [ -f "${agent}" ] || die "缺少 ${agent}（内核子模块未初始化？）"
     check_agent "${agent}"
-    cp "${agent}" "${dir}/common-agent.fragment" ||
-        die "复制失败: ${AGENT}"
+    stage_cp "${agent}" "${dir}/common-agent.fragment" "${AGENT}"
     for item in "${ARCHES[@]}"; do
         arch="${item%%:*}"
         kdir="${item##*:}"
-        src="${SRC}/arch/${kdir}/configs/airy_defconfig"
-        [ -f "${src}" ] || die "缺少 ${src}（内核子模块未初始化？）"
-        check_frag "${src}" "${arch}"
-        cp "${src}" "${dir}/${arch}-airy_defconfig" ||
-            die "复制失败: ${arch}"
+        stage_arch "${dir}" "${arch}" "${kdir}"
     done
     readme "${dir}/README" || die "写入 README 失败"
 }
