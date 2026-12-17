@@ -419,7 +419,7 @@ PY
 # 回收端没跑起来时也由这里补成同样的行。
 gc_seed()
 {
-    local total planned done=0 rc=0 archs st tag why
+    local total planned done=0 rc=0 archs
     [ -s "${tmp}/seed.txt" ] || {
         say "没有 seed 层，无需回收"
         return 0
@@ -430,22 +430,52 @@ gc_seed()
     planned="$(wc -l <"${tmp}/gc-del.txt" | tr -d ' ')"
     archs="$(awk '{print $1}' "${tmp}/seed.txt" | sort -u | tr '\n' ' ')"
     if [ "${DRY}" -eq 1 ]; then
-        while IFS= read -r tag; do
-            say "待删 seed 层: ${tag}"
-        done <"${tmp}/gc-del.txt"
+        gc_dry
     else
-        gc_plan_apply >"${tmp}/gc-result.txt" ||
-            gc_unrun >"${tmp}/gc-result.txt"
-        while IFS=$'\t' read -r st tag why; do
-            case "${st}" in
-            ok)   say "已删 seed 层: ${tag}"; done=$((done + 1)) ;;
-            fail) err "seed 层删除失败: ${tag}（${why}）"; rc=1 ;;
-            esac
-        done <"${tmp}/gc-result.txt"
+        gc_run
+        gc_tally
+        done="$(awk -F'\t' '$1 == "ok" { n++ } END { print n + 0 }' \
+            "${tmp}/gc-result.txt")"
+        if awk -F'\t' '$1 == "fail" { f = 1 } END { exit !f }' \
+            "${tmp}/gc-result.txt"; then
+            rc=1
+        fi
     fi
     say "seed 层 ${total} 个（架构: ${archs% }），每架构保留 ${KEEP}，删除 ${done}/${planned}"
     [ "${DRY}" -eq 0 ] || say "dry-run：一个层都没有删"
     return "${rc}"
+}
+
+# gc_dry —— 预览待删的 seed 层，不动任何远端状态。
+gc_dry()
+{
+    local tag
+
+    while IFS= read -r tag; do
+        say "待删 seed 层: ${tag}"
+    done <"${tmp}/gc-del.txt"
+}
+
+# gc_run —— 执行回收；回收端未跑起来时补齐逐行失败结果，保证两种口径
+# 都由 gc-result.txt 承载。
+gc_run()
+{
+    gc_plan_apply >"${tmp}/gc-result.txt" ||
+        gc_unrun >"${tmp}/gc-result.txt"
+}
+
+# gc_tally —— 把回收端逐行结果翻成可读告示；成败计数与判负由调用方从结果
+# 文件汇总，避免汇总状态在函数间隐式传递。
+gc_tally()
+{
+    local st tag why
+
+    while IFS=$'\t' read -r st tag why; do
+        case "${st}" in
+        ok)   say "已删 seed 层: ${tag}" ;;
+        fail) err "seed 层删除失败: ${tag}（${why}）" ;;
+        esac
+    done <"${tmp}/gc-result.txt"
 }
 
 # 回收端没跑起来（非零退出、没有结果行）：逐 tag 回一行失败。是否跑起来只有
