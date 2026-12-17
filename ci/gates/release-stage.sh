@@ -296,9 +296,8 @@ do_hold()
     say "阶段=${stage}（未进 latest）: ${TAG}"
 }
 
-do_promote()
+promote_prep()
 {
-    local stage
     case "${TAG}" in
     *-rc*|*-beta*) err "预发布不能置 latest: ${TAG}"; exit "${EINVAL}" ;;
     esac
@@ -307,6 +306,13 @@ do_promote()
         err "证据里没有 AIRYMAX-SMOKE-PASS，B 轮验收未通过: ${EVIDENCE}"
         exit 1
     }
+}
+
+do_promote()
+{
+    local stage
+
+    promote_prep
     seek
     [ "${REL_DRAFT}" = true ] && { err "draft 页面不能 promote: ${TAG}"; exit 1; }
     set_stage false true "${REL_ID}" || exit 1
