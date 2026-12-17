@@ -368,6 +368,19 @@ def _rs_inline(name, body):
     return None
 
 
+def _rs_head(out, raw, hit, name, cc):
+    """定义行入口：先落定在编函数，再取新函数名与缩进；同行有函数体
+    就地结算，否则留待按缩进续扫。返回携新状态。"""
+    if name:
+        out.append((name, cc))
+    name, indent, body = _rs_open(hit, raw)
+    inline = _rs_inline(name, body)
+    if inline is not None:
+        out.extend(inline)
+        name = None
+    return name, indent, 1
+
+
 def rs_funcs(lines):
     """按缩进分段取函数圈复杂度；无体的声明行（`;` 结尾）不计。
 
@@ -378,22 +391,14 @@ def rs_funcs(lines):
     for raw in lines:
         hit = rs_src.RS_DEF.match(raw)
         if hit:
-            if name:
-                out.append((name, cc))
-            name, indent, body = _rs_open(hit, raw)
-            cc = 1
-            inline = _rs_inline(name, body)
-            if inline is not None:
-                name = None
-                out.extend(inline)
+            name, indent, cc = _rs_head(out, raw, hit, name, cc)
+        elif name is None:
             continue
-        if name is None:
-            continue
-        if rs_close(raw, indent):
+        elif rs_close(raw, indent):
             out.append((name, cc))
             name, cc = None, 1
-            continue
-        cc += len(RS_STEP.findall(raw))
+        else:
+            cc += len(RS_STEP.findall(raw))
     if name:
         out.append((name, cc))
     return out
