@@ -380,6 +380,13 @@ jobs:
         if: always()
         run: ci/ci.sh build-drift --manifest "$RUNNER_TEMP/out/image-ci-manifest.txt" --summary "$GITHUB_STEP_SUMMARY"
 
+      # 旧快照的包留在池里不进载荷却占缓存配额：x86_64 池因此涨到 4.36 GiB，
+      # 仓库缓存合计越过 Actions 10 GiB 配额后 LRU 驱逐掉 aarch64 介质缓存。
+      # 只在构建成功后清理：失败轮次新吸收的包还没写进清单，那时删会误伤。
+      - name: Prune stale closure pool RPMs
+        if: success()
+        run: ci/ci.sh pool-prune --dir "$RUNNER_TEMP/closure-cache"
+
       # 与 dnf 缓存同理：不看 job 成功态。本步跑在中止的轮次里时，已下载并
       # 通过摘要校验的 RPM 仍然有价值，下一轮只补差异。
       #

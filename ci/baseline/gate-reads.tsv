@@ -103,6 +103,7 @@ path-contract	system
 payload-publish	-
 payload-seed	distro
 perf-hooks	system
+pool-prune	-
 pool-seed	-
 pool-state	-
 publish-run	-
