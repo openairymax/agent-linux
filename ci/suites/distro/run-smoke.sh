@@ -395,6 +395,13 @@ dbus_unit() {
 # base_dbus <comm> <总线名> — 惰性服务可激活：进程在位即成立；不在位时以
 # 服务声明与其 Exec 可执行证明总线能把它拉起来。通知守护进程没有 autostart，
 # 只在第一条通知到来时由总线启动，空闲会话里要求它常驻是在判上游设计错。
+dbus_exec() {
+    case "$1" in
+    /*) [ -x "${SYSROOT}$1" ] ;;
+    *) command -v "$1" >/dev/null 2>&1 ;;
+    esac
+}
+
 base_dbus() {
     local unit exec
 
@@ -409,16 +416,10 @@ base_dbus() {
         echo "dbus service has no Exec: ${unit}"
         return 1
     }
-    case "${exec}" in
-    /*) [ -x "${SYSROOT}${exec}" ] || {
+    dbus_exec "${exec}" || {
         echo "dbus service exec missing: ${exec}"
         return 1
-    } ;;
-    *) command -v "${exec}" >/dev/null 2>&1 || {
-        echo "dbus service exec missing: ${exec}"
-        return 1
-    } ;;
-    esac
+    }
 }
 
 # base_diag — 缺项现场。缺的不是「进程没起」这件事，而是它为何没起：
@@ -529,10 +530,14 @@ base_check() {
 }
 
 # T1: UKUI X11 会话（lightdm 会话 + 会话进程 + 组件基线 + X server + 驱动标记）
-t1_x11() {
+t1_tools() {
     need loginctl || return $?
     need pgrep || return $?
     need xdpyinfo || return $?
+}
+
+t1_x11() {
+    t1_tools || return $?
     seat_env || return 1
     seat_proc || return 1
     base_check || return 1
@@ -648,12 +653,22 @@ t4_slice() {
 }
 
 # T5: 内置壁纸（默认背景、集合大小与图像内容）
+t5_hash() {
+    local sum
+
+    sum="$(sha256sum "${SYSROOT}${WALLPAPER}" 2>&1)" || {
+        echo "wallpaper unreadable: ${WALLPAPER}"
+        return 1
+    }
+    expect "${sum%% *}" "${PAPER_SHA}" "wallpaper sha256"
+}
+
 t5_wallpaper() {
     command -v gsettings >/dev/null 2>&1 || {
         echo "gsettings not installed"
         return 1
     }
-    local path sum have
+    local path have
     # 判的是「发行物给的默认背景」，不是「这台机器当前用的背景」。用户改
     # 壁纸会写进自己的 dconf 库，用默认后端读出来的是他的选择——那是合法
     # 行为，拿它判失败等于把门禁挂在用户偏好上。memory 后端跳过用户库，
@@ -671,11 +686,7 @@ t5_wallpaper() {
     have=$(find "${SYSROOT}${PAPER_DIR}" -maxdepth 1 -type f -name '*.jpg' \
         2>/dev/null | wc -l)
     expect "$((have))" "${PAPER_COUNT}" "wallpaper set size" || return 1
-    sum="$(sha256sum "${SYSROOT}${WALLPAPER}" 2>&1)" || {
-        echo "wallpaper unreadable: ${WALLPAPER}"
-        return 1
-    }
-    expect "${sum%% *}" "${PAPER_SHA}" "wallpaper sha256" || return 1
+    t5_hash
 }
 
 # T6: 内核归属（运行内核、/boot 三件套、配置与模块签名）
@@ -817,14 +828,9 @@ t7_lsm_registry() {
 
 # T8: 主机名（三处读取必须同值：静态文件、内核名、hostnamectl 静态字段；
 # 0.0.3 靠 sysctl.d 在内核层回写，任一环脱钩都会让现场看到两个名字）
-t8_hostname() {
-    local file="${SYSROOT}/etc/hostname" name kern stat
-    [ -r "${file}" ] || {
-        echo "${file} unreadable"
-        return 1
-    }
-    name=$(cat "${file}")
-    expect "${name}" "${HOSTNAME_WANT}" "hostname" || return 1
+t8_probe() {
+    local kern stat
+
     kern=$(hostname) || {
         echo "hostname probe failed"
         return 1
@@ -835,6 +841,17 @@ t8_hostname() {
         return 1
     }
     expect "${stat}" "${HOSTNAME_WANT}" "static hostname" || return 1
+}
+
+t8_hostname() {
+    local file="${SYSROOT}/etc/hostname" name
+    [ -r "${file}" ] || {
+        echo "${file} unreadable"
+        return 1
+    }
+    name=$(cat "${file}")
+    expect "${name}" "${HOSTNAME_WANT}" "hostname" || return 1
+    t8_probe
 }
 
 # 品牌短名通道只接受可打印 ASCII：它同时是引导菜单条目名、ISO 卷标与
@@ -1219,6 +1236,19 @@ repo_host() {
 
 # 逐段核对启用项：baseurl 合规、所有段同源，末行给出汇总。诊断直接写
 # stdout，与判定行同通道，TAP 里能就地看到是哪一段出的问题。
+t14_host() {
+    local sec="$1" host="$2" want="$3"
+
+    if [ -z "${want}" ]; then
+        return 0
+    fi
+    if [ "${host}" = "${want}" ]; then
+        return 0
+    fi
+    printf 'section %s host: %s (want %s)\n' "${sec}" "${host}" "${want}"
+    return 1
+}
+
 t14_rows() {
     local file="$1" rows="$2" sec en url use=0 host0="" host
 
@@ -1230,13 +1260,8 @@ t14_rows() {
             return 1
         fi
         host="$(repo_host "${url}")"
-        if [ -z "${host0}" ]; then
-            host0="${host}"
-        elif [ "${host}" != "${host0}" ]; then
-            printf 'section %s host: %s (want %s)\n' "${sec}" "${host}" \
-                "${host0}"
-            return 1
-        fi
+        t14_host "${sec}" "${host}" "${host0}" || return 1
+        host0="${host0:-${host}}"
     done <<<"${rows}"
     [ "${use}" -gt 0 ] || {
         echo "no enabled section in ${file}"
@@ -1476,6 +1501,13 @@ t17_parts() { # t17_parts <root 设备> <data 设备> — 两者都必须是分�
     expect "${dtype}" part "TYPE $2"
 }
 
+part_count() {
+    local n
+
+    n="$(lsblk -n -o TYPE 2>/dev/null | grep -cx part)" || n=0
+    printf '%s' "${n}"
+}
+
 t17_disk_layout() {
     local root data parts
     t17_tools || return 1
@@ -1485,7 +1517,7 @@ t17_disk_layout() {
         return 1
     }
     t17_parts "${root}" "${data}" || return 1
-    parts="$(lsblk -n -o TYPE 2>/dev/null | grep -cx part)" || parts=0
+    parts="$(part_count)"
     [ "${parts}" -ge 2 ] || {
         echo "lsblk partitions: ${parts} (want >=2)"
         return 1
@@ -1497,21 +1529,33 @@ t17_disk_layout() {
 # 是回查「这份系统由哪次构建产出」的唯一机内线索。两处标识由同一个宏写入，
 # 不同即说明有一侧被单独替换或漏写；字符集与长度按驱动写入口径判定，避免
 # 把空串或带引号的畸形值当成有效指纹。
+id_error() {
+    local id="$1"
+
+    case "${id}" in
+    ''|*[!A-Za-z0-9._+-]*)
+        printf 'airymaxos-build: %s (want [A-Za-z0-9._+-]+)\n' \
+            "${id:-absent}"
+        ;;
+    *)
+        if [ "${#id}" -gt "${BID_MAX}" ]; then
+            printf 'build id length: %s (want <=%s)\n' \
+                "${#id}" "${BID_MAX}"
+        fi
+        ;;
+    esac
+}
+
 t18_build_id() {
-    local file="${SYSROOT}/etc/airymaxos-build" id
+    local file="${SYSROOT}/etc/airymaxos-build" id err
     [ -r "${file}" ] || {
         echo "${file} unreadable"
         return 1
     }
     id="$(sed -n 's/^BUILD_ID=//p' "${file}" | head -n 1)"
-    case "${id}" in
-    ''|*[!A-Za-z0-9._+-]*)
-        echo "airymaxos-build: ${id:-absent} (want [A-Za-z0-9._+-]+)"
-        return 1
-        ;;
-    esac
-    [ "${#id}" -le "${BID_MAX}" ] || {
-        echo "build id length: ${#id} (want <=${BID_MAX})"
+    err="$(id_error "${id}")"
+    [ -z "${err}" ] || {
+        printf '%s\n' "${err}"
         return 1
     }
     expect "$(os_rel BUILD_ID)" "${id}" "os-release BUILD_ID" || return 1
@@ -1559,8 +1603,20 @@ t20_fw_ucode() {
 # 每个 iwlwifi 设备都必须有一行 loaded firmware version —— 设备在而固件没
 # 载入时，无论日志用哪句话解释（载入失败、根本没有可用的 blob、模块被退
 # 回旧版本），这台机器的无线能力都不可用。
+fw_miss() {
+    local log="$1" devs="$2" bdf miss=""
+
+    for bdf in ${devs}; do
+        case "${log}" in
+        *"iwlwifi ${bdf}: loaded firmware version"*) continue ;;
+        esac
+        miss="${miss} ${bdf}"
+    done
+    printf '%s' "${miss}"
+}
+
 t21_fw_api() {
-    local log devs bdf miss="" ver=""
+    local log devs miss ver=""
 
     need dmesg || return 1
     log=$(dmesg 2>/dev/null) || {
@@ -1578,12 +1634,7 @@ t21_fw_api() {
     # 「命中即退出」读成失败——grep 关掉管道后 printf 收到 SIGPIPE，整条管道
     # 的退出码取 141，于是有命中也被判成缺项。日志越大越容易撞上，285H 上
     # 同一台干净机器前后两轮 T21 一次过、一次红即由此而来。
-    for bdf in ${devs}; do
-        case "${log}" in
-        *"iwlwifi ${bdf}: loaded firmware version"*) continue ;;
-        esac
-        miss="${miss} ${bdf}"
-    done
+    miss="$(fw_miss "${log}" "${devs}")"
     [ -z "${miss}" ] || {
         printf 'wireless device without loaded firmware:%s\n' "${miss}"
         return 1
