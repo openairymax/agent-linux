@@ -87,18 +87,18 @@ bad() { err "$*"; FAILS=$((FAILS + 1)); }
 
 # 声明面 -------------------------------------------------------------------
 
-chk_tool()
+chk_tool_stub()
 {
-    [ -f "${TOOL}" ] || { bad "缺少 ${TOOL#"${TREE}"/}"; return 0; }
-    [ -x "${TOOL}" ] || bad "回归器不可执行"
-    [ "$(sed -n '1p' "${TOOL}")" = '#!/usr/bin/env python3' ] ||
-        bad "首行不是 python3 shebang"
-    python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' \
-        "${TOOL}" 2>/dev/null || bad "回归器语法不通过"
     if grep -nE 'TODO|FIXME|XXX' "${TOOL}"; then
         bad "回归器存在桩标记"
     fi
-    # 判据表：模式与报错一一对应，新增结论标记只改这张表。
+}
+
+# 判据表：模式与报错一一对应，新增结论标记只改这张表。
+chk_tool_map()
+{
+    local pair
+
     for pair in \
         'AIRY-WX-PASS|回归器缺少 AIRY-WX-PASS' \
         'AIRY-WX-FAIL|回归器缺少 AIRY-WX-FAIL' \
@@ -107,6 +107,18 @@ chk_tool()
         '--expect-allow|回归器缺少已登记放行判据'; do
         grep -q -- "${pair%%|*}" "${TOOL}" || bad "${pair#*|}"
     done
+}
+
+chk_tool()
+{
+    [ -f "${TOOL}" ] || { bad "缺少 ${TOOL#"${TREE}"/}"; return 0; }
+    [ -x "${TOOL}" ] || bad "回归器不可执行"
+    [ "$(sed -n '1p' "${TOOL}")" = '#!/usr/bin/env python3' ] ||
+        bad "首行不是 python3 shebang"
+    python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' \
+        "${TOOL}" 2>/dev/null || bad "回归器语法不通过"
+    chk_tool_stub
+    chk_tool_map
 }
 
 # 绕过禁令：交付链里只允许存在「撞墙清单」，不允许清位或重编来绕过。
