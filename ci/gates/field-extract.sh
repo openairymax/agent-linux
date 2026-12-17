@@ -138,43 +138,65 @@ check_body()
         judge "${log}:${no}: arch=${got} 与文件名 ${arch} 不符"
 }
 
-# land LOG NO PAYLOAD —— 把「路径行 + 正文」落盘并校验内部一致性。
-land()
+# take_body LOG NO PAYLOAD —— 拆出路径行与正文；缺路径行判负并返回 1。
+#
+# 命令替换会吃掉末尾换行，空正文（例如亮屏前抓到的空帧）就退化成
+# 「只有路径行」，与真正缺路径行无法区分。追加哨兵再剥掉，保留原文。
+take_body()
 {
-    local log="$1" no="$2" payload="$3" path body dest
+    local log="$1" no="$2" payload="$3" body
 
-    # 命令替换会吃掉末尾换行，空正文（例如亮屏前抓到的空帧）就退化成
-    # 「只有路径行」，与真正缺路径行无法区分。追加哨兵再剥掉，保留原文。
     body="$(cat "${payload}"; printf x)"
     body="${body%x}"
     case "${body}" in
-        *$'\n'*) path="${body%%$'\n'*}"; body="${body#*$'\n'}"
-                 body="${body%$'\n'}" ;;
-        *) judge "${log}:${no}: 记录缺少路径行"; return 0 ;;
+        *$'\n'*) PAY_PATH="${body%%$'\n'*}"
+                 PAY_BODY="${body#*$'\n'}"
+                 PAY_BODY="${PAY_BODY%$'\n'}" ;;
+        *) judge "${log}:${no}: 记录缺少路径行"; return 1 ;;
     esac
-    split_path "${path}" ||
-        { judge "${log}:${no}: 路径越界: ${path}"; return 0; }
+}
+
+# store_field LOG NO PATH BODY —— 落到目标目录；建目录或写入失败判负。
+store_field()
+{
+    local log="$1" no="$2" path="$3" body="$4" dest="${OUT}/$3"
+
+    mkdir -p "$(dirname "${dest}")" ||
+        { judge "${log}:${no}: 无法创建目录: ${path}"; return 1; }
+    printf '%s\n' "${body}" >"${dest}" ||
+        { judge "${log}:${no}: 无法写入: ${path}"; return 1; }
+}
+
+mark_arch()
+{
+    case " ${ARCHS} " in
+        *" ${1} "*) ;;
+        *) ARCHS="${ARCHS} ${1}" ;;
+    esac
+}
+
+# land LOG NO PAYLOAD —— 把「路径行 + 正文」落盘并校验内部一致性。
+land()
+{
+    local log="$1" no="$2" payload="$3"
+
+    take_body "${log}" "${no}" "${payload}" || return 0
+    split_path "${PAY_PATH}" ||
+        { judge "${log}:${no}: 路径越界: ${PAY_PATH}"; return 0; }
     if [ "${KIND}" = "audit" ]; then
-        land_audit "${log}" "${no}" "${path}" "${body}"
+        land_audit "${log}" "${no}" "${PAY_PATH}" "${PAY_BODY}"
         return 0
     fi
     has_word "${PCASE}" "${CASES}" ||
-        { judge "${log}:${no}: 用例越界: ${path}"; return 0; }
-    dest="${OUT}/${path}"
-    mkdir -p "$(dirname "${dest}")" ||
-        { judge "${log}:${no}: 无法创建目录: ${path}"; return 0; }
-    printf '%s\n' "${body}" >"${dest}" ||
-        { judge "${log}:${no}: 无法写入: ${path}"; return 0; }
+        { judge "${log}:${no}: 用例越界: ${PAY_PATH}"; return 0; }
+    store_field "${log}" "${no}" "${PAY_PATH}" "${PAY_BODY}" || return 0
     if [ "${KIND}" = "frame" ]; then
         FRAMES=$((FRAMES + 1))
         return 0
     fi
     FIELDS=$((FIELDS + 1))
-    check_body "${log}" "${no}" "${path}" "${body}" "${ARCH}" "${PCASE}"
-    case " ${ARCHS} " in
-        *" ${ARCH} "*) ;;
-        *) ARCHS="${ARCHS} ${ARCH}" ;;
-    esac
+    check_body "${log}" "${no}" "${PAY_PATH}" "${PAY_BODY}" "${ARCH}" "${PCASE}"
+    mark_arch "${ARCH}"
 }
 
 # audit_verdict ARCH —— 取该架构审计的结论词；没有记录时为空。
