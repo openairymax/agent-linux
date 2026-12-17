@@ -177,6 +177,14 @@ check_spdx()
     [ "${bad}" -eq 0 ] || return 1
 }
 
+# spdx_one SPEC FILE... —— 按 SPEC 校验一组文件的归属，失配时置 rc 供汇总。
+spdx_one()
+{
+    local spec="$1"
+    shift
+    check_spdx "${spec}" "$@" || rc=1
+}
+
 run_style()
 {
     cd "${SRC}" || die "无法进入 ${SRC}"
@@ -192,11 +200,11 @@ run_style()
     uapi_kbuild=(include/uapi/linux/airymax/Kbuild)
 
     local rc=0
-    check_spdx 'GPL-2.0-only WITH Linux-syscall-note' "${uapi_h[@]}" || rc=1
-    check_spdx 'GPL-2.0-only' "${airy_c[@]}" || rc=1
-    check_spdx 'GPL-2.0-only' "${airy_h[@]}" || rc=1
-    check_spdx 'GPL-2.0-only' "${kbuild[@]}" || rc=1
-    check_spdx 'GPL-2.0' "${uapi_kbuild[@]}" || rc=1
+    spdx_one 'GPL-2.0-only WITH Linux-syscall-note' "${uapi_h[@]}"
+    spdx_one 'GPL-2.0-only' "${airy_c[@]}"
+    spdx_one 'GPL-2.0-only' "${airy_h[@]}"
+    spdx_one 'GPL-2.0-only' "${kbuild[@]}"
+    spdx_one 'GPL-2.0' "${uapi_kbuild[@]}"
     say "${#uapi_h[@]} 个 UAPI 头 / ${#airy_c[@]} 个 .c / ${#airy_h[@]} 个 .h / ${#kbuild[@]} 个 Kbuild"
     endgroup
     [ "${rc}" -eq 0 ] || die "SPDX 归属断言失败"
