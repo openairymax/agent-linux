@@ -740,6 +740,18 @@ def cn_gates() -> set[str]:
             if CN_BUILD.search(code_lines(p.read_text()))}
 
 
+def body_calls(body: list[str]) -> set[str]:
+    out: set[str] = set()
+    for line in body:
+        out.update(GATE_REF.findall(line))
+    return out
+
+
+def body_kernel(body: list[str]) -> bool:
+    reads = [r.split() for r in READ_SET.findall("\n".join(body))]
+    return any("kernel" in r for r in reads)
+
+
 def read_errors(name: str, text: str) -> list[str]:
     """构建 cloudnative 的作业必须把 kernel 放进读点。
 
@@ -750,14 +762,10 @@ def read_errors(name: str, text: str) -> list[str]:
     need = cn_gates()
     errors: list[str] = []
     for job, no, body in job_blocks(text):
-        calls: set[str] = set()
-        for s in body:
-            calls.update(GATE_REF.findall(s))
-        hits = calls & need
+        hits = body_calls(body) & need
         if not hits:
             continue
-        reads = [r.split() for r in READ_SET.findall("\n".join(body))]
-        if any("kernel" in r for r in reads):
+        if body_kernel(body):
             continue
         errors.append(
             f"{name}:{no}: 作业 {job} 跑构建 cloudnative 的门禁 "
@@ -812,6 +820,10 @@ def gate_callers() -> set[str]:
     return out
 
 
+def bad_reads(reads: list[str], subs: set[str]) -> list[str]:
+    return [s for s in reads if s not in subs]
+
+
 def read_row(rel: Path, no: int, raw: str,
              subs: set[str]) -> tuple[str, set[str]] | str:
     """解析台账一行：合法返回 (门禁, 读点)，否则返回错误消息。"""
@@ -824,7 +836,7 @@ def read_row(rel: Path, no: int, raw: str,
     reads = parts[1].strip().split()
     if reads == ["-"]:
         reads = []
-    bad = [s for s in reads if s not in subs]
+    bad = bad_reads(reads, subs)
     if bad:
         return (f"{rel}:{no}: 未知子模块读点 {', '.join(bad)}"
                 "（须来自 .gitmodules）")
@@ -951,6 +963,10 @@ def job_reads(name: str, text: str, ledger: dict[str, set[str]],
     return errors, all_need
 
 
+def path_hit(paths: list[str], want: str) -> bool:
+    return any(p in ("**", "*") for p in paths) or want in paths
+
+
 def trigger_reads(name: str, text: str, all_need: set[str]) -> list[str]:
     """触发 paths 须覆盖作业读点需要的全部子模块。"""
     errors: list[str] = []
@@ -958,9 +974,8 @@ def trigger_reads(name: str, text: str, all_need: set[str]) -> list[str]:
         paths = trigger_paths(text, key)
         if not paths:
             continue
-        wide = any(p in ("**", "*") for p in paths)
         for d in sorted(all_need):
-            if wide or d in paths:
+            if path_hit(paths, d):
                 continue
             errors.append(
                 f"{name}: {key} 判据未覆盖子模块 {d}"
@@ -1005,6 +1020,21 @@ def gate_owned() -> list[str]:
     return errors
 
 
+def fx_row(no: int, raw: str,
+           classes: set[str]) -> tuple[tuple[str, tuple[str, int]] | None, str | None]:
+    cols = raw.split("\t")
+    if len(cols) != 3:
+        return None, f"ci/baseline/gate-fixtures.tsv:{no}: 列数 {len(cols)} ≠ 3"
+    if cols[1] not in classes:
+        return None, (f"ci/baseline/gate-fixtures.tsv:{no}: 类别 {cols[1]} 不在 "
+                      "static/daemon/host/build")
+    return (cols[0], (cols[1], no)), None
+
+
+def fx_skip(raw: str) -> bool:
+    return not raw.strip() or raw.lstrip().startswith("#")
+
+
 def parse_fixtures() -> tuple[dict[str, tuple[str, int]], list[str]]:
     """夹具豁免登记：三列、类别受限；注释与空行跳过。"""
     exempt: dict[str, tuple[str, int]] = {}
@@ -1013,19 +1043,29 @@ def parse_fixtures() -> tuple[dict[str, tuple[str, int]], list[str]]:
         return exempt, [f"{GATE_FIXTURES.name}: 文件不存在，豁免无从对照"]
     classes = {"static", "daemon", "host", "build"}
     for no, s in enumerate(GATE_FIXTURES.read_text().splitlines(), 1):
-        if not s.strip() or s.lstrip().startswith("#"):
+        if fx_skip(s):
             continue
-        cols = s.split("\t")
-        if len(cols) != 3:
-            errors.append(
-                f"ci/baseline/gate-fixtures.tsv:{no}: 列数 {len(cols)} ≠ 3")
-        elif cols[1] not in classes:
-            errors.append(
-                f"ci/baseline/gate-fixtures.tsv:{no}: 类别 {cols[1]} 不在 "
-                "static/daemon/host/build")
+        item, err = fx_row(no, s, classes)
+        if err:
+            errors.append(err)
         else:
-            exempt[cols[0]] = (cols[1], no)
+            exempt[item[0]] = item[1]
     return exempt, errors
+
+
+def exempt_bad(exempt: dict[str, tuple[str, int]], gates: set[str],
+               have: set[str]) -> list[str]:
+    out: list[str] = []
+    for name, (_, no) in exempt.items():
+        if name not in gates:
+            out.append(
+                f"ci/baseline/gate-fixtures.tsv:{no}: 登记的 {name} 没有对应 "
+                "门禁（改名后登记悬空）")
+        elif name in have:
+            out.append(
+                f"ci/baseline/gate-fixtures.tsv:{no}: {name} 已有同名夹具，"
+                "删除该豁免行")
+    return out
 
 
 def fixture_owned() -> list[str]:
@@ -1038,16 +1078,7 @@ def fixture_owned() -> list[str]:
             f"ci/gates/{name}.sh: 缺同名夹具 "
             f"ci/tests/test_{name.replace('-', '_')}.sh 且未在 "
             "ci/baseline/gate-fixtures.tsv 登记")
-    for name, (_, no) in exempt.items():
-        if name not in gates:
-            errors.append(
-                f"ci/baseline/gate-fixtures.tsv:{no}: 登记的 {name} 没有对应 "
-                "门禁（改名后登记悬空）")
-        elif name in have:
-            errors.append(
-                f"ci/baseline/gate-fixtures.tsv:{no}: {name} 已有同名夹具，"
-                "删除该豁免行")
-    return errors
+    return errors + exempt_bad(exempt, gates, have)
 
 
 def check_pins(name: str, text: str) -> list[str]:
@@ -1354,6 +1385,21 @@ def doc_drift(fname: str, want: list[str], name: str) -> list[str]:
     return [f"{name}: {fname} 作业登记 {want} 与 YAML 的 {actual} 不一致"]
 
 
+def doc_missing(files: list[str], seen: dict[str, list[str]],
+                name: str) -> list[str]:
+    return [f"{name}: 第 3 节未登记 {f} 的作业归属"
+            for f in files if f not in seen]
+
+
+def doc_seen_drift(files: list[str], seen: dict[str, list[str]],
+                   name: str) -> list[str]:
+    out: list[str] = []
+    for f in files:
+        if f in seen:
+            out += doc_drift(f, seen[f], name)
+    return out
+
+
 def check_job_doc(files: list[str], name: str = "README.md") -> list[str]:
     """第 3 节的作业名必须与 workflow 的 ``jobs:`` 键逐项一致。
 
@@ -1366,10 +1412,8 @@ def check_job_doc(files: list[str], name: str = "README.md") -> list[str]:
         return [f"{name}: 缺少第 3 节流水线清单（作业归属无处登记）"]
     seen = dict(rows)
     errors = doc_dups(rows, files, name)
-    errors += [f"{name}: 第 3 节未登记 {f} 的作业归属"
-               for f in files if f not in seen]
-    errors += [e for f in files if f in seen
-               for e in doc_drift(f, seen[f], name)]
+    errors += doc_missing(files, seen, name)
+    errors += doc_seen_drift(files, seen, name)
     return errors
 
 
@@ -1383,6 +1427,26 @@ def check_registry(budgets: dict[str, tuple[int, int, int]],
     return errors
 
 
+def over_cap(name: str, label: str, value: int, limit: int) -> str | None:
+    if value > limit:
+        return f"{name}: {label} {value} > 预算 {limit}"
+    return None
+
+
+def cap_bad(name: str, inline: int, jobs: int, inst: int,
+            budget: tuple[int, int, int]) -> list[str]:
+    max_inline, max_jobs, max_inst = budget
+    out: list[str] = []
+    for msg in (over_cap(name, "内联 shell 单元", inline, max_inline),
+                over_cap(name, "job 数", jobs, max_jobs),
+                over_cap(name, "矩阵实例", inst, max_inst)):
+        if msg:
+            out.append(msg)
+    if jobs == 0:
+        out.append(f"{name}: 没有解析到任何 job")
+    return out
+
+
 def wf_size(name: str, inline: int, jobs: int, inst: int,
             budget: tuple[int, int, int], base: int | None) -> list[str]:
     """规模判据：内联、job 数与矩阵实例数都不得超预算。
@@ -1391,16 +1455,8 @@ def wf_size(name: str, inline: int, jobs: int, inst: int,
     四维矩阵可以在一行里把 8 格变成 48 格，而 job 数一格不变。实例数单独
     设上限，改矩阵就必须改预算，评审时才看得到代价。
     """
-    max_inline, max_jobs, max_inst = budget
-    errors: list[str] = []
-    if inline > max_inline:
-        errors.append(f"{name}: 内联 shell 单元 {inline} > 预算 {max_inline}")
-    if jobs > max_jobs:
-        errors.append(f"{name}: job 数 {jobs} > 预算 {max_jobs}")
-    if inst > max_inst:
-        errors.append(f"{name}: 矩阵实例 {inst} > 预算 {max_inst}")
-    if jobs == 0:
-        errors.append(f"{name}: 没有解析到任何 job")
+    errors = cap_bad(name, inline, jobs, inst, budget)
+    max_inline = budget[0]
     if base is not None and inline > max(base, max_inline):
         errors.append(f"{name}: 内联单元由 HEAD 的 {base} 增至 {inline}（棘轮回退）")
     return errors
