@@ -303,6 +303,35 @@ def rs_lit(raw, i):
     return len(raw)
 
 
+def _rs_skip(raw, i, deep):
+    """识别注释与字面量起点：命中返回 (跳过后的下标, 新深度)，否则
+    返回 (None, 当前深度)。行注释与未闭合的块注释都以行尾为界。"""
+    if deep:
+        end = raw.find("*/", i)
+        return (len(raw), deep) if end < 0 else (end + 2, deep - 1)
+    if raw.startswith("//", i):
+        return len(raw), 0
+    if raw.startswith("/*", i):
+        return i + 2, 1
+    if raw[i] == '"':
+        return rs_lit(raw, i), 0
+    return None, 0
+
+
+def _rs_line(raw, deep):
+    """剥一行：注释整段丢弃，词法字面量跳过，其余正文按原样保留。"""
+    buf, i = [], 0
+    while i < len(raw):
+        pos, depth = _rs_skip(raw, i, deep)
+        if pos is None:
+            buf.append(raw[i])
+            i += 1
+            continue
+        deep = depth
+        i = pos
+    return "".join(buf), deep
+
+
 def rs_strip(lines):
     """剥掉注释与字符串字面量，保留行结构；块注释的嵌套深度跨行传递。
 
@@ -311,25 +340,8 @@ def rs_strip(lines):
     """
     out, deep = [], 0
     for raw in lines:
-        buf, i = [], 0
-        while i < len(raw):
-            if deep:
-                end = raw.find("*/", i)
-                if end < 0:
-                    break
-                deep -= 1
-                i = end + 2
-            elif raw.startswith("//", i):
-                break
-            elif raw.startswith("/*", i):
-                deep += 1
-                i += 2
-            elif raw[i] == '"':
-                i = rs_lit(raw, i)
-            else:
-                buf.append(raw[i])
-                i += 1
-        out.append("".join(buf))
+        line, deep = _rs_line(raw, deep)
+        out.append(line)
     return out
 
 
