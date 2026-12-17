@@ -367,14 +367,34 @@ case_s7()
     ok 7 非法参数
 }
 
+# s8_denied <输出>：输出里出现拒绝字样即记失败并返回真。
+s8_denied()
+{
+    case "$1" in
+        *"not authorized"*|*"Access denied"*|*"authentication"*)
+            bad 8 授权 "出现 $1"
+            return 0
+            ;;
+    esac
+    return 1
+}
+
+# s8_after <base> <输出>：非 root 提交后的落定与记录断言。
+s8_after()
+{
+    wait_mode gui 120 || { bad 8 授权 "未切换（可能被 polkit 拒绝）"; return; }
+    [ "$(jcount airy-session-switch@gui.service 'AIRYMAX-SESSION-MODE')" \
+        -gt "$1" ] || { bad 8 授权 "无切换记录"; return; }
+    s8_denied "$2" || ok 8 授权
+}
+
 case_s8()
 {
     local base out rc
 
     wait_idle 150 || { bad 8 授权 "上一事务未落定"; return; }
     need_tui || { bad 8 授权 "无法回到 tui"; return; }
-    base=$(journalctl -q -b -o cat -u airy-session-switch@gui.service |
-        grep -c 'AIRYMAX-SESSION-MODE' || true)
+    base=$(jcount airy-session-switch@gui.service 'AIRYMAX-SESSION-MODE')
     # 非 root 调用的判据只关心「以交付账户提交，且被 polkit 放行」。用
     # runuser 直接降级执行，不引入 transient 单元：systemd-run 的 --pipe
     # 要在客户端与管理器之间传标准输入输出描述符，管理器在切换风暴中重置
@@ -383,17 +403,7 @@ case_s8()
     rc=$?
     [ "${rc}" -eq 0 ] ||
         { bad 8 授权 "非 root 调用失败 rc=${rc} out=${out}"; return; }
-    wait_mode gui 120 || { bad 8 授权 "未切换（可能被 polkit 拒绝）"; return; }
-    [ "$(journalctl -q -b -o cat -u airy-session-switch@gui.service |
-        grep -c 'AIRYMAX-SESSION-MODE' || true)" -gt "${base}" ] ||
-        { bad 8 授权 "无切换记录"; return; }
-    case "${out}" in
-        *"not authorized"*|*"Access denied"*|*"authentication"*)
-            bad 8 授权 "出现 ${out}"
-            return
-            ;;
-    esac
-    ok 8 授权
+    s8_after "${base}" "${out}"
 }
 
 case_s9()
