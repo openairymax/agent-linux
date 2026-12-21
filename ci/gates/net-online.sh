@@ -140,6 +140,18 @@ fw_check()
 
 # conf_check FILE LABEL —— 源文件与镜像内文件走同一条判定，避免两处各写
 # 一份键清单后各自漂移。
+conf_ban()
+{
+    local f="$1" label="$2" k
+
+    for k in ${BAN_KEYS}; do
+        if grep -qE "^[[:space:]]*${k}[[:space:]]*=" "${f}"; then
+            err "${label}含服务器语义 ${k}: ${f}"
+            bad=1
+        fi
+    done
+}
+
 conf_check()
 {
     local f="$1" label="$2" k
@@ -155,12 +167,7 @@ conf_check()
             bad=1
         }
     done
-    for k in ${BAN_KEYS}; do
-        if grep -qE "^[[:space:]]*${k}[[:space:]]*=" "${f}"; then
-            err "${label}含服务器语义 ${k}: ${f}"
-            bad=1
-        fi
-    done
+    conf_ban "${f}" "${label}"
 }
 
 # spec_check —— 一处声明、一处安装、一处打包：只有三处同时存在，文件才会

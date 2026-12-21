@@ -100,21 +100,28 @@ chk_drift()
 }
 
 # 负例二：译文被清空，覆盖率断言必须失败。
+prep_neg()
+{
+    local tmp_po="$1"
+
+    mkdir -p "${tmp_po}" || { bad "无法创建临时消息目录"; return 1; }
+    if ! cp "${POT}" "${PODIR}/zh_CN.po" "${tmp_po}/"; then
+        bad "无法复制消息目录做负例"
+        return 1
+    fi
+    if ! sed -i 's/^msgstr "成功"$/msgstr ""/' "${tmp_po}/zh_CN.po"; then
+        bad "无法清空译文做负例"
+        return 1
+    fi
+}
+
 chk_catalog()
 {
     local tmp_po="${TMP}/po"
 
     say "漂移检出（空翻译）"
     [ "${FAILS}" -eq 0 ] || return 0
-    mkdir -p "${tmp_po}" || { bad "无法创建临时消息目录"; return 0; }
-    if ! cp "${POT}" "${PODIR}/zh_CN.po" "${tmp_po}/"; then
-        bad "无法复制消息目录做负例"
-        return 0
-    fi
-    if ! sed -i 's/^msgstr "成功"$/msgstr ""/' "${tmp_po}/zh_CN.po"; then
-        bad "无法清空译文做负例"
-        return 0
-    fi
+    prep_neg "${tmp_po}" || return 0
     run_bin python3 -B "${GEN}" --check --root "${SERVICE}" --po-dir "${tmp_po}"
     [ "${CODE}" -ne 0 ] || bad "空译文未被检出，覆盖率断言无效"
 }

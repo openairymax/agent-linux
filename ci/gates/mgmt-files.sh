@@ -129,6 +129,11 @@ gov_files()
 # 产物名 airymaxos-<ver>-x86_64.iso 一并判红——这两个是合法交付物（ISO 走
 # 独立包，见 ci/gates/iso-publish.sh），于是每次改 README 治理门禁必红，
 # 长期噪声化之后没人再看它，真正的越界命名反而能被忽略。
+sub_names()
+{
+    sub_paths | while read -r p; do basename "${p}"; done | sort -u
+}
+
 no_prefix()
 {
     local -a names
@@ -139,8 +144,7 @@ no_prefix()
     for f in README.md README_zh.md MAINTAINERS; do
         [ -f "${f}" ] || die "[NP] 缺少被检文件: ${f}"
     done
-    mapfile -t names < <(sub_paths | while read -r p; do basename "${p}"; done |
-        sort -u)
+    mapfile -t names < <(sub_names)
     [ "${#names[@]}" -gt 0 ] || die ".gitmodules 未声明任何子模块"
     # 禁止集合由 .gitmodules 的裸名派生：新增子仓自动纳入，不在此维护第二
     # 份名单；匹配到裸名边界即止（airymaxos-kernel-6.6 同样命中）。

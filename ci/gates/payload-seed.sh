@@ -228,6 +228,23 @@ probe_hit()
     [ "${CHECK}" -eq 1 ] && ps_exist "$1"
 }
 
+probe_tail()
+{
+    local tag="$1" key="$2" miss="$3" last_miss="$4"
+
+    emit "missing_archs=${miss% }"
+    # 单架构的调用方（手工探针与夹具）沿用 tag=/key=/missing= 三个键。
+    if [ "${#ARCHS[@]}" -eq 1 ]; then
+        emit "tag=${tag}"
+        emit "key=${key}"
+        emit "missing=${last_miss}"
+    elif [ -n "${miss}" ]; then
+        emit "missing=1"
+    else
+        emit "missing=0"
+    fi
+}
+
 probe()
 {
     local arch tag="" key="" miss="" last_miss=0
@@ -260,17 +277,7 @@ probe()
             last_miss=1
         fi
     done
-    emit "missing_archs=${miss% }"
-    # 单架构的调用方（手工探针与夹具）沿用 tag=/key=/missing= 三个键。
-    if [ "${#ARCHS[@]}" -eq 1 ]; then
-        emit "tag=${tag}"
-        emit "key=${key}"
-        emit "missing=${last_miss}"
-    elif [ -n "${miss}" ]; then
-        emit "missing=1"
-    else
-        emit "missing=0"
-    fi
+    probe_tail "${tag}" "${key}" "${miss}" "${last_miss}"
     return 0
 }
 
@@ -293,18 +300,29 @@ ps_report()
     sed 's/^/  /' "${tmp}/parts.txt" | head -12
 }
 
-fetch()
+fetch_prepare()
 {
     [ -n "${DIR}" ] || { err "--dir 必填"; exit "${EINVAL}"; }
     mkdir -p "${DIR}" || die "无法创建池目录: ${DIR}"
+}
+
+fetch_need()
+{
     if [ -f "${DIR}/${MARK}" ]; then
         say "池已完整（${DIR}/${MARK}），跳过取层"
-        return 0
+        return 1
     fi
     if ! ps_key "${ARCH}"; then
         say "上游元数据不可达，回落其它字节来源"
-        return 0
+        return 1
     fi
+    return 0
+}
+
+fetch()
+{
+    fetch_prepare
+    fetch_need || return 0
     ps_report
     ps_record
     bash "${ROOT}/ci/gates/payload-publish.sh" pull \

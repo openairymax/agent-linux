@@ -97,17 +97,20 @@ agree()
     python3 "${ROOT}/ci/lib/accel_contract.py" agree "$1" "$2"
 }
 
+probe_outputs()
+{
+    PROBE_LINE="$("${AIRY}" probe)" ||
+        die "probe 行式输出退出码非 0"
+    line_contract "${PROBE_LINE}" || die "行式输出偏离契约: ${PROBE_LINE}"
+    PROBE_JSON="$("${AIRY}" probe --json)" ||
+        die "probe --json 退出码非 0"
+    json_contract "${PROBE_JSON}" || die "JSON 输出偏离契约: ${PROBE_JSON}"
+}
+
 check_output()
 {
-    local line json
-
-    line="$("${AIRY}" probe)" ||
-        die "probe 行式输出退出码非 0"
-    line_contract "${line}" || die "行式输出偏离契约: ${line}"
-    json="$("${AIRY}" probe --json)" ||
-        die "probe --json 退出码非 0"
-    json_contract "${json}" || die "JSON 输出偏离契约: ${json}"
-    agree "${line}" "${json}" || die "行式与 JSON 输出不一致"
+    probe_outputs
+    agree "${PROBE_LINE}" "${PROBE_JSON}" || die "行式与 JSON 输出不一致"
     say "行式与 JSON 输出同源且符合契约"
 }
 

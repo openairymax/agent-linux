@@ -91,19 +91,24 @@ place()
 
 # tag_sha —— tag 指向的提交。注解标签的引用指向标签对象而不是提交，必须
 # 再解一层，否则「同一提交」判据比较的对象根本不对。
+tag_ref()
+{
+    gh api "repos/${CH_REPO}/git/ref/tags/${CH_TAG}" >"${TMP}/ref.json" \
+        2>/dev/null ||
+        { err "读不到标签: ${CH_TAG}（${CH_REPO}）"; return 1; }
+    python3 -c '
+import json, sys
+obj = json.load(open(sys.argv[1]))["object"]
+print(obj["sha"], obj["type"])
+' "${TMP}/ref.json" ||
+        { err "标签引用不是合法 JSON: ${CH_TAG}"; return 1; }
+}
+
 tag_sha()
 {
     local sha type
 
-    gh api "repos/${CH_REPO}/git/ref/tags/${CH_TAG}" >"${TMP}/ref.json" \
-        2>/dev/null ||
-        { err "读不到标签: ${CH_TAG}（${CH_REPO}）"; return 1; }
-    sha="$(python3 -c '
-import json, sys
-obj = json.load(open(sys.argv[1]))["object"]
-print(obj["sha"], obj["type"])
-' "${TMP}/ref.json")" ||
-        { err "标签引用不是合法 JSON: ${CH_TAG}"; return 1; }
+    sha="$(tag_ref)" || return 1
     type="${sha#* }"
     sha="${sha% *}"
     [ "${type}" = "tag" ] || { printf '%s\n' "${sha}"; return 0; }
@@ -195,13 +200,20 @@ trust_check()
     }
 }
 
+fetch_get()
+{
+    local id="$1" name="$2" dl="$3"
+
+    gh run download "${id}" --repo "${CH_REPO}" --name "${name}" \
+        --dir "${dl}" >/dev/null 2>&1 || return 1
+    [ -f "${dl}/${CH_NAME}" ] || return 1
+}
+
 fetch_one()
 {
     local id="$1" name="$2" dl
     dl="${TMP}/run-${id}-${name}"
-    gh run download "${id}" --repo "${CH_REPO}" --name "${name}" \
-        --dir "${dl}" >/dev/null 2>&1 || return 1
-    [ -f "${dl}/${CH_NAME}" ] || return 1
+    fetch_get "${id}" "${name}" "${dl}" || return 1
     channel_verify "${dl}/${CH_NAME}"
     trust_check "${id}" "$?" || return $?
     [ "${CH_PICK}" = "${CH_WANT}" ] || return 1

@@ -166,11 +166,15 @@ install_debian()
 
 # noble 只提供带版本号的 loongarch64 交叉 gcc，而 CROSS_COMPILE 期望无版本
 # 号的驱动名。这个别名只能在装完之后补，所以放在安装路径之后统一处理。
+loong_want()
+{
+    [ "${KIND}" = build ] && [ "${COMPILER}" = gcc ] &&
+        [ "${ARCH}" = loongarch ]
+}
+
 loong_alias()
 {
-    [ "${KIND}" = build ] || return 0
-    [ "${COMPILER}" = gcc ] || return 0
-    [ "${ARCH}" = loongarch ] || return 0
+    loong_want || return 0
     command -v loongarch64-linux-gnu-gcc >/dev/null 2>&1 && return 0
     local src
     src="$(command -v loongarch64-linux-gnu-gcc-13 || true)"

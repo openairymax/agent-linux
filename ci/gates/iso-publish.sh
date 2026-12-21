@@ -153,16 +153,23 @@ print(layers[0].get("digest", "").split(":", 1)[-1] if len(layers) == 1 else "")
 }
 
 # 从本地分块生成 parts.txt，并就块数与总字节对账。
+part_check()
+{
+    local p="$1"
+
+    [ -f "${p}" ] || die "缺少分块: ${p}"
+    [ "$(stat -c %s "${p}")" -gt 0 ] || die "空分块: ${p}"
+}
+
 parts_files()
 {
     local p i=0 pd ps total=0
 
     : >"${WORK}/parts.txt"
     for p in "${WORK}/${name}.part"*; do
-        [ -f "${p}" ] || die "缺少分块: ${p}"
+        part_check "${p}"
         pd="$(sha256sum "${p}" | cut -d' ' -f1)"
         ps="$(stat -c %s "${p}")"
-        [ "${ps}" -gt 0 ] || die "空分块: ${p}"
         printf '%04d %s %s %s\n' "${i}" "${pd}" "${ps}" "$(basename "${p}")" \
             >>"${WORK}/parts.txt"
         total=$((total + ps))

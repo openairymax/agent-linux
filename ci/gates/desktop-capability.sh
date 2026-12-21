@@ -153,14 +153,18 @@ has_arg()
     grep -qxF <<<"${OUT}" "ARG $1"
 }
 
+has_conf()
+{
+    has_arg -config && has_arg "${CONF}"
+}
+
 fbdev_is()
 {
     local gap="$1" what="$2"
 
     [ "${CODE}" -eq 0 ] || bad "${what}: 退出码 ${CODE}"
     mark_is "driver=fbdev reason=${gap} fb=${FB} conf=${CONF}" "${what}"
-    has_arg -config && has_arg "${CONF}" ||
-        bad "${what}: X 未拿到 -config ${CONF}"
+    has_conf || bad "${what}: X 未拿到 -config ${CONF}"
     grep -qF <<<"${ERR}" "display gap ${gap}" ||
         bad "${what}: 告警里没有缺口 ${gap}"
     grep -qF 'Driver "fbdev"' "${CONF}" || bad "${what}: 配置不是 fbdev"

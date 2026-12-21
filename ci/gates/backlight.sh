@@ -212,20 +212,25 @@ tree_make()
 }
 
 # 1) 只读：firmware 优先，两块面板都在报告里。
+bl_expect()
+{
+    local expr="$1" want="$2" msg="$3" out="$4"
+
+    [ "$(printf '%s' "${out}" | json_get "${expr}")" = "${want}" ] ||
+        bad "${msg}"
+}
+
 tree_ro()
 {
     local bl="${TMP}/backlight" leds="${TMP}/leds" out code
     code=$(code_of status --json --backlight "${bl}" --leds "${leds}")
     out=$(run status --json --backlight "${bl}" --leds "${leds}")
     [ "${code}" -eq 0 ] || bad "status: 退出码 ${code}，应为 0"
-    [ "$(printf '%s' "${out}" | json_get 'd["state"]')" = ok ] ||
-        bad "status: state 不是 ok"
-    [ "$(printf '%s' "${out}" | json_get 'd["mark"]')" = "${MARK}" ] ||
-        bad "status: mark 不是 ${MARK}"
-    [ "$(printf '%s' "${out}" | json_get 'len(d["devices"])')" -eq 2 ] ||
-        bad "status: 设备行数不是 2"
-    [ "$(printf '%s' "${out}" | json_get 'd["devices"][0]["name"]')" = \
-        intel_backlight ] || bad "status: 首行不是 firmware 型的 intel_backlight"
+    bl_expect 'd["state"]' ok "status: state 不是 ok" "${out}"
+    bl_expect 'd["mark"]' "${MARK}" "status: mark 不是 ${MARK}" "${out}"
+    bl_expect 'len(d["devices"])' 2 "status: 设备行数不是 2" "${out}"
+    bl_expect 'd["devices"][0]["name"]' intel_backlight \
+        "status: 首行不是 firmware 型的 intel_backlight" "${out}"
 }
 
 # 2) 写 50%：1000 刻度的半分是 500。

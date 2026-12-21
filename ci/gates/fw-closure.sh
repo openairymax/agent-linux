@@ -113,6 +113,25 @@ row_bad()
 
 # row_fields —— 校验单行字段数、类别、路径前缀与上级引用；不合格时错误
 # 原因由 row_bad 统一打印，返回非零让调用方跳过该行。
+row_path()
+{
+    local no="$1" path="$2"
+
+    case "${path}" in
+        "${FWDIR}"/*) ;;
+        *)
+            row_bad "${no}" "不在 ${FWDIR} 下: ${path}"
+            return 1
+            ;;
+    esac
+    case "${path}" in
+        *..*)
+            row_bad "${no}" "含上级引用: ${path}"
+            return 1
+            ;;
+    esac
+}
+
 row_fields()
 {
     if [ -z "$4" ] || [ -n "$5" ]; then
@@ -125,19 +144,7 @@ row_fields()
             return 1
             ;;
     esac
-    case "$4" in
-        "${FWDIR}"/*) ;;
-        *)
-            row_bad "$1" "不在 ${FWDIR} 下: $4"
-            return 1
-            ;;
-    esac
-    case "$4" in
-        *..*)
-            row_bad "$1" "含上级引用: $4"
-            return 1
-            ;;
-    esac
+    row_path "$1" "$4" || return 1
 }
 
 # row_check —— 逐行校验字段数、类别、路径前缀与上级引用，合格行写入
@@ -171,10 +178,20 @@ dup_check()
 }
 
 # set_check —— 双向对账。
+set_missing()
+{
+    local msg="$1" left="$2" right="$3" p
+
+    while IFS= read -r p; do
+        if [ -n "${p}" ]; then
+            err "${msg}: ${p}"
+            bad=1
+        fi
+    done < <(comm -23 "${left}" "${right}")
+}
+
 set_check()
 {
-    local p
-
     cut -f1 "${TMP}/data" | sort -u >"${TMP}/man"
     comp_pkgs "${COMPS}" | sort -u >"${TMP}/all"
     fw_pkgs "${COMPS}" | sort -u >"${TMP}/fw"
@@ -184,19 +201,8 @@ set_check()
         bad=1
     fi
 
-    while IFS= read -r p; do
-        if [ -n "${p}" ]; then
-            err "comps 固件包未在清单声明: ${p}"
-            bad=1
-        fi
-    done < <(comm -23 "${TMP}/fw" "${TMP}/man")
-
-    while IFS= read -r p; do
-        if [ -n "${p}" ]; then
-            err "清单包不在 comps: ${p}"
-            bad=1
-        fi
-    done < <(comm -23 "${TMP}/man" "${TMP}/all")
+    set_missing "comps 固件包未在清单声明" "${TMP}/fw" "${TMP}/man"
+    set_missing "清单包不在 comps" "${TMP}/man" "${TMP}/all"
 }
 
 # file_check —— 实物核对：每条路径模式在 --root 内至少命中一个文件。

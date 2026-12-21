@@ -248,10 +248,15 @@ att_req()
     [ -n "${OUT}" ] && [ -n "${TAG}" ]
 }
 
+att_demand()
+{
+    att_req || { usage >&2; exit "${EINVAL}"; }
+}
+
 att_gen()
 {
     local subj="${WORK}/subjects" file commit bid src
-    att_req || { usage >&2; exit "${EINVAL}"; }
+    att_demand
     need_cmd python3 sha256sum git
     att_run
     bid="$(att_bid)"
@@ -424,12 +429,19 @@ att_need_bid()
 
 # 回读：注解、buildId 与字节三处与本地逐项比对。推后不读回等于相信网络
 # 成功——body 可能被截断而客户端只看状态码。
+att_expect()
+{
+    local key="$1" want="$2" msg="$3"
+
+    [ "$(att_ann "${key}")" = "${want}" ] || die "${msg}"
+}
+
 att_back()
 {
     local target="$1" file="$2" sum="$3" bid="$4"
     att_fetch "${target}" || die "推送后取不回证明: ${target}"
-    [ "$(att_ann "${ANN}.sha256")" = "${sum}" ] || die "回读摘要与本地不一致"
-    [ "$(att_ann "${ANN}.build-id")" = "${bid}" ] || die "回读 buildId 与本地不一致"
+    att_expect "${ANN}.sha256" "${sum}" "回读摘要与本地不一致"
+    att_expect "${ANN}.build-id" "${bid}" "回读 buildId 与本地不一致"
     mkdir -p "${WORK}/back"
     oras pull "${target}" -o "${WORK}/back" >/dev/null 2>&1 ||
         die "取回证明失败: ${target}"
@@ -510,12 +522,10 @@ att_pub()
 
 # 反查必须指向一份可比对的实物：只有证明没有实物，验的就是「这份 JSON 自己
 # 说自己是有效的」。
-att_ver()
+att_subjects()
 {
-    local subj="${WORK}/subjects"
-    [ -n "${FILE}" ] || { usage >&2; exit "${EINVAL}"; }
-    need_cmd python3 sha256sum
-    [ -f "${FILE}" ] || die "证明不存在: ${FILE}"
+    local subj="$1"
+
     if [ -n "${ISO}" ]; then
         att_set_iso "${ISO}" "${subj}"
     elif [ -n "${SRC_DIR}" ]; then
@@ -524,6 +534,15 @@ att_ver()
         usage >&2
         exit "${EINVAL}"
     fi
+}
+
+att_ver()
+{
+    local subj="${WORK}/subjects"
+    [ -n "${FILE}" ] || { usage >&2; exit "${EINVAL}"; }
+    need_cmd python3 sha256sum
+    [ -f "${FILE}" ] || die "证明不存在: ${FILE}"
+    att_subjects "${subj}"
     att_check "${FILE}" "${subj}" "${BID}" ||
         die "证明校验失败: ${FILE}"
 }

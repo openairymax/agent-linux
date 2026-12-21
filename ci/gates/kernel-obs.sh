@@ -139,6 +139,16 @@ chk_log_bridge()
 }
 
 # 文件头 -------------------------------------------------------------------
+obs_file()
+{
+    local f="$1"
+
+    sed -n '1p' "${f}" | grep 'SPDX-License-Identifier: GPL-2.0-only' >/dev/null ||
+        bad "$(basename "${f}"): 首行缺少 SPDX"
+    sed -n '1,5p' "${f}" | grep 'Copyright' >/dev/null ||
+        bad "$(basename "${f}"): 缺少版权行"
+}
+
 chk_headers()
 {
     local f
@@ -146,10 +156,7 @@ chk_headers()
     group "文件头"
     for f in "${OBS}"/*.c "${OBS}"/*.h; do
         [ -f "${f}" ] || continue
-        sed -n '1p' "${f}" | grep 'SPDX-License-Identifier: GPL-2.0-only' >/dev/null ||
-            bad "$(basename "${f}"): 首行缺少 SPDX"
-        sed -n '1,5p' "${f}" | grep 'Copyright' >/dev/null ||
-            bad "$(basename "${f}"): 缺少版权行"
+        obs_file "${f}"
     done
     sed -n '1p' "${OBS}/Kbuild" | grep 'SPDX-License-Identifier: GPL-2.0-only' >/dev/null ||
         bad "Kbuild: 首行缺少 SPDX"

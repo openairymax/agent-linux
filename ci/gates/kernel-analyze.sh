@@ -141,6 +141,16 @@ cp_count()
     esac
 }
 
+cp_err()
+{
+    local f="$1" out="$2" errs="$3"
+
+    if [ "${errs:-0}" -gt 0 ]; then
+        err "checkpatch: ${f} 有 ${errs} 个 ERROR"
+        printf '%s\n' "${out}" | grep '^ERROR:' >&2 || true
+    fi
+}
+
 run_checkpatch()
 {
     local log="${LOG:-checkpatch.log}"
@@ -162,10 +172,7 @@ run_checkpatch()
         warn_total=$((warn_total + ${warns:-0}))
         chk_total=$((chk_total + ${chks:-0}))
         printf '%s\n' "${out}" >>"${log}"
-        if [ "${errs:-0}" -gt 0 ]; then
-            err "checkpatch: ${f} 有 ${errs} 个 ERROR"
-            printf '%s\n' "${out}" | grep '^ERROR:' >&2 || true
-        fi
+        cp_err "${f}" "${out}" "${errs}"
     done
     say "checkpatch 合计: ${err_total} errors, ${warn_total} warnings, ${chk_total} checks"
     [ "${err_total}" -eq 0 ] || die "checkpatch 门禁失败（${err_total} errors）"

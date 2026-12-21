@@ -121,16 +121,23 @@ item_named()
     return 1
 }
 
-drop_skips()
+skip_known()
 {
-    local s j
-    local -a kept=()
+    local s
 
     for s in "${SKIPS[@]}"; do
         [ -z "${s}" ] && continue
         item_named "${s}" ||
             { err "--skip 未命中任何介质: ${s}"; exit "${EINVAL}"; }
     done
+}
+
+drop_skips()
+{
+    local j
+    local -a kept=()
+
+    skip_known
     for ((j = 0; j < ${#ITEMS[@]}; j += 3)); do
         has_skip "${ITEMS[j]}" ||
             kept+=("${ITEMS[j]}" "${ITEMS[j+1]}" "${ITEMS[j+2]}")
@@ -196,23 +203,23 @@ probe_run()
     same_set "$(printf '%s\n' "${roots[@]}")" "${PROBE_OUT}"
 }
 
-apply_probe()
+apply_order()
 {
     local -a order=() rest=()
-
-    PROBED=1
-    [ "${#MIRRORS[@]}" -gt 1 ] || return 0
-    probe_ready || return 0
-    probe_run || return 0
 
     mapfile -t order < <(printf '%s\n' "${PROBE_OUT}")
     mapfile -t rest < <(printf '%s\n' "${MIRRORS[@]}" |
         grep -vE '^https?://' || true)
-    if [ "${#rest[@]}" -gt 0 ]; then
-        MIRRORS=("${order[@]}" "${rest[@]}")
-    else
-        MIRRORS=("${order[@]}")
-    fi
+    MIRRORS=("${order[@]}" "${rest[@]}")
+}
+
+apply_probe()
+{
+    PROBED=1
+    [ "${#MIRRORS[@]}" -gt 1 ] || return 0
+    probe_ready || return 0
+    probe_run || return 0
+    apply_order
 }
 
 # 落地目录本身即缓存：摘要相符就复用，不再触网。
@@ -276,14 +283,9 @@ pull_mirror()
     return 1
 }
 
-fetch()
+pull_all()
 {
-    local name="$1" path="$2" want="$3" idx="$4"
-    local url cap
-
-    ready "${name}" "${want}" && return 0
-    # 只有真要触网才探测：全部命中缓存时不为排序多花一秒。
-    [ "${PROBED}" = 1 ] || apply_probe
+    local name="$1" path="$2" want="$3" idx="$4" url cap
 
     for url in "${MIRRORS[@]}"; do
         if ! cap="$(cap_for "${idx}")"; then
@@ -294,9 +296,20 @@ fetch()
             return 0
         fi
     done
-
-    err "${name} 在所有镜像源均不可得"
     return 1
+}
+
+fetch()
+{
+    local name="$1" path="$2" want="$3" idx="$4"
+
+    ready "${name}" "${want}" && return 0
+    # 只有真要触网才探测：全部命中缓存时不为排序多花一秒。
+    [ "${PROBED}" = 1 ] || apply_probe
+    if ! pull_all "${name}" "${path}" "${want}" "${idx}"; then
+        err "${name} 在所有镜像源均不可得"
+        return 1
+    fi
 }
 
 i=0

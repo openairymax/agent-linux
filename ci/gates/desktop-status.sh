@@ -63,6 +63,15 @@ ENTRY="${TREE}/distro/desktop/airymax-status.desktop"
 SPEC="${TREE}/distro/specs/airymaxos-release.spec"
 
 # chk_app —— 实现面：面板可执行、语法通过、确实调用三个生产者。
+chk_peers()
+{
+    local peer
+
+    for peer in airy-disk airy-observe airy-model; do
+        grep -qF "${peer}" "${APP}" || bad "面板未调用生产者 ${peer}"
+    done
+}
+
 chk_app()
 {
     [ -n "${PY}" ] || die "缺少命令: python3"
@@ -70,12 +79,17 @@ chk_app()
     chk_entry "${APP}"
     "${PY}" -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "${APP}" ||
         bad "airy_status.py 语法不通过"
-    for peer in airy-disk airy-observe airy-model; do
-        grep -qF "${peer}" "${APP}" || bad "面板未调用生产者 ${peer}"
-    done
+    chk_peers
 }
 
 # chk_menu —— 菜单项：可点、可见、中文名齐备。
+chk_visible()
+{
+    if grep -qxF 'NoDisplay=true' "${ENTRY}"; then
+        bad "菜单项带 NoDisplay=true，用户找不到"
+    fi
+}
+
 chk_menu()
 {
     [ -f "${ENTRY}" ] || { bad "缺少 airymax-status.desktop"; return 0; }
@@ -83,9 +97,7 @@ chk_menu()
         bad "菜单项 Exec 不是 /usr/bin/airy-status"
     grep -qxF 'Terminal=true' "${ENTRY}" || bad "菜单项不是终端型"
     grep -qF 'Name[zh_CN]=' "${ENTRY}" || bad "菜单项缺中文名"
-    if grep -qxF 'NoDisplay=true' "${ENTRY}"; then
-        bad "菜单项带 NoDisplay=true，用户找不到"
-    fi
+    chk_visible
 }
 
 spec_has()
