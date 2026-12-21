@@ -106,14 +106,12 @@ def _elf_phdr(head: bytes) -> tuple[tuple[str, int, int, int] | None, str]:
         return None, "非 ELF"
     cls, end = head[4], head[5]
     fmt = {1: "<", 2: ">"}.get(end)
-    if fmt is None or cls not in (1, 2):
+    layout = {1: ("I", 28, 42), 2: ("Q", 32, 54)}
+    if fmt is None or cls not in layout:
         return None, "未知 ELF 编码"
-    if cls == 2:
-        phoff = struct.unpack_from(fmt + "Q", head, 32)[0]
-        phes, phnum = struct.unpack_from(fmt + "HH", head, 54)
-    else:
-        phoff = struct.unpack_from(fmt + "I", head, 28)[0]
-        phes, phnum = struct.unpack_from(fmt + "HH", head, 42)
+    word, off, hdr = layout[cls]
+    phoff = struct.unpack_from(fmt + word, head, off)[0]
+    phes, phnum = struct.unpack_from(fmt + "HH", head, hdr)
     return (fmt, phoff, phes, phnum), ""
 
 
@@ -206,9 +204,8 @@ def mprot_wx(allow: bool) -> tuple[bool, str]:
     err = ctypes.get_errno()
     lib.munmap(ctypes.c_void_p(addr), PAGE)
     if allow:
-        if rc == 0:
-            return True, "放行 errno=0"
-        return False, f"已登记的 W→X 被拒: errno={err}"
+        return ((False, f"已登记的 W→X 被拒: errno={err}"),
+                (True, "放行 errno=0"))[rc == 0]
     if rc == 0:
         return False, "mprotect(W→X) 被放行"
     if err in (13, 1):  # EACCES / EPERM
@@ -229,8 +226,6 @@ def scan_tree(root: str) -> int:
             if not regular_file(path):
                 continue
             rwe, why = elf_stack(path)
-            if rwe is None:
-                continue
             if rwe:
                 hits += 1
                 note(f"RWE  {path}  {why}")
@@ -302,10 +297,10 @@ def probe(tmp: str, allow: bool) -> int:
         note("WAIVE 本机无 airy LSM，以下为观测值、不作判据")
         note(f"OBS xstack={'loaded' if loaded else why.splitlines()[0]}")
         note(f"OBS mprotect={mprot_wx(allow)[1]}")
-        note(f"OBS mmap={mmap_wx()[1] or '放行'}")
+        note(f"OBS mmap={next(filter(None, (mmap_wx()[1], '放行')))}")
         return EXIT_NA
     judge(why, loaded, allow)
-    return EXIT_FAIL if FAILS else EXIT_OK
+    return (EXIT_OK, EXIT_FAIL)[bool(FAILS)]
 
 
 def main(argv: list[str]) -> int:

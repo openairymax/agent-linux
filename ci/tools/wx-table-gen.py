@@ -132,14 +132,13 @@ def _entry(raw: object, index: int) -> dict:
     _need(0 <= agent < AGENT_MAX, where,
           f"agent_id 越界 {agent}（0..{AGENT_MAX - 1}）")
     out = {"name": name, "agent_id": agent}
-    for key in ("req_prot", "old_prot"):
-        if key in raw:
-            value = raw[key]
-            _need(isinstance(value, int) and not isinstance(value, bool),
-                  where, f"{key} 必须是整数")
-            _need(0 <= value <= PROT_MAX, where,
-                  f"{key} 越界 {value}（0..{PROT_MAX}）")
-            out[key] = value
+    for key in filter(raw.__contains__, ("req_prot", "old_prot")):
+        value = raw[key]
+        _need(isinstance(value, int) and not isinstance(value, bool),
+              where, f"{key} 必须是整数")
+        _need(0 <= value <= PROT_MAX, where,
+              f"{key} 越界 {value}（0..{PROT_MAX}）")
+        out[key] = value
     return out
 
 
