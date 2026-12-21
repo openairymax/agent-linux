@@ -171,6 +171,7 @@ import itertools
 import re
 import subprocess
 import sys
+from collections import Counter
 from functools import partial
 from operator import itemgetter
 from pathlib import Path
@@ -241,6 +242,11 @@ PR_TRIGGER = re.compile(r"^  pull_request(?:_target)?:", re.MULTILINE)
 TRIG_PATHS = re.compile(r"^\s+paths:\s*$")
 TRIG_SUB = re.compile(r"^\s+[\w-]+:")
 TRIG_ITEM = re.compile(r"^\s+-\s*'?([^'\s]+)'?\s*$")
+PATH_RUN = re.compile(
+    r"^[^\S\n]+paths:[^\S\n]*\n"
+    r"((?:(?!^[^\S\n]+[\w-]+:)[\s\S])*)", re.MULTILINE)
+PATH_ITEM = re.compile(
+    r"^[^\S\n]+-[^\S\n]*'?([^'\s]+)'?[^\S\n]*$", re.MULTILINE)
 JOB_TIMEOUT = re.compile(r"^    timeout-minutes:\s*\S")
 # 一级 job 名：two-space 缩进的 ``<name>:``，不含值。
 JOB_HEAD = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
@@ -269,9 +275,12 @@ SUB_CALL = re.compile(r"ci/ci\.sh[\"']?\s+submodules\b([^\n]*)")
 CV_MOD = re.compile(
     r"ci/ci\.sh[\"']?\s+c-verify\b[^\n]*?--module\s+([a-z][a-z0-9-]*)")
 DEFAULT_READS = frozenset({"distro", "system"})
+BREAK_TOK = re.compile(r"^[-#]|[;&|$`]")
 
 # 供应链：uses: 只认 40 位提交 SHA，且要带 ``# <版本>`` 溯源注释。
 USES = re.compile(r"^(\s*)(?:- )?uses:\s*(\S+)\s*(#\s*\S+)?\s*$")
+USES_REMOTE = re.compile(
+    r"^(\s*)(?:- )?uses:\s*(?!\./|docker://)(\S+)\s*(#\s*\S+)?\s*$")
 PINNED = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*@[0-9a-f]{40}$")
 
 # 运行器：只认钉版镜像标签（ubuntu-24.04）。浮动标签会在本仓一行未改的
@@ -580,19 +589,11 @@ def trigger_paths(text: str, key: str) -> list[str]:
 
 
 def path_items(block: list[str]) -> list[str]:
-    """块内 ``paths:`` 段的条目；出现同级键即离开该段。"""
-    out: list[str] = []
-    in_paths = False
-    for s in block:
-        if TRIG_PATHS.match(s):
-            in_paths = True
-        elif TRIG_SUB.match(s):
-            in_paths = False
-        elif in_paths:
-            m = TRIG_ITEM.match(s)
-            if m:
-                out.append(m.group(1))
-    return out
+    """块内 ``paths:`` 段的条目；同级键截断段落，空白与注释行跳过。"""
+    text = "\n".join(block)
+    return [m.group(1)
+            for run in PATH_RUN.findall(text)
+            for m in PATH_ITEM.finditer(run)]
 
 
 def _in_submodule(name: str, key: str, paths: list[str]) -> list[str]:
@@ -640,11 +641,11 @@ def check_shared(name: str, text: str) -> list[str]:
         paths = trigger_paths(text, key)
         if not paths:
             continue
-        for need in ("ci/ci.sh", "ci/lib/"):
-            if shared_missing(paths, need):
-                errors.append(
-                    f"{name}: {key} 判据未覆盖共享入口 {need}"
-                    "（调用 ci/ci.sh 的流水线须随分发器与库一起重跑）")
+        errors.extend(
+            f"{name}: {key} 判据未覆盖共享入口 {need}"
+            "（调用 ci/ci.sh 的流水线须随分发器与库一起重跑）"
+            for need in filter(partial(shared_missing, paths),
+                               ("ci/ci.sh", "ci/lib/")))
     return errors
 
 
@@ -851,9 +852,8 @@ def parse_reads() -> tuple[dict[str, set[str]], list[str]]:
     subs = set(submodule_paths())
     out: dict[str, set[str]] = {}
     errors: list[str] = []
-    for no, raw in enumerate(code_lines(GATE_READS.read_text()).splitlines(), 1):
-        if not raw.strip():
-            continue
+    rows = enumerate(code_lines(GATE_READS.read_text()).splitlines(), 1)
+    for no, raw in filter(lambda row: bool(row[1].strip()), rows):
         row = read_row(rel, no, raw, subs)
         if isinstance(row, str):
             errors.append(row)
@@ -890,7 +890,7 @@ def _read_names(toks: list[str], subs: list[str]) -> set[str]:
     """解析 --read 之后的子模块名，遇到下一个选项或 shell 组合符即止。"""
     out: set[str] = set()
     for tok in toks:
-        if tok.startswith(("-", "#")) or any(c in tok for c in ";&|$`"):
+        if BREAK_TOK.search(tok):
             break
         clean = tok.strip("'\"")
         if clean in subs:
@@ -930,9 +930,7 @@ def job_needs(body: list[str], ledger: dict[str, set[str]],
     """作业调用的门禁需要的子模块读点，以及门禁名集合。"""
     need: set[str] = set()
     gates: set[str] = set()
-    for line in body:
-        if line.lstrip().startswith("#"):
-            continue
+    for line in filter(lambda row: not row.lstrip().startswith("#"), body):
         found = set(GATE_REF.findall(line))
         found.update(GATE_RUN.findall(line))
         gates |= found
@@ -1085,12 +1083,10 @@ def check_pins(name: str, text: str) -> list[str]:
     """每个 uses: 钉 40 位 SHA 并带版本注释；本地 action 与镜像除外。"""
     errors: list[str] = []
     for no, s in enumerate(text.splitlines(), 1):
-        m = USES.match(s)
+        m = USES_REMOTE.match(s)
         if m is None:
             continue
         ref = m.group(2)
-        if ref.startswith(("./", "docker://")):
-            continue
         if not PINNED.match(ref):
             errors.append(
                 f"{name}:{no}: {ref} 未钉到 40 位提交 SHA（浮动 tag 可被上游重指）")
@@ -1368,13 +1364,12 @@ def doc_rows(name: str = "README.md") -> list[tuple[str, list[str]]] | None:
 def doc_dups(rows: list[tuple[str, list[str]]], files: list[str],
              name: str) -> list[str]:
     """同一文件重复登记、登记了不存在的文件，这两类都判红。"""
-    count: dict[str, int] = {}
-    for fname, _ in rows:
-        count[fname] = count.get(fname, 0) + 1
-    errors = [f"{name}: 第 3 节重复登记 {f}" for f, n in count.items() if n > 1]
-    errors += [f"{name}: 第 3 节登记了不存在的 {f} 的作业归属"
-               for f in count if f not in files]
-    return errors
+    count = Counter(map(itemgetter(0), rows))
+    dup = map(lambda kv: f"{name}: 第 3 节重复登记 {kv[0]}",
+              filter(lambda kv: kv[1] > 1, count.items()))
+    missing = map(lambda f: f"{name}: 第 3 节登记了不存在的 {f} 的作业归属",
+                  filter(lambda f: f not in files, count))
+    return list(dup) + list(missing)
 
 
 def doc_drift(fname: str, want: list[str], name: str) -> list[str]:
