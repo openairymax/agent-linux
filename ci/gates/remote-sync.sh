@@ -53,6 +53,21 @@ usage()
 EOF
 }
 
+check_args()
+{
+    REPO="${REPO:-${ROOT}}"
+    # 子模块与 worktree 的 .git 是文件而非目录，只能问 git 自己。
+    git -C "${REPO}" rev-parse --git-dir >/dev/null 2>&1 ||
+        { err "不是 git 仓库: ${REPO}"; exit "${EINVAL}"; }
+    case "${TIMEOUT}" in
+    ''|*[!0-9]*) err "--timeout 必须为正整数: ${TIMEOUT}"; exit "${EINVAL}" ;;
+    esac
+    case "${KIND}" in
+    heads|tags) ;;
+    *) err "--kind 只能是 heads 或 tags: ${KIND}"; exit "${EINVAL}" ;;
+    esac
+}
+
 parse_args()
 {
     while [ "$#" -gt 0 ]; do
@@ -67,17 +82,7 @@ parse_args()
         *) err "未知参数: $1"; exit "${EINVAL}" ;;
         esac
     done
-    REPO="${REPO:-${ROOT}}"
-    # 子模块与 worktree 的 .git 是文件而非目录，只能问 git 自己。
-    git -C "${REPO}" rev-parse --git-dir >/dev/null 2>&1 ||
-        { err "不是 git 仓库: ${REPO}"; exit "${EINVAL}"; }
-    case "${TIMEOUT}" in
-    ''|*[!0-9]*) err "--timeout 必须为正整数: ${TIMEOUT}"; exit "${EINVAL}" ;;
-    esac
-    case "${KIND}" in
-    heads|tags) ;;
-    *) err "--kind 只能是 heads 或 tags: ${KIND}"; exit "${EINVAL}" ;;
-    esac
+    check_args
 }
 
 # 缺省分支取当前分支。分离头指针下没有「当前分支」，此时凭空猜一个名字

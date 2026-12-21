@@ -184,14 +184,19 @@ pp_one()
     return 1
 }
 
-pp_audit()
+pp_scan()
 {
     local i bad=0
-    pp_need_read && pp_need_count && pp_need_arch || return 1
     for i in "${!PP_BASE[@]}"; do
         pp_one "${PP_BASE[$i]}" "${PP_SUM[$i]}" || bad=$((bad + 1))
     done
     [ "${bad}" -eq 0 ]
+}
+
+pp_audit()
+{
+    pp_need_read && pp_need_count && pp_need_arch || return 1
+    pp_scan
 }
 
 pp_exists()
@@ -210,15 +215,37 @@ pp_exists()
     return 1
 }
 
+pp_pack()
+{
+    local tar_out="$1"
+
+    ( cd "${DIR}" &&
+        tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+            -cf "${tar_out}" "${PP_BASE[@]}" ) ||
+        die "打包失败: ${DIR}"
+}
+
+pp_push()
+{
+    # 层名用相对路径：oras 拒绝绝对路径（--disable-path-validation 只是把
+    # 风险关掉，不是修法），而制品内的布局也不该带本机临时目录。故切到暂存
+    # 目录再推，两个文件都用裸名。
+    ( cd "${tmp}" && oras push --artifact-type "${TYPE_ARTIFACT}" \
+        "${REF}:${TAG}" \
+        --annotation "${ANN_CREATED}=$(date -u +%FT%TZ)" \
+        "payload.tar:${TYPE_TAR}" \
+        "payload-manifest.txt:${TYPE_MANIFEST}" \
+        >"${tmp}/push.log" 2>&1 ) || {
+        cat "${tmp}/push.log" >&2
+        die "oras 推送失败: ${REF}:${TAG}"
+    }
+}
+
 pp_send()
 {
     local tar_out="${tmp}/payload.tar"
 
-    if ! ( cd "${DIR}" &&
-        tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-            -cf "${tar_out}" "${PP_BASE[@]}" ); then
-        die "打包失败: ${DIR}"
-    fi
+    pp_pack "${tar_out}"
     PP_LAYER="$(sha256sum "${tar_out}" | cut -d' ' -f1)"
     say "载荷层 sha256: ${PP_LAYER}"
 
@@ -226,19 +253,7 @@ pp_send()
     # 路径名（可能是产物目录里的任意位置）不应决定制品内的布局。
     cp "${MANIFEST}" "${tmp}/payload-manifest.txt" ||
         die "无法复制清单: ${MANIFEST}"
-
-    # 层名用相对路径：oras 拒绝绝对路径（--disable-path-validation 只是把
-    # 风险关掉，不是修法），而制品内的布局也不该带本机临时目录。故切到暂存
-    # 目录再推，两个文件都用裸名。
-    if ! ( cd "${tmp}" && oras push --artifact-type "${TYPE_ARTIFACT}" \
-        "${REF}:${TAG}" \
-        --annotation "${ANN_CREATED}=$(date -u +%FT%TZ)" \
-        "payload.tar:${TYPE_TAR}" \
-        "payload-manifest.txt:${TYPE_MANIFEST}" \
-        >"${tmp}/push.log" 2>&1 ); then
-        cat "${tmp}/push.log" >&2
-        die "oras 推送失败: ${REF}:${TAG}"
-    fi
+    pp_push
 }
 
 push()
@@ -342,7 +357,7 @@ pp_pull()
 
 # pp_get —— 拉取并解出载荷、读清单、过架构门；返回 1 表示回落上游求解
 # （原因已打印），返回 0 表示 ${tmp}/in/x 可用。
-pp_get()
+pp_unpack()
 {
     login
     pp_pull || return 1
@@ -350,7 +365,11 @@ pp_get()
     mkdir -p "${tmp}/in/x"
     tar -xf "${tmp}/in/payload.tar" -C "${tmp}/in/x" ||
         die "载荷层解包失败: ${REF}:${TAG}"
+}
 
+pp_get()
+{
+    pp_unpack || return 1
     pp_read "${tmp}/in/payload-manifest.txt" || {
         say "制品清单不可用（${REF}:${TAG}），回落上游求解"
         return 1
@@ -361,27 +380,30 @@ pp_get()
 
 # pp_fill —— 逐包比对摘要后进池，计数写进 PP_HIT/PP_N。池只提供字节，
 # 不提供事实：不符的文件丢弃，其余照常进池，本轮由 dnf 从上游补回这一份。
+pp_take()
+{
+    local base="$1" want="$2" got
+
+    [ -f "${tmp}/in/x/${base}" ] || return 0
+    got="$(sha256sum "${tmp}/in/x/${base}" | cut -d' ' -f1)"
+    if [ "${got}" != "${want}" ]; then
+        say "丢弃 ${base}（sha256 与清单不符）"
+        return 0
+    fi
+    [ -f "${DIR}/${base}" ] ||
+        cp -p "${tmp}/in/x/${base}" "${DIR}/${base}" ||
+        die "写入池失败: ${DIR}/${base}"
+    PP_HIT=$((PP_HIT + 1))
+}
+
 pp_fill()
 {
-    local base got i
+    local i
 
     mkdir -p "${DIR}"
     for i in "${!PP_BASE[@]}"; do
-        base="${PP_BASE[$i]}"
         PP_N=$((PP_N + 1))
-        [ -f "${tmp}/in/x/${base}" ] || continue
-        got="$(sha256sum "${tmp}/in/x/${base}" | cut -d' ' -f1)"
-        if [ "${got}" != "${PP_SUM[$i]}" ]; then
-            say "丢弃 ${base}（sha256 与清单不符）"
-            continue
-        fi
-        [ -f "${DIR}/${base}" ] && {
-            PP_HIT=$((PP_HIT + 1))
-            continue
-        }
-        cp -p "${tmp}/in/x/${base}" "${DIR}/${base}" ||
-            die "写入池失败: ${DIR}/${base}"
-        PP_HIT=$((PP_HIT + 1))
+        pp_take "${PP_BASE[$i]}" "${PP_SUM[$i]}"
     done
 }
 

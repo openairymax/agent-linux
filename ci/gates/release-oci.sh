@@ -63,13 +63,18 @@ build()
     say "已导出 oci-image-${TAG}.tar"
 }
 
+oci_login()
+{
+    printf '%s' "${GITHUB_TOKEN}" | docker login ghcr.io \
+        -u "${GITHUB_ACTOR:-github-actions}" --password-stdin ||
+        die "ghcr 登录失败"
+}
+
 publish()
 {
     [ -n "${GITHUB_TOKEN:-}" ] || { err "缺少 GITHUB_TOKEN"; exit "${EINVAL}"; }
     need_cmd docker cosign
-    printf '%s' "${GITHUB_TOKEN}" | docker login ghcr.io \
-        -u "${GITHUB_ACTOR:-github-actions}" --password-stdin ||
-        die "ghcr 登录失败"
+    oci_login
     docker load -i "oci-image-${TAG}.tar" || die "镜像载入失败"
     docker push "${OCI_IMAGE}:${TAG}" || die "镜像推送失败"
     cosign sign --yes --key env://COSIGN_KEY "${OCI_IMAGE}:${TAG}" ||

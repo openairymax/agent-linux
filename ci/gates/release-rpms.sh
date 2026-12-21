@@ -128,6 +128,16 @@ rel_find()
     printf '%s\n' "$(dirname "${probe}")"
 }
 
+rel_verify()
+{
+    local a="$1" dir="$2" list="$3" want="$4" have="$5"
+
+    ( cd "${dir}" && sha256sum -c "${list}" ) ||
+        die "${a} 发行内核包摘要不符"
+    [ "${have}" -eq "${want}" ] ||
+        die "${a} 内核包 ${have} 个，校验和登记 ${want} 个"
+}
+
 rel_arch()
 {
     local a="$1" list dir want have
@@ -142,13 +152,9 @@ rel_arch()
     # 共用同一份清单，不各自假定布局。
     dir="$(rel_find "${list}")"
 
-    ( cd "${dir}" && sha256sum -c "${list}" ) ||
-        die "${a} 发行内核包摘要不符"
-
     want="$(grep -c . "${list}")"
     have="$(find "${dir}" -name "airymaxos-kernel*.${a}.rpm" | wc -l)"
-    [ "${have}" -eq "${want}" ] ||
-        die "${a} 内核包 ${have} 个，校验和登记 ${want} 个"
+    rel_verify "${a}" "${dir}" "${list}" "${want}" "${have}"
 
     REL_DIR="${dir}"
     say "发行内核包就绪: ${have} 个 ${a} 来自 ${TAG}"

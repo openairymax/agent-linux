@@ -168,18 +168,25 @@ scan_root()
     say "例外清单 ${SYSROOT} rwe=${hits:-?}"
 }
 
-live_probe()
+wx_cmds()
 {
-    local out rc
-    local args=()
+    local c
 
-    group "实机判定"
     for c in python3 gcc; do
         command -v "${c}" >/dev/null 2>&1 || {
             err "缺少命令: ${c}"
             exit "${EINVAL}"
         }
     done
+}
+
+live_probe()
+{
+    local out rc
+    local args=()
+
+    group "实机判定"
+    wx_cmds
     [ "${ALLOW}" -eq 1 ] && args+=(--expect-allow)
     if [ -n "${SYSROOT}" ]; then
         out=$(python3 "${TOOL}" ${args[@]+"${args[@]}"} --scan "${SYSROOT}" 2>&1)

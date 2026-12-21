@@ -404,6 +404,18 @@ chk_saver()
 
 # chk_sudo ROOT SEAT —— 提权策略：权限 440、有效行唯一、账户与座位一致。
 # 多出的规则和缺规则同属失败：多出来的那一行会放大授权面。
+chk_sudoline()
+{
+    local sudoers="$1" acct="$2"
+
+    [ "$(stat -c %a "${sudoers}")" = 440 ] ||
+        bad "root/sudo-policy-mode: $(stat -c %a "${sudoers}") != 440"
+    [ "$(awk 'NF && $1 !~ /^#/' "${sudoers}" | wc -l)" -eq 1 ] ||
+        bad "root/sudo-policy-lines: ${sudoers} 有效行不唯一"
+    grep -qxF "${acct} ALL=(ALL) NOPASSWD: ALL" "${sudoers}" ||
+        bad "root/sudo-policy-line: 规则与账户 ${acct} 不符"
+}
+
 chk_sudo()
 {
     local sudoers="$1/etc/sudoers.d/90-airymax"
@@ -415,12 +427,7 @@ chk_sudo()
         bad "root/sudo-policy: 缺少 ${sudoers}"
         return 0
     fi
-    [ "$(stat -c %a "${sudoers}")" = 440 ] ||
-        bad "root/sudo-policy-mode: $(stat -c %a "${sudoers}") != 440"
-    [ "$(awk 'NF && $1 !~ /^#/' "${sudoers}" | wc -l)" -eq 1 ] ||
-        bad "root/sudo-policy-lines: ${sudoers} 有效行不唯一"
-    grep -qxF "${acct} ALL=(ALL) NOPASSWD: ALL" "${sudoers}" ||
-        bad "root/sudo-policy-line: 规则与账户 ${acct} 不符"
+    chk_sudoline "${sudoers}" "${acct}"
 }
 
 # chk_pass ROOT —— 锁屏鉴权二进制存在就必须是 4755，否则 account 阶段
@@ -481,9 +488,23 @@ grub_set()
 
 # grub_pair ROOT —— 主配置与品牌副本的 gfxmode/gfxpayload 必须逐字一致。
 # NVRAM 实际读取品牌副本，只改主配置时重启后分辨率不会变化（D-07）。
+grub_cmp()
+{
+    local main="$1" brand="$2" k="$3" a b
+
+    a=$(grub_set "${main}" "${k}")
+    b=$(grub_set "${brand}" "${k}")
+    if [ -z "${a}" ]; then
+        bad "root/grub-pair: ${main} 无 set ${k}="
+        return 0
+    fi
+    [ "${a}" = "${b}" ] ||
+        bad "root/grub-pair: ${k} 不一致（${a} vs ${b}）"
+}
+
 grub_pair()
 {
-    local r="$1" f k a b
+    local r="$1" f k
     local main="${r}/boot/grub2/grub.cfg"
     local brand="${r}/boot/efi/EFI/airymaxos/grub.cfg"
 
@@ -491,14 +512,7 @@ grub_pair()
         [ -f "${f}" ] || { bad "root/grub-pair: 缺少 ${f}"; return 0; }
     done
     for k in gfxmode gfxpayload; do
-        a=$(grub_set "${main}" "${k}")
-        b=$(grub_set "${brand}" "${k}")
-        if [ -z "${a}" ]; then
-            bad "root/grub-pair: ${main} 无 set ${k}="
-            continue
-        fi
-        [ "${a}" = "${b}" ] ||
-            bad "root/grub-pair: ${k} 不一致（${a} vs ${b}）"
+        grub_cmp "${main}" "${brand}" "${k}"
     done
 }
 

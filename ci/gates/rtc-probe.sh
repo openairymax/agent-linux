@@ -164,21 +164,29 @@ chk_steps()
         bad "$(basename "$1") 的 rtc 阶段号与总数不一致: ${hits}"
 }
 
+chk_ks_one()
+{
+    local f="$1" b
+
+    b="$(basename "${f}")"
+    grep -qF '# %airy-embed: rtc-sync.sh' "${f}" ||
+        { bad "${b} 未嵌入 rtc-sync.sh"; return 0; }
+    embed_before '# %airy-embed: install-lib.sh' "${f}" \
+        '# %airy-embed: rtc-sync.sh' ||
+        bad "${b} 的 rtc-sync.sh 排在 install-lib.sh 之前"
+    grep -qE '^airy_step [0-9]+ [0-9]+ rtc$' "${f}" ||
+        bad "${b} 没有 rtc 阶段行"
+    grep -qxF 'airy_rtc_sync' "${f}" ||
+        bad "${b} 未调用 airy_rtc_sync"
+    chk_steps "${f}"
+}
+
 chk_ks()
 {
     local f
 
     for f in "${KSDIR}"/*.ks; do
-        grep -qF '# %airy-embed: rtc-sync.sh' "${f}" ||
-            { bad "$(basename "${f}") 未嵌入 rtc-sync.sh"; continue; }
-        embed_before '# %airy-embed: install-lib.sh' "${f}" \
-            '# %airy-embed: rtc-sync.sh' ||
-            bad "$(basename "${f}") 的 rtc-sync.sh 排在 install-lib.sh 之前"
-        grep -qE '^airy_step [0-9]+ [0-9]+ rtc$' "${f}" ||
-            bad "$(basename "${f}") 没有 rtc 阶段行"
-        grep -qxF 'airy_rtc_sync' "${f}" ||
-            bad "$(basename "${f}") 未调用 airy_rtc_sync"
-        chk_steps "${f}"
+        chk_ks_one "${f}"
     done
 }
 
@@ -229,11 +237,12 @@ blocks()
                     return substr(a[i], length(key) + 2)
             return ""
         }
-        function state_of() {
+        function state_of(   map) {
+            map[""] = "unjudged"
+            map["SKIP"] = "skip"
+            map["SLOW"] = "slow"
             if (!end) return "incomplete"
-            if (con == "") return "unjudged"
-            if (con == "SKIP") return "skip"
-            if (con == "SLOW") return "slow"
+            if (con in map) return map[con]
             if (ms + 0 > deflim + 0) return "silent"
             return "ok"
         }
@@ -350,11 +359,13 @@ live_probe()
     epoch=$(field "${out}" rtc.epoch)
     drift=$(field "${out}" rtc.drift)
     hcto=$(field "${out}" rtc.hctosys)
-    if [ "${dev}" = absent ] || [ "${dev}" = none ]; then
-        endgroup
-        note "不适用：本机没有 RTC 设备（rtc.device=${dev}）"
-        exit "${EINVAL}"
-    fi
+    case "${dev}" in
+        absent|none)
+            endgroup
+            note "不适用：本机没有 RTC 设备（rtc.device=${dev}）"
+            exit "${EINVAL}"
+            ;;
+    esac
     say "RTC ${dev} epoch=${epoch:-absent} drift=${drift:-absent}s hctosys=${hcto:-absent}"
     is_num "${epoch}" || bad "RTC 读数为 ${epoch:-absent}（写入未落地）"
     probe_drift "${drift}"

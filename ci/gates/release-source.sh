@@ -100,18 +100,31 @@ sources()
 
 # stage —— 把超项目与各子仓按 gitlink 提交导出到同一棵暂存树。两段导出
 # 共用同一个 prefix，解包后超项目文件与子仓目录自然落在同一层级。
-stage()
+unpack_repo()
+{
+    local dir="$1" prefix="$2" src="$3" rev="$4" msg="$5"
+
+    git -C "${src}" archive --format=tar --prefix="${prefix}" "${rev}" |
+        tar -xf - -C "${dir}" || die "${msg}"
+}
+
+stage_subs()
 {
     local dir="$1" prefix="$2" mark sha path
 
-    mkdir -p "${dir}" || die "无法创建暂存目录: ${dir}"
-    git -C "${REPO}" archive --format=tar --prefix="${prefix}/" HEAD |
-        tar -xf - -C "${dir}" || die "超项目导出失败"
     while read -r mark sha path; do
-        git -C "${REPO}/${path}" archive --format=tar \
-            --prefix="${prefix}/${path}/" "${sha}" |
-            tar -xf - -C "${dir}" || die "子仓导出失败: ${path} ${sha:0:12}"
+        unpack_repo "${dir}" "${prefix}/${path}/" "${REPO}/${path}" "${sha}" \
+            "子仓导出失败: ${path} ${sha:0:12}"
     done < <(subs)
+}
+
+stage()
+{
+    local dir="$1" prefix="$2"
+
+    mkdir -p "${dir}" || die "无法创建暂存目录: ${dir}"
+    unpack_repo "${dir}" "${prefix}/" "${REPO}" HEAD "超项目导出失败"
+    stage_subs "${dir}" "${prefix}"
     sources "${dir}/${prefix}/SOURCES" || die "写入 SOURCES 失败"
 }
 

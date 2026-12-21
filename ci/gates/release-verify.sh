@@ -139,23 +139,30 @@ scan_asc()
 
 # 摘要清单逐行核对：每项文件必须在场且摘要相符，计数供调用方判空。
 # 计数走 SUM_* 全局——sh 没有引用传参，返回三元组再拆比这更难读。
+scan_row()
+{
+    local digest="$1" name="$2" hit actual
+
+    hit="$(walk -name "${name}" | head -n 1)"
+    [ -n "${hit}" ] || die "清单内文件缺失: ${name}"
+    actual="$(sha256sum "${hit}" | cut -d' ' -f1)"
+    [ "${actual}" = "${digest}" ] || die "摘要不符: ${name}"
+    SUM_COUNT=$((SUM_COUNT + 1))
+    case "${name}" in
+        *.asc) scan_asc "${name}" "${hit}" ;;
+    esac
+}
+
 scan_sums()
 {
-    local digest name hit actual
+    local digest name
 
     SUM_COUNT=0
     SUM_SIGNS=0
     SUM_KEYS=0
     while read -r digest name; do
         [ -n "${name:-}" ] || continue
-        hit="$(walk -name "${name}" | head -n 1)"
-        [ -n "${hit}" ] || die "清单内文件缺失: ${name}"
-        actual="$(sha256sum "${hit}" | cut -d' ' -f1)"
-        [ "${actual}" = "${digest}" ] || die "摘要不符: ${name}"
-        SUM_COUNT=$((SUM_COUNT + 1))
-        case "${name}" in
-            *.asc) scan_asc "${name}" "${hit}" ;;
-        esac
+        scan_row "${digest}" "${name}"
     done < "$1"
 }
 
@@ -217,17 +224,25 @@ except Exception as exc:
 PY
 }
 
+chan_hit()
+{
+    local arch="$1" chan="$2" hit
+
+    hit="$(walk -name "${KPKG}-[0-9]*.${arch}.rpm" | sort)"
+    [ -n "${hit}" ] ||
+        { err "有 ${chan} 但缺 ${arch} 内核主包"; return 1; }
+    [ "$(printf '%s\n' "${hit}" | wc -l)" -eq 1 ] ||
+        { err "${arch} 内核主包不唯一"; return 1; }
+    printf '%s\n' "${hit}"
+}
+
 chan_one()
 {
     local chan="$1" arch hit want got
 
     arch="$(chan_arch "${chan}")" ||
         { err "无法从文件名判定架构: ${chan##*/}"; return 1; }
-    hit="$(walk -name "${KPKG}-[0-9]*.${arch}.rpm" | sort)"
-    [ -n "${hit}" ] ||
-        { err "有 ${chan##*/} 但缺 ${arch} 内核主包"; return 1; }
-    [ "$(printf '%s\n' "${hit}" | wc -l)" -eq 1 ] ||
-        { err "${arch} 内核主包不唯一"; return 1; }
+    hit="$(chan_hit "${arch}" "${chan##*/}")" || return 1
     want="$(chan_want "${chan}")" || { err "${want}"; return 1; }
     got="$(sha256sum "${hit}" | cut -d' ' -f1)"
     [ "${got}" = "${want}" ] ||
@@ -416,16 +431,23 @@ load_rel()
         { err "发行目录没有内核包: ${KRPM}"; exit "${EINVAL}"; }
 }
 
+load_row()
+{
+    local kind="$1" sum="$2" name="$3"
+
+    [ "${kind:-}" = rpm ] || return 0
+    case "${name:-}" in
+        "${KPKG}-"*.rpm) PAY_SUM["${name}"]="${sum}" ;;
+    esac
+}
+
 load_pay()
 {
     local kind sum name
 
     [ -f "${PAYLOAD}" ] || { err "载荷清单不存在: ${PAYLOAD}"; exit "${EINVAL}"; }
     while read -r kind sum name _; do
-        [ "${kind:-}" = rpm ] || continue
-        case "${name:-}" in
-            "${KPKG}-"*.rpm) PAY_SUM["${name}"]="${sum}" ;;
-        esac
+        load_row "${kind:-}" "${sum}" "${name:-}"
     done <"${PAYLOAD}"
     [ "${#PAY_SUM[@]}" -gt 0 ] ||
         { err "载荷清单没有内核包: ${PAYLOAD}"; exit "${EINVAL}"; }

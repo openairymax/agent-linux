@@ -254,18 +254,22 @@ asset_emit()
 # asset_check —— 台账与实物逐字相等；词典源到 base.dict 的生成关系另断一次，
 # 台账里写「来自 words.tsv」才有意义。缺文件与失配分开报，避免把「没生成
 # 台账」误诊成「词典被改了」。
+asset_need()
+{
+    local f="${TUIDIR}/${DICT_SRC}" g="${TUIDIR}/${GLYPH_SRC}"
+
+    [ -f "${f}" ] || { fail "缺少 system/tui/${DICT_SRC}"; return 1; }
+    [ -f "${g}" ] || { fail "缺少 system/tui/${GLYPH_SRC}"; return 1; }
+    [ -f "${TUIDIR}/${ASSETS}" ] ||
+        { fail "缺少 system/tui/${ASSETS}；执行 --ledger 生成"; return 1; }
+}
+
 asset_check()
 {
-    local f="${TUIDIR}/${DICT_SRC}" g="${TUIDIR}/${GLYPH_SRC}" tmp spec
+    local tmp spec
 
     group "资产台账"
-    if [ ! -f "${f}" ]; then
-        fail "缺少 system/tui/${DICT_SRC}"
-    elif [ ! -f "${g}" ]; then
-        fail "缺少 system/tui/${GLYPH_SRC}"
-    elif [ ! -f "${TUIDIR}/${ASSETS}" ]; then
-        fail "缺少 system/tui/${ASSETS}；执行 --ledger 生成"
-    else
+    if asset_need; then
         tmp="$(mktemp)"
         asset_emit >"${tmp}"
         diff -q "${TUIDIR}/${ASSETS}" "${tmp}" >/dev/null ||
@@ -437,6 +441,19 @@ complete_check()
     endgroup
 }
 
+gate_one()
+{
+    local g="$1" rc=0
+
+    if [ "${g}" = tui-field ]; then
+        bash "${ROOT}/ci/ci.sh" tui-field --input "${FIELD}" \
+            >"${OUT}/${g}.log" 2>&1 || rc=$?
+        return "${rc}"
+    fi
+    bash "${ROOT}/ci/ci.sh" "${g}" >"${OUT}/${g}.log" 2>&1 || rc=$?
+    return "${rc}"
+}
+
 gate_run()
 {
     local g rc
@@ -444,13 +461,7 @@ gate_run()
     for g in "${GATES[@]}" tui-field; do
         group "发版门禁 ${g}"
         rc=0
-        if [ "${g}" = tui-field ]; then
-            bash "${ROOT}/ci/ci.sh" tui-field --input "${FIELD}" \
-                >"${OUT}/${g}.log" 2>&1 || rc=$?
-        else
-            bash "${ROOT}/ci/ci.sh" "${g}" \
-                >"${OUT}/${g}.log" 2>&1 || rc=$?
-        fi
+        gate_one "${g}" || rc=$?
         if [ "${rc}" -eq 0 ]; then
             say "通过（日志 ${OUT}/${g}.log）"
         else

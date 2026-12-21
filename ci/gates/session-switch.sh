@@ -329,17 +329,27 @@ case_s5()
 }
 
 # 故障事务回滚落定后的五项断言；任一不成立即记一条失败读数。
-s6_expect()
+s6_wait()
+{
+    wait_idle 300 || { bad 6 回滚 "回滚未落定"; return 1; }
+    wait_mode tui 60 || { bad 6 回滚 "未回滚: $(mode)"; return 1; }
+    [ "$(cat "${DIR}/desired" 2>/dev/null)" = tui ] ||
+        { bad 6 回滚 "desired 未回滚"; return 1; }
+}
+
+s6_ready()
 {
     local base="$1"
 
-    wait_idle 300 || { bad 6 回滚 "回滚未落定"; return; }
-    wait_mode tui 60 || { bad 6 回滚 "未回滚: $(mode)"; return; }
-    [ "$(cat "${DIR}/desired" 2>/dev/null)" = tui ] ||
-        { bad 6 回滚 "desired 未回滚"; return; }
     wait_jcount airy-session-switch@gui.service 'switch=failed:' "$((base + 1))" 60 ||
-        { bad 6 回滚 "无 switch=failed"; return; }
-    [ "$(fg)" = 1 ] || { bad 6 回滚 "前台 $(fg)≠1"; return; }
+        { bad 6 回滚 "无 switch=failed"; return 1; }
+    [ "$(fg)" = 1 ] || { bad 6 回滚 "前台 $(fg)≠1"; return 1; }
+}
+
+s6_expect()
+{
+    s6_wait || return 0
+    s6_ready "$1" || return 0
     ok 6 回滚
 }
 

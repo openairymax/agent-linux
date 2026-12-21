@@ -257,9 +257,22 @@ for r in rows:
 PY
 }
 
+move_stage()
+{
+    local prev="$1" stage
+
+    seek
+    stage="$(stage_of "${REL_PRE}" "${REL_DRAFT}")" || exit 1
+    if [ "${stage}" = latest ]; then
+        err "hold 之后仍在 latest（latest 未能转给 ${prev#* }）: ${TAG}"
+        exit 1
+    fi
+    say "阶段=${stage}（latest 回退到 ${prev#* }）: ${TAG}"
+}
+
 move_latest()
 {
-    local stage id prev
+    local id prev
 
     prev="$(prev_stable)" || exit 1
     prev="${prev%%$'\n'*}"
@@ -269,13 +282,7 @@ move_latest()
         exit 1
     fi
     set_last "${id}" || exit 1
-    seek
-    stage="$(stage_of "${REL_PRE}" "${REL_DRAFT}")" || exit 1
-    if [ "${stage}" = latest ]; then
-        err "hold 之后仍在 latest（latest 未能转给 ${prev#* }）: ${TAG}"
-        exit 1
-    fi
-    say "阶段=${stage}（latest 回退到 ${prev#* }）: ${TAG}"
+    move_stage "${prev}"
 }
 
 do_hold()
