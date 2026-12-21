@@ -110,7 +110,7 @@ def judge(sha: str, net: int, opt) -> list[str]:
 
 def bounds(opt) -> int | None:
     """数值参数的边界；越界返回退出码，合法返回 None。"""
-    if opt.declared <= 0 or opt.cap <= 0 or opt.tolerance < 0:
+    if min(opt.declared, opt.cap) < 1 or opt.tolerance < 0:
         print("card-budget: 声明行数、上限须为正，容差不得为负", file=sys.stderr)
         return EINVAL
     if opt.range and opt.commit:

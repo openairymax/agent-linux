@@ -106,6 +106,14 @@ RS_MARKS = ("//",)
 RS_PAD = SCAFFOLD | frozenset(("};",))
 
 
+def _py_w(cur) -> int:
+    if isinstance(cur, ast.BoolOp):
+        return len(cur.values) - 1
+    if isinstance(cur, ast.comprehension):
+        return 1 + len(cur.ifs)
+    return int(isinstance(cur, PY_STEP))
+
+
 def py_cc(node):
     """判定点计数；嵌套定义的判定点不摊给外层。"""
     total = 0
@@ -114,12 +122,7 @@ def py_cc(node):
         cur = stack.pop()
         if isinstance(cur, PY_DEF):
             continue
-        if isinstance(cur, PY_STEP):
-            total += 1
-        elif isinstance(cur, ast.BoolOp):
-            total += len(cur.values) - 1
-        elif isinstance(cur, ast.comprehension):
-            total += 1 + len(cur.ifs)
+        total += _py_w(cur)
         stack.extend(ast.iter_child_nodes(cur))
     return total
 
@@ -135,7 +138,7 @@ def _doc_span(node):
     if not all((isinstance(const, ast.Constant),
                 isinstance(getattr(const, "value", None), str))):
         return ()
-    return range(first.lineno, (first.end_lineno or first.lineno) + 1)
+    return range(first.lineno, max(first.end_lineno, first.lineno) + 1)
 
 
 def doc_rows(tree):
@@ -239,6 +242,13 @@ def sh_scan(line, state, here):
     return sh_line(line, state, here)
 
 
+def sh_lines(text, here):
+    for line in text.splitlines():
+        if sh_here(line, here):
+            continue
+        yield line
+
+
 def sh_funcs(path):
     """行内关键字近似；`}` 顶格行视为函数结束，避免把尾部调用段计入最后一个函数。
 
@@ -250,9 +260,7 @@ def sh_funcs(path):
     """
     out, name, cc, state, here = [], None, 1, None, []
     text = path.read_text(encoding="utf-8", errors="replace")
-    for line in text.splitlines():
-        if sh_here(line, here):
-            continue
+    for line in sh_lines(text, here):
         hit = SH_DEF.match(line)
         if hit:
             sh_emit(out, name, cc)
@@ -303,12 +311,7 @@ def rs_lit(raw, i):
     return len(raw)
 
 
-def _rs_skip(raw, i, deep):
-    """识别注释与字面量起点：命中返回 (跳过后的下标, 新深度)，否则
-    返回 (None, 当前深度)。行注释与未闭合的块注释都以行尾为界。"""
-    if deep:
-        end = raw.find("*/", i)
-        return (len(raw), deep) if end < 0 else (end + 2, deep - 1)
+def _rs_tok(raw, i):
     if raw.startswith("//", i):
         return len(raw), 0
     if raw.startswith("/*", i):
@@ -316,6 +319,15 @@ def _rs_skip(raw, i, deep):
     if raw[i] == '"':
         return rs_lit(raw, i), 0
     return None, 0
+
+
+def _rs_skip(raw, i, deep):
+    """识别注释与字面量起点：命中返回 (跳过后的下标, 新深度)，否则
+    返回 (None, 当前深度)。行注释与未闭合的块注释都以行尾为界。"""
+    if not deep:
+        return _rs_tok(raw, i)
+    end = raw.find("*/", i)
+    return (len(raw), deep) if end < 0 else (end + 2, deep - 1)
 
 
 def _rs_line(raw, deep):
@@ -381,6 +393,11 @@ def _rs_head(out, raw, hit, name, cc):
     return name, indent, 1
 
 
+def _rs_emit(out, name, cc) -> None:
+    if name:
+        out.append((name, cc))
+
+
 def rs_funcs(lines):
     """按缩进分段取函数圈复杂度；无体的声明行（`;` 结尾）不计。
 
@@ -399,8 +416,7 @@ def rs_funcs(lines):
             name, cc = None, 1
         else:
             cc += len(RS_STEP.findall(raw))
-    if name:
-        out.append((name, cc))
+    _rs_emit(out, name, cc)
     return out
 
 

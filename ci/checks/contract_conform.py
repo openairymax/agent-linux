@@ -240,12 +240,11 @@ def variants(body: str, mode: str | None) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     pending: str | None = None
     depth = 0
-    for raw in body.splitlines():
+    lines = filter(lambda row: not SKIP_RS.match(row.strip()), body.splitlines())
+    for raw in lines:
         line = raw.strip()
         if depth:
             depth += line.count("{") - line.count("}")
-            continue
-        if SKIP_RS.match(line):
             continue
         if line.startswith("#["):
             pending = rename_attr(line, pending)
@@ -319,12 +318,14 @@ def _allow_target(kind: str, sources: dict[str, str],
 def allows_map(text: str, sources: dict[str, str]) -> dict[str, list[str]]:
     body = _search(r"pub fn allows\(self, trust: Trust\) -> bool \{(.*?)\n    \}",
                    text, "找不到 SourceKind::allows", re.S).group(1)
-    return dict(
-        _allow_target(kind, sources, levels)
-        for line in body.splitlines() if "=>" in line
-        for lhs, rhs in (line.split("=>", 1),)
-        for kind in re.findall(r"Self::(\w+)", lhs)
-        for levels in (re.findall(r"Trust::(\w+)", rhs),))
+    out: dict[str, list[str]] = {}
+    for line in filter(lambda row: "=>" in row, body.splitlines()):
+        lhs, rhs = line.split("=>", 1)
+        levels = re.findall(r"Trust::(\w+)", rhs)
+        for kind in re.findall(r"Self::(\w+)", lhs):
+            wire, allowed = _allow_target(kind, sources, levels)
+            out[wire] = allowed
+    return out
 
 
 def inner(ftype: str) -> str | None:
@@ -621,6 +622,16 @@ def _valid_args(args: list[str]) -> bool:
     return all((len(args) == 2, bool(args), args[:1] == ["--root"]))
 
 
+def _report(fails: list[str]) -> int:
+    for item in fails:
+        print(f"FAIL {item}", file=sys.stderr)
+    if fails:
+        print(f"contract-conform: {len(fails)} 处契约与代码不一致", file=sys.stderr)
+        return 1
+    print("契约册与代码投影一致")
+    return 0
+
+
 def main() -> int:
     args = sys.argv[1:]
     if all((args, not _valid_args(args))):
@@ -633,13 +644,7 @@ def main() -> int:
     except Broken as exc:
         print(f"contract-conform: {exc}", file=sys.stderr)
         return 5
-    for item in fails:
-        print(f"FAIL {item}", file=sys.stderr)
-    if fails:
-        print(f"contract-conform: {len(fails)} 处契约与代码不一致", file=sys.stderr)
-        return 1
-    print("契约册与代码投影一致")
-    return 0
+    return _report(fails)
 
 
 if __name__ == "__main__":

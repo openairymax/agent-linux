@@ -157,10 +157,14 @@ def judge(roots: list[Path], peer: Path) -> int:
         bad += backward(peer.resolve(), roots[0], crates)
     else:
         print(f"tui-isolation: 未检出 agentrt 树（{peer}），反向未判", file=sys.stderr)
+    return report(bad, count, crates)
+
+
+def report(bad: list[str], count: int, crates: set[str]) -> int:
     for line in bad:
         print(f"tui-isolation: {line}", file=sys.stderr)
     print(f"tui-isolation: {count} 份清单，{len(crates)} 个 crate，{len(bad)} 处交叉")
-    return 1 if bad else 0
+    return int(bool(bad))
 
 
 def roots_of(opt) -> list[Path]:

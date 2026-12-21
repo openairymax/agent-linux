@@ -228,7 +228,7 @@ def step(text: str, i: int) -> int:
     if ch in '"rb':
         return max(i, lit_end(text, i))
     if ch == "'":
-        return chr_end(text, i) or i
+        return next(filter(None, (chr_end(text, i),)), i)
     return i
 
 
@@ -295,8 +295,9 @@ def macros(path: Path, clean: str, cut, raw: str, allowed: bool) -> list[str]:
     tail = len(cut)
     held = []
     for no, text in enumerate(clean.splitlines(), 1):
-        held += [f"{path}:{no}: {why}" for pat, why in MACROS
-                 if pat.search(text)]
+        held += [f"{path}:{no}: {why}"
+                 for pat, why in filter(lambda row: row[0].search(text),
+                                        MACROS)]
         if all((UNREACH.search(text), not test, no <= tail)):
             held.append(f"{path}:{no}: S003 产品代码的 unreachable!，须实现该分支")
         why = unsafe_note(no, text, raw, allowed)

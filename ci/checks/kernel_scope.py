@@ -148,8 +148,8 @@ def configs(kernel: Path, base: str) -> list[str] | None:
     for line in text.splitlines():
         if line.startswith("+++ "):
             here = Path(line[4:].strip()).name.startswith("Kconfig")
-        elif here and CONFIG.match(line):
-            out.append(line)
+        elif here:
+            out.extend(filter(CONFIG.match, (line,)))
     return out
 
 
@@ -244,7 +244,7 @@ def audit(kernel: Path, base: str, table: dict) -> int:
         print(f"kernel-scope: 新增 CONFIG_ {line[1:]}", file=sys.stderr)
     print(f"kernel-scope: {len(files)} 个改动文件，允许集命中 {nallow}，"
           f"授权集命中 {ngrant}，新增 CONFIG_ {len(adds)}，越界 {len(bad)}")
-    return int(bool(bad or adds))
+    return int(any((bad, adds)))
 
 
 def main(argv: list[str]) -> int:
