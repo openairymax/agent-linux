@@ -57,10 +57,35 @@ free_report()
     done < <(sort -rn "${tmp}")
 }
 
+_free_clean()
+{
+    local path="$1" tmp="$2" spent
+
+    spent="$(now_sec)"
+    sudo rm -rf "${path}"
+    printf '%s %s\n' "$(( $(now_sec) - spent ))" "${path}" >>"${tmp}"
+}
+
+_free_batch()
+{
+    local tmp="$1" path pid
+    local -a pids=()
+
+    for path in "${FREE_TARGETS[@]}"; do
+        [ -e "${path}" ] || continue
+        (
+            _free_clean "${path}" "${tmp}"
+        ) &
+        pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do
+        wait "${pid}" || warn "有一条清理失败，见上方 rm 的报错"
+    done
+}
+
 free_disk()
 {
-    local before after gained tmp path spent pid
-    local -a pids=()
+    local before after gained tmp
 
     if [ "${GITHUB_ACTIONS:-}" != true ]; then
         note "非 CI 环境，跳过 runner 磁盘清理"
@@ -70,18 +95,7 @@ free_disk()
     before="$(avail_kb)"
     tmp="$(mktemp)"
 
-    for path in "${FREE_TARGETS[@]}"; do
-        [ -e "${path}" ] || continue
-        (
-            spent="$(now_sec)"
-            sudo rm -rf "${path}"
-            printf '%s %s\n' "$(( $(now_sec) - spent ))" "${path}" >>"${tmp}"
-        ) &
-        pids+=("$!")
-    done
-    for pid in "${pids[@]}"; do
-        wait "${pid}" || warn "有一条清理失败，见上方 rm 的报错"
-    done
+    _free_batch "${tmp}"
 
     after="$(avail_kb)"
     gained=$(( (after - before) / 1024 ))

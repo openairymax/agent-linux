@@ -63,10 +63,15 @@ channel_name()
 
 # channel_need —— 前置条件。失败一律退 EINVAL：这是调用方式或环境问题，
 # 不是清单本身不可信，两者混在同一个退出码里会让流水线误判。
-channel_need()
+_channel_args()
 {
     [ -n "${CH_TAG}" ] && [ -n "${CH_REPO}" ] && [ -n "${CH_DIR}" ] || {
         usage >&2; exit "${EINVAL:-5}"; }
+}
+
+channel_need()
+{
+    _channel_args
     case "${CH_TAG}" in
     v[0-9]*) ;;
     *) err "--tag 需形如 vX.Y.Z: ${CH_TAG}"; exit "${EINVAL:-5}" ;;

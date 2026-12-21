@@ -104,17 +104,25 @@ pyenv_make()
         die "无法准备 pip：请安装 python3-venv（Debian/Ubuntu）或 python3-pip（Fedora）后重试"
 }
 
-# pyenv_fill DIR ROOT —— 装齐 tools/*/requirements-dev.txt 并写指纹
-pyenv_fill()
+_pyenv_reqs()
 {
-    local dir="$1" root="$2" f n=0
+    local dir="$1" root="$2" f cnt=0
 
     for f in "${root}"/tools/*/requirements-dev.txt; do
         [ -f "${f}" ] || continue
         "${dir}/bin/python" -m pip install -q --disable-pip-version-check \
             -r "${f}" || die "依赖安装失败: ${f#"${root}/"}"
-        n=$(( n + 1 ))
+        cnt=$(( cnt + 1 ))
     done
+    printf -v "$3" '%s' "${cnt}"
+}
+
+# pyenv_fill DIR ROOT —— 装齐 tools/*/requirements-dev.txt 并写指纹
+pyenv_fill()
+{
+    local dir="$1" root="$2" n
+
+    _pyenv_reqs "${dir}" "${root}" n
     [ "${n}" -gt 0 ] || die "没有找到任何 tools/*/requirements-dev.txt"
     "${dir}/bin/python" -m pytest --version >/dev/null 2>&1 ||
         die "虚拟环境里没有 pytest：依赖清单未覆盖测试框架"

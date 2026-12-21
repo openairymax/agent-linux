@@ -80,16 +80,23 @@ _apt_link()
     ln -s "${f}" "${dst}/${name}"
 }
 
-_apt_srcparts()
+_apt_linkall()
 {
     local src="$1" dst="$2" f
 
-    mkdir -p "${dst}" || return 1
-    [ -d "${src}" ] || return 0
     for f in "${src}"/*.list "${src}"/*.sources; do
         [ -f "${f}" ] || continue
         _apt_link "${f}" "${dst}" || return 1
     done
+}
+
+_apt_srcparts()
+{
+    local src="$1" dst="$2"
+
+    mkdir -p "${dst}" || return 1
+    [ -d "${src}" ] || return 0
+    _apt_linkall "${src}" "${dst}"
 }
 
 apt_sync()

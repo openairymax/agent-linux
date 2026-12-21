@@ -65,15 +65,31 @@ cross_install()
 }
 
 # cross_ensure TRIPLE —— 工具链不就绪时按登记表装机，装完复判。
+_cross_ld()
+{
+    local got
+
+    got="$(cross_ld "$1")" ||
+        die "未登记目标 $1 的交叉工具链（见 cross_ld）"
+    printf -v "$2" '%s' "${got}"
+}
+
+_cross_pkgs()
+{
+    local got
+
+    got="$(cross_pkgs "$1")" ||
+        die "未登记目标 $1 的宿主包（见 cross_pkgs）"
+    printf -v "$2" '%s' "${got}"
+}
+
 cross_ensure()
 {
     local ld pkgs
 
-    ld="$(cross_ld "$1")" ||
-        die "未登记目标 $1 的交叉工具链（见 cross_ld）"
+    _cross_ld "$1" ld
+    _cross_pkgs "$1" pkgs
     cross_ready "${ld}" && return 0
-    pkgs="$(cross_pkgs "$1")" ||
-        die "未登记目标 $1 的宿主包（见 cross_pkgs）"
     cross_install "${pkgs}" ||
         die "交叉工具链安装失败（${pkgs}）"
     cross_ready "${ld}" ||
@@ -101,16 +117,21 @@ cross_emu()
     esac
 }
 
+_emu_install()
+{
+    # shellcheck source=apt.sh
+    . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/apt.sh"
+    apt_sync && apt_install_min qemu-user-static ||
+        die "模拟器安装失败（包 qemu-user-static）"
+}
+
 cross_emu_need()
 {
     local emu
 
     emu="$(cross_emu "$1")" || die "未登记目标 $1 的模拟器（见 cross_emu）"
     command -v "${emu}" >/dev/null 2>&1 && return 0
-    # shellcheck source=apt.sh
-    . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/apt.sh"
-    apt_sync && apt_install_min qemu-user-static ||
-        die "模拟器安装失败（包 qemu-user-static）"
+    _emu_install
     command -v "${emu}" >/dev/null 2>&1 ||
         die "模拟器不可用：${emu}"
 }
