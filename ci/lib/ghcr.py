@@ -102,6 +102,26 @@ def drop(curl, api, base, vid):
     return "fail", "HTTP %s: %s" % (code, message(body))
 
 
+def _guard(entry, plan):
+    vid, tags = entry
+    others = sorted(set(tags) - set(plan))
+    if not others:
+        return vid, ""
+    why = "与 %s 同属版本 %s，后者不在本轮计划内，按版本删会连带" % (
+        " ".join(others), vid)
+    return vid, why
+
+
+def _drop_one(curl, api, base, vid, deleted):
+    if vid in deleted:
+        return ""
+    state, why = drop(curl, api, base, vid)
+    if state == "fail":
+        return why
+    deleted.add(vid)
+    return ""
+
+
 def prune(curl, api, base, plan, by_tag):
     """按计划删版本，逐 tag 产出 (状态, tag, 原因)；同版本只删一次。"""
     deleted = set()
@@ -110,19 +130,14 @@ def prune(curl, api, base, plan, by_tag):
         if entry is None:
             yield "fail", tag, "Packages 版本表里没有这个 tag"
             continue
-        vid, tags = entry
-        others = sorted(set(tags) - set(plan))
-        if others:
-            yield "fail", tag, (
-                "与 %s 同属版本 %s，后者不在本轮计划内，按版本删会连带"
-                % (" ".join(others), vid))
+        vid, why = _guard(entry, plan)
+        if why:
+            yield "fail", tag, why
             continue
-        if vid not in deleted:
-            state, why = drop(curl, api, base, vid)
-            if state == "fail":
-                yield "fail", tag, why
-                continue
-            deleted.add(vid)
+        msg = _drop_one(curl, api, base, vid, deleted)
+        if msg:
+            yield "fail", tag, msg
+            continue
         yield "ok", tag, ""
 
 
@@ -137,21 +152,30 @@ def emit(state, tag, why=""):
     sys.stdout.write("%s\t%s%s\n" % (state, tag, "\t" + why if why else ""))
 
 
+def _api_default():
+    return os.environ.get("GITHUB_API_URL") or API_DEFAULT
+
+
+def _curl(token):
+    curl = ["curl", "-sS", "-w", "%{http_code}",
+            "-H", "Accept: application/vnd.github+json",
+            "-H", "X-GitHub-Api-Version: 2022-11-28"]
+    if token:
+        curl += ["-H", "Authorization: Bearer " + token]
+    return curl
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="ghcr.py")
     ap.add_argument("--token", default="")
-    ap.add_argument("--api", default=os.environ.get("GITHUB_API_URL") or API_DEFAULT)
+    ap.add_argument("--api", default=_api_default())
     ap.add_argument("--owner", required=True)
     ap.add_argument("--pkg", required=True)
     ap.add_argument("--plan", required=True)
     ns = ap.parse_args(argv)
     base = "/orgs/%s/packages/container/%s/versions" % (
         urllib.parse.quote(ns.owner, safe=""), urllib.parse.quote(ns.pkg, safe=""))
-    curl = ["curl", "-sS", "-w", "%{http_code}",
-            "-H", "Accept: application/vnd.github+json",
-            "-H", "X-GitHub-Api-Version: 2022-11-28"]
-    if ns.token:
-        curl += ["-H", "Authorization: Bearer " + ns.token]
+    curl = _curl(ns.token)
     plan = read_plan(ns.plan)
     try:
         rows = list(prune(curl, ns.api, base, plan, versions(curl, ns.api, base)))

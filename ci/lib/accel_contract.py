@@ -86,6 +86,10 @@ def _row(row):
     evidence = row["evidence"]
     if not isinstance(evidence, list) or not evidence:
         _fail("%s: 证据不得为空" % name)
+    _evid(name, evidence)
+
+
+def _evid(name, evidence):
     for item in evidence:
         _item(name, item)
 

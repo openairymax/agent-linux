@@ -229,17 +229,30 @@ def main():
     ver.add_argument("--taint")
     args = ap.parse_args()
 
-    root = Path(args.root) if args.root else None
+    rc = _verify(args)
+    if rc:
+        return rc
+    if want_taint(args):
+        return _taint(args)
+    return 0
+
+
+def _root_of(args):
+    return Path(args.root) if args.root else None
+
+
+def _verify(args):
+    root = _root_of(args)
     rc = need_root(args, root)
     if rc:
         return rc
-    if want_struct(args):
-        rc = check_struct(root, args.kernel)
-        if rc:
-            return rc
-    if want_taint(args):
-        return check_taint(taint_path(args, root))
-    return 0
+    if not want_struct(args):
+        return 0
+    return check_struct(root, args.kernel)
+
+
+def _taint(args):
+    return check_taint(taint_path(args, _root_of(args)))
 
 
 if __name__ == "__main__":

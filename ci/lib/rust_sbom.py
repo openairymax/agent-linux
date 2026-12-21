@@ -195,14 +195,20 @@ def _tok(expr):
             i += 1
         else:
             word, i = _word(expr, i)
-            if word in ("AND", "OR"):
-                out.append(word)
-            elif word == "WITH":
-                tail, i = _word(expr, _skip(expr, i))
-                out[-1] = out[-1] + " WITH " + tail
-            else:
-                out.extend(_atoms(word))
+            i = _emit(expr, word, i, out)
     return out
+
+
+def _emit(expr, word, i, out):
+    if word in ("AND", "OR"):
+        out.append(word)
+        return i
+    if word == "WITH":
+        tail, i = _word(expr, _skip(expr, i))
+        out[-1] = out[-1] + " WITH " + tail
+        return i
+    out.extend(_atoms(word))
+    return i
 
 
 def _atoms(word):

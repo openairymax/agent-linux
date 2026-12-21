@@ -72,11 +72,17 @@ def sources(base: Path, suffix: tuple[str, ...] = SUFFIX,
     stack = [Path(base)]
     while stack:
         for ent in sorted(stack.pop().iterdir()):
-            if ent.is_dir():
-                if ent.name not in skip:
-                    stack.append(ent)
-            elif _asset(ent, suffix, skip_gen):
+            if not _push_dirs(stack, ent, skip) \
+                    and _asset(ent, suffix, skip_gen):
                 yield ent
+
+
+def _push_dirs(stack, ent, skip):
+    if not ent.is_dir():
+        return False
+    if ent.name not in skip:
+        stack.append(ent)
+    return True
 
 
 def bases(argv: list[str], root: Path,
