@@ -229,13 +229,18 @@ chk_base()
 }
 
 # 验收夹具只能叠在 desktop 剖面上，且必须由 --iso-base 重新组装。
+acc_args()
+{
+    [ "${PROFILE}" = desktop ] || die "--acceptance 仅支持 desktop 剖面"
+    [ -z "${KS}" ] || die "--acceptance 与 --ks 互斥"
+    [ -z "${ISO}" ] ||
+        die "--acceptance 需要 --iso-base 重新组装镜像"
+}
+
 chk_acc()
 {
     if [ "${ACCEPTANCE}" -eq 1 ]; then
-        [ "${PROFILE}" = desktop ] || die "--acceptance 仅支持 desktop 剖面"
-        [ -z "${KS}" ] || die "--acceptance 与 --ks 互斥"
-        [ -z "${ISO}" ] ||
-            die "--acceptance 需要 --iso-base 重新组装镜像"
+        acc_args
     fi
     [ "${RUNS}" -ge 1 ] || die "--runs 必须大于 0"
 }
@@ -292,15 +297,20 @@ chk_fw()
 }
 
 # 组装段要现成 RPM：要么由本脚本构建，要么显式给 --rpms。
-chk_rpms()
+rpms_skip()
 {
-    [ "${SKIP_ISO}" -eq 0 ] || return 0
-    [ -z "${ISO}" ] || return 0
+    [ "${SKIP_ISO}" -ne 0 ] && return 0
+    [ -n "${ISO}" ] && return 0
     [ "${SKIP_RPMS}" -eq 1 ] || return 0
     [ "${SKIP_KERNEL}" -eq 1 ] || return 0
-    if [ "${#RPMS_DIRS[@]}" -eq 0 ]; then
+    return 1
+}
+
+chk_rpms()
+{
+    rpms_skip && return 0
+    [ "${#RPMS_DIRS[@]}" -ne 0 ] || \
         die "组装 ISO 需 --rpms 目录，或启用 RPM/内核构建段"
-    fi
 }
 
 chk_ks()
@@ -423,6 +433,15 @@ want_closure()
 # media_repos — 组装 ISO 载荷仓库与附加项。--skip-rpms/--skip-kernel 只抑制
 # "构建"，不抑制"载荷"：产物目录里已有的包仍须进 ISO，否则闭包求解找不到
 # airymaxos-system 之类的本地包，复跑就会退化成必须全量重建。
+media_kernel()
+{
+    if [ -n "${KER_RPMS}" ]; then
+        MEDIA_ARGS+=(--rpms "${KER_RPMS}")
+    elif [ -d "${OUT}/kernel/RPMS" ]; then
+        MEDIA_ARGS+=(--rpms "${OUT}/kernel/RPMS")
+    fi
+}
+
 media_repos()
 {
     local a
@@ -432,11 +451,7 @@ media_repos()
     if [ -d "${OUT}/rpms/RPMS" ]; then
         MEDIA_ARGS+=(--rpms "${OUT}/rpms/RPMS")
     fi
-    if [ -n "${KER_RPMS}" ]; then
-        MEDIA_ARGS+=(--rpms "${KER_RPMS}")
-    elif [ -d "${OUT}/kernel/RPMS" ]; then
-        MEDIA_ARGS+=(--rpms "${OUT}/kernel/RPMS")
-    fi
+    media_kernel
     for a in "${ADDS[@]}"; do
         MEDIA_ARGS+=(--add "$a")
     done
@@ -545,6 +560,15 @@ iso_prebuilt()
     [ "${SKIP_ISO}" -eq 1 ] || [ -n "${ISO}" ]
 }
 
+iso_dir()
+{
+    if [ "${PROFILE}" = desktop ]; then
+        printf '%s\n' "${OUT}/desktop/iso"
+    else
+        printf '%s\n' "${OUT}/iso"
+    fi
+}
+
 stage_iso()
 {
     local dir log="${LOGS}/build-desktop.log"
@@ -562,11 +586,7 @@ stage_iso()
         ROWS+=("iso=blocked")
         return 0
     fi
-    if [ "${PROFILE}" = desktop ]; then
-        dir="${OUT}/desktop/iso"
-    else
-        dir="${OUT}/iso"
-    fi
+    dir="$(iso_dir)"
     # tee 而不是只重定向：闭包拉取的进度行必须实时出现在流水线输出里。
     # 此前这一段只写文件，80 分钟的静默与「已经挂死」在 CI 控制台完全同形
     # （run 40839355885）。pipefail 已开启，管道退出码即组装段的退出码。

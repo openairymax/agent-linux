@@ -66,6 +66,15 @@ finish()
     cat "${BOOT_ID}" >"${OUT}/done" 2>/dev/null || :
 }
 
+preflight()
+{
+    command -v python3 >/dev/null 2>&1 ||
+        die "缺少 python3，无法创建 pty（包清单 distro/specs/airymaxos-system.spec:257）"
+    command -v boot-tui >/dev/null 2>&1 ||
+        die "缺少 boot-tui（包清单 distro/specs/airymaxos-system.spec:458）"
+    [ -x "${COLLECT}" ] || die "缺少采集器: ${COLLECT}"
+}
+
 main()
 {
     mkdir -p "${OUT}/raw" || die "无法创建 ${OUT}"
@@ -73,11 +82,7 @@ main()
     # 把两次开机的事实混在一起。
     : >"${OUT}/stream" || die "无法重置 ${OUT}/stream"
     trap finish EXIT
-    command -v python3 >/dev/null 2>&1 ||
-        die "缺少 python3，无法创建 pty（包清单 distro/specs/airymaxos-system.spec:257）"
-    command -v boot-tui >/dev/null 2>&1 ||
-        die "缺少 boot-tui（包清单 distro/specs/airymaxos-system.spec:458）"
-    [ -x "${COLLECT}" ] || die "缺少采集器: ${COLLECT}"
+    preflight
 }
 
 # Python 程序写在顶层：它是另一种语言，不是 shell 分支。放进函数会让

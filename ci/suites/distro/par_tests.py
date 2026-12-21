@@ -57,8 +57,7 @@ def count(text: str) -> int:
     return int(found.group(1)) if found else 0
 
 
-def plan(jobs_arg: int) -> tuple[list[str], int] | None:
-    """校验用例目录并定下并行度；不满足时返回 None（调用方按 EINVAL 退出）。"""
+def valid_names() -> list[str] | None:
     if not TESTS.is_dir():
         print(f"用例目录不存在: {TESTS}", file=sys.stderr)
         return None
@@ -66,26 +65,42 @@ def plan(jobs_arg: int) -> tuple[list[str], int] | None:
     if not names:
         print(f"用例目录为空: {TESTS}", file=sys.stderr)
         return None
+    return names
+
+
+def worker_count(jobs_arg: int, nmods: int) -> int | None:
     jobs = jobs_arg or min(CAP, os.cpu_count() or 1)
     if jobs < 1:
         print("--jobs 必须为正整数", file=sys.stderr)
         return None
+    return min(jobs, nmods)
 
-    # 并行度不得超过模块数：空 worker 会让池白起解释器，也让「本轮几个
-    # worker」这类观察值失去意义。
-    return names, min(jobs, len(names))
+
+def plan(jobs_arg: int) -> tuple[list[str], int] | None:
+    """校验用例目录并定下并行度；不满足时返回 None（调用方按 EINVAL 退出）。"""
+    names = valid_names()
+    if names is None:
+        return None
+    jobs = worker_count(jobs_arg, len(names))
+    if jobs is None:
+        return None
+    return names, jobs
+
+
+def failed_of(results: list[tuple[str, int, str]]) -> list[tuple[str, str]]:
+    return [(mod, out) for mod, code, out in results if code != 0]
 
 
 def report(results: list[tuple[str, int, str]], jobs: int) -> int:
     """转出失败模块的输出与汇总行，返回进程退出码。"""
-    failed = [(mod, out) for mod, code, out in results if code != 0]
+    failed = failed_of(results)
     for mod, out in failed:
         print(f"== FAIL {mod} ==", file=sys.stderr)
         print(out, file=sys.stderr)
     total = sum(count(out) for _mod, _code, out in results)
     print(f"Ran {total} tests across {len(results)} modules "
           f"(jobs={jobs}), failures={len(failed)}")
-    return 1 if failed else 0
+    return int(bool(failed))
 
 
 def main() -> int:

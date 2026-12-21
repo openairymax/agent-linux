@@ -77,6 +77,16 @@ seg()
     printf '[timing] %s=%ss\n' "${name}" "$(( $(now) - t0 ))"
 }
 
+lint_dir()
+{
+    local script
+
+    [ -d "$1" ] || return 0
+    while IFS= read -r script; do
+        sh -n "${script}"
+    done < <(find "$1" -type f -name '*.sh' | sort)
+}
+
 check_syntax()
 {
     echo "== shell syntax =="
@@ -87,12 +97,9 @@ check_syntax()
     while IFS= read -r env; do
         bash -n "${env}"
     done < <(find scripts/lib -type f -name '*.env' | sort)
-    local dir script
+    local dir
     for dir in desktop/xinitrc.d boot; do
-        [ -d "${dir}" ] || continue
-        while IFS= read -r script; do
-            sh -n "${script}"
-        done < <(find "${dir}" -type f -name '*.sh' | sort)
+        lint_dir "${dir}" || return 1
     done
 }
 

@@ -252,17 +252,22 @@ fp_report()
 # 之外还有 wireless-regdb 这类小包。只读其中一个包，另一个包的条目就会在
 # 判定里显示为「缺件」——run 42797570216 的 regulatory.db/regulatory.db.p7s
 # 正是这么来的，而镜像里它们由 wireless-regdb 提供。
+fp_list_one()
+{
+    [ -n "$1" ] || return 0
+    # 管道放进条件里：set -e 下直接失败会终止脚本，调用方拿不到返回码。
+    "${FP_RPM}" -qlp "$1" 2>/dev/null |
+        sed -n 's|^/usr/lib/firmware/||p' >>"$2"
+}
+
 fp_fw_list()
 {
+    local ffl_rpm
+
     command -v "${FP_RPM}" >/dev/null 2>&1 || return 3
     : >"$2"
     while IFS= read -r ffl_rpm; do
-        [ -n "${ffl_rpm}" ] || continue
-        # 管道放进条件里：set -e 下直接失败会终止脚本，调用方拿不到返回码。
-        if ! "${FP_RPM}" -qlp "${ffl_rpm}" 2>/dev/null |
-            sed -n 's|^/usr/lib/firmware/||p' >>"$2"; then
-            return 1
-        fi
+        fp_list_one "${ffl_rpm}" "$2" || return 1
     done <"$1"
     [ -s "$2" ] || return 1
 }
@@ -282,12 +287,17 @@ fp_mod_diag()
 # 解出目录但一个文件都没有（返回 6）与「解包本身失败」（返回 1）必须分开：
 # 前者要么是包真的只有目录，要么是工具链吃不下该包的载荷压缩；后者是
 # cpio 报了错。两种情况修法完全不同，而此前它们都收束成同一个 fail=。
-fp_mod_tree()
+fp_mod_setup()
 {
     install -d "$2" || return 1
     fp_mod_tools || return $?
     fp_mod_extract "$1" "$2" || return 1
     [ -d "$2/usr/lib/modules" ] || return 5
+}
+
+fp_mod_tree()
+{
+    fp_mod_setup "$1" "$2" || return $?
     fm_files=$(find "$2/usr/lib/modules" -type f 2>/dev/null | wc -l)
     [ "${fm_files}" -eq 0 ] || return 0
     fp_mod_empty "$1" "$2"

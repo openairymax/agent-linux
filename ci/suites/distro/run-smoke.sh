@@ -351,9 +351,13 @@ os_rel() { # os_rel <os-release 键> — 去掉赋值两侧的引号
 }
 
 # seat_env — 会话环境变量与 systemd 会话属性必须落在 lightdm/X11/active。
-seat_env() {
+seat_envs() {
     [ -n "${DISPLAY:-}" ] || { echo "DISPLAY unset"; return 1; }
     [ -n "${XDG_SESSION_ID:-}" ] || { echo "XDG_SESSION_ID unset"; return 1; }
+}
+
+seat_env() {
+    seat_envs || return 1
     expect "$(session_prop Type)" x11 "session type" || return 1
     expect_prefix "$(session_prop Service)" lightdm "session service" ||
         return 1
@@ -376,18 +380,25 @@ seat_proc() {
 # 系统目录，也可由本地配置覆盖，两处都查；名字不随文件名走（上游把
 # org.freedesktop.Notifications 的声明放在 org.ukui.* 文件里），只能按
 # Name= 反查。
+dbus_find() {
+    local unit
+
+    for unit in "$1"/*.service; do
+        [ -e "${unit}" ] || continue
+        grep -qx "Name=$2" "${unit}" 2>/dev/null || continue
+        printf '%s\n' "${unit}"
+        return 0
+    done
+    return 1
+}
+
 dbus_unit() {
-    local dir unit
+    local dir
 
     for dir in "${SYSROOT}/usr/share/dbus-1/services" \
         "${SYSROOT}/etc/dbus-1/session.d"; do
         [ -d "${dir}" ] || continue
-        for unit in "${dir}"/*.service; do
-            [ -e "${unit}" ] || continue
-            grep -qx "Name=$1" "${unit}" 2>/dev/null || continue
-            printf '%s\n' "${unit}"
-            return 0
-        done
+        dbus_find "${dir}" "$1" && return 0
     done
     return 1
 }
@@ -641,12 +652,16 @@ slice_tasks() {
     esac
 }
 
-t4_slice() {
-    need systemctl || return $?
+slice_state() {
     expect "$(systemctl show "user@${UID}.service" -p Slice --value 2>/dev/null)" \
         airymax-desktop.slice "user@ service slice" || return 1
     expect "$(systemctl is-active airymax-desktop.slice 2>/dev/null)" \
-        active "slice state" || return 1
+        active "slice state"
+}
+
+t4_slice() {
+    need systemctl || return $?
+    slice_state || return 1
     slice_cpu || return 1
     expect "$(slice_prop IOWeight)" 50 "slice IOWeight" || return 1
     slice_tasks
@@ -714,17 +729,24 @@ t6_rel() {
 
 # 三件套缺一不可：镜像里的内核与配置必须成对出现，配置里两处声明决定
 # 这个内核是不是产品内核，System.map 则证明符号表也跟着来了。
-t6_boot() {
+boot_files() {
     local rel="$1" f
-    local cfg="${SYSROOT}/boot/config-${rel}"
 
-    for f in "${SYSROOT}/boot/vmlinuz-${rel}" "${cfg}" \
+    for f in "${SYSROOT}/boot/vmlinuz-${rel}" \
+        "${SYSROOT}/boot/config-${rel}" \
         "${SYSROOT}/boot/System.map-${rel}"; do
         [ -s "${f}" ] || {
             echo "${f} missing"
             return 1
         }
     done
+}
+
+t6_boot() {
+    local rel="$1"
+    local cfg="${SYSROOT}/boot/config-${rel}"
+
+    boot_files "${rel}" || return 1
     grep -q '^CONFIG_LOCALVERSION="-alk' "${cfg}" || {
         echo "config-${rel}: LOCALVERSION mismatch"
         return 1
@@ -1110,19 +1132,26 @@ t11_efi_brand() {
 # T12: 免密提权（amuser 交付为空口令，而空口令在 sudo 的 PAM 栈里不是可用
 # 的交互凭据；缺了 NOPASSWD，装机后没有任何非交互提权路径，从桌面上却看不出
 # 异常。这里直接以交付账户身份试一次，不读配置文件）
+nopw_offline() {
+    local f="$1"
+
+    [ -f "${f}" ] || {
+        echo "${f} missing"
+        return 1
+    }
+    grep -qxF 'amuser ALL=(ALL) NOPASSWD: ALL' "${f}" || {
+        echo "policy line absent in ${f}"
+        return 1
+    }
+    echo "policy file ok (offline check)"
+}
+
 t12_nopw() {
     local f="${SYSROOT}/etc/sudoers.d/90-airymax"
+
     if [ -n "${SYSROOT}" ]; then
-        [ -f "${f}" ] || {
-            echo "${f} missing"
-            return 1
-        }
-        grep -qxF 'amuser ALL=(ALL) NOPASSWD: ALL' "${f}" || {
-            echo "policy line absent in ${f}"
-            return 1
-        }
-        echo "policy file ok (offline check)"
-        return 0
+        nopw_offline "${f}"
+        return $?
     fi
     need sudo || return $?
     sudo -n true 2>&1 || {
@@ -1249,25 +1278,32 @@ t14_host() {
     return 1
 }
 
-t14_rows() {
-    local file="$1" rows="$2" sec en url use=0 host0="" host
+t14_row() {
+    local sec="$1" url="$2" host
 
+    if ! repo_url_ok "${url}"; then
+        printf 'section %s baseurl: %s\n' "${sec}" "${url:--}"
+        return 1
+    fi
+    host="$(repo_host "${url}")"
+    t14_host "${sec}" "${host}" "${T14_HOST}" || return 1
+    T14_HOST="${T14_HOST:-${host}}"
+}
+
+t14_rows() {
+    local file="$1" rows="$2" sec en url use=0
+
+    T14_HOST=""
     while IFS=$'\t' read -r sec en url; do
         [ "${en}" = 1 ] || continue
         use=$((use + 1))
-        if ! repo_url_ok "${url}"; then
-            printf 'section %s baseurl: %s\n' "${sec}" "${url:--}"
-            return 1
-        fi
-        host="$(repo_host "${url}")"
-        t14_host "${sec}" "${host}" "${host0}" || return 1
-        host0="${host0:-${host}}"
+        t14_row "${sec}" "${url}" || return 1
     done <<<"${rows}"
     [ "${use}" -gt 0 ] || {
         echo "no enabled section in ${file}"
         return 1
     }
-    printf '%s enabled section(s) on %s\n' "${use}" "${host0}"
+    printf '%s enabled section(s) on %s\n' "${use}" "${T14_HOST}"
 }
 
 t14_repos() {
@@ -1304,8 +1340,28 @@ t14_repos() {
 #
 # cons_check <命令行> <来源> —— 控制台集合的判定只有这一处：默认文件与运行期
 # 命令行必须是同一套，否则「装完当天正常、重启后失声」会被两个口径各自放过。
+cons_case() {
+    case " ${1} " in
+    *" console=${2},115200 "*) return 0 ;;
+    esac
+    printf '%s lacks the serial console\n' "$3"
+    return 1
+}
+
+cons_tail() {
+    [ "${1##* }" = "console=tty0" ] || {
+        printf '%s: primary console is %s, not tty0\n' "$2" "${1##* }"
+        return 1
+    }
+    [ "$(printf '%s\n' "${1}" | wc -w)" -eq 2 ] || {
+        printf '%s carries a foreign console\n' "$2"
+        return 1
+    }
+}
+
 cons_check() {
     local cons ser=ttyS0
+
     if [ "$(uname -m)" = aarch64 ]; then
         ser=ttyAMA0
     fi
@@ -1315,22 +1371,8 @@ cons_check() {
         return 1
     }
     cons=${cons% }
-    case " ${cons} " in
-    *" console=${ser},115200 "*) ;;
-    *)
-        printf '%s lacks the serial console\n' "$2"
-        return 1
-        ;;
-    esac
-    [ "${cons##* }" = "console=tty0" ] || {
-        printf '%s: primary console is %s, not tty0\n' \
-            "$2" "${cons##* }"
-        return 1
-    }
-    [ "$(printf '%s\n' "${cons}" | wc -w)" -eq 2 ] || {
-        printf '%s carries a foreign console\n' "$2"
-        return 1
-    }
+    cons_case "${cons}" "${ser}" "$2" || return 1
+    cons_tail "${cons}" "$2"
 }
 
 # t15_args_line <file> — GRUB_CMDLINE_LINUX 的值（去引号），多次赋值取首条。
@@ -1380,6 +1422,12 @@ GRUB_TIMEOUT=1|menu timeout not normalized
 EOF
 }
 
+t15_post() {
+    cons_check "$2" GRUB_CMDLINE_LINUX || return 1
+    t15_brand_cfg || return 1
+    t15_cfg_lines "$1" || return 1
+}
+
 t15_boot_args() {
     local file="${SYSROOT}/etc/default/grub" line
 
@@ -1389,9 +1437,7 @@ t15_boot_args() {
     }
     line=$(t15_args_line "${file}")
     t15_rules "${file}" "${line}" || return 1
-    cons_check "${line}" GRUB_CMDLINE_LINUX || return 1
-    t15_brand_cfg || return 1
-    t15_cfg_lines "${file}" || return 1
+    t15_post "${file}" "${line}" || return 1
     printf 'args="%s"\n' "${line}"
 }
 
@@ -1440,12 +1486,18 @@ t16_need_tools() {
     done
 }
 
-t16_checks() {
-    local out tmp
+t16_ready() {
+    local out
 
     want_ok airy-bench --check || return 1
     want_ok airy-demo --check || return 1
     out=$(run_out airy-observe --static --root "${SYSROOT:-/}") || return 1
+}
+
+t16_checks() {
+    local tmp
+
+    t16_ready || return 1
     tmp=$(mktemp -d) || return 1
     # 内核按需创建 agents 子树，空根目录就是「还没有 Agent 上报」：入口必须
     # 返回空集而不是错误，把「未创建」当故障会让首装机器上的观测命令全部失败。
@@ -1508,10 +1560,9 @@ part_count() {
     printf '%s' "${n}"
 }
 
-t17_disk_layout() {
-    local root data parts
-    t17_tools || return 1
-    t17_mounts root data || return 1
+t17_layout() {
+    local root="$1" data="$2" parts
+
     [ "${root}" != "${data}" ] || {
         printf '/ and /data share %s\n' "${root}"
         return 1
@@ -1523,6 +1574,14 @@ t17_disk_layout() {
         return 1
     }
     printf '%s=part %s=part partitions=%s\n' "${root}" "${data}" "${parts}"
+}
+
+t17_disk_layout() {
+    local root data
+
+    t17_tools || return 1
+    t17_mounts root data || return 1
+    t17_layout "${root}" "${data}"
 }
 
 # T18 构建来源：镜像文件名在下载、改名、经 U 盘传递之后不再可追溯，构建号
@@ -1546,8 +1605,14 @@ id_error() {
     esac
 }
 
+t18_env() {
+    [ -n "${AIRYMAX_SMOKE_BUILD_ID:-}" ] || return 0
+    expect "$1" "${AIRYMAX_SMOKE_BUILD_ID}" "release build id"
+}
+
 t18_build_id() {
     local file="${SYSROOT}/etc/airymaxos-build" id err
+
     [ -r "${file}" ] || {
         echo "${file} unreadable"
         return 1
@@ -1559,10 +1624,7 @@ t18_build_id() {
         return 1
     }
     expect "$(os_rel BUILD_ID)" "${id}" "os-release BUILD_ID" || return 1
-    if [ -n "${AIRYMAX_SMOKE_BUILD_ID:-}" ]; then
-        expect "${id}" "${AIRYMAX_SMOKE_BUILD_ID}" "release build id" ||
-            return 1
-    fi
+    t18_env "${id}" || return 1
     printf 'build_id=%s\n' "${id}"
 }
 
@@ -1691,6 +1753,16 @@ t22_font_head() { # t22_font_head <变量> <文件> — 头部 32 字节的十�
 
 # od 每 16 字节换一行，先用 tr 摊平再交给 read：read 只吃一行，分行时
 # 数组会只有 16 个元素，几何字段永远读不到。
+psf_geom() {
+    local font="$1" w="$2" h="$3"
+
+    [ "${w}" -ge 12 ] && [ "${h}" -ge 24 ] || {
+        printf 'console font %s is %sx%s, below 12x24\n' "${font}" "${w}" "${h}"
+        return 1
+    }
+    printf 'console font %s: %sx%s\n' "${font}" "${w}" "${h}"
+}
+
 t22_psf2() { # t22_psf2 <字体名> <文件> <十进制头部> — PSF2 魔数与几何下限
     local font="$1" file="$2" h w
     local -a head=()
@@ -1703,11 +1775,7 @@ t22_psf2() { # t22_psf2 <字体名> <文件> <十进制头部> — PSF2 魔数�
     }
     h=$(( head[24] + head[25] * 256 + head[26] * 65536 + head[27] * 16777216 ))
     w=$(( head[28] + head[29] * 256 + head[30] * 65536 + head[31] * 16777216 ))
-    [ "${w}" -ge 12 ] && [ "${h}" -ge 24 ] || {
-        printf 'console font %s is %sx%s, below 12x24\n' "${font}" "${w}" "${h}"
-        return 1
-    }
-    printf 'console font %s: %sx%s\n' "${font}" "${w}" "${h}"
+    psf_geom "${font}" "${w}" "${h}"
 }
 
 t22_font_geom() { # t22_font_geom <vconsole.conf> — 控制台字体几何
@@ -1800,13 +1868,21 @@ SESSION_PROCS="ukui-panel ukui-kwin_x11 ukui-settings-d peony-qt-deskto"
 # 可靠的死亡方式证据（SIGSEGV 与 SIGABRT 指向完全不同的根因方向）。读系统
 # 日志需要特权，用 T12 已证实的免密提权；取不到就安静跳过——诊断能力不足
 # 不能反过来改变判定。
-core_trace() {
+core_fetch() {
     local out
-    command -v coredumpctl >/dev/null 2>&1 || return 0
+
     if ! out=$(coredumpctl list --no-pager 2>/dev/null); then
         command -v sudo >/dev/null 2>&1 || return 0
         out=$(sudo -n coredumpctl list --no-pager 2>/dev/null) || return 0
     fi
+    printf '%s\n' "${out}"
+}
+
+core_trace() {
+    local out
+
+    command -v coredumpctl >/dev/null 2>&1 || return 0
+    out=$(core_fetch)
     # 首行是列名；只取最近六条，现场要的是「最近的死法」而不是全量账本。
     # 账本为空时不能落下一行空的 core:，否则诊断块里会出现没有内容的字段。
     out=$(printf '%s\n' "${out}" | grep -v '^TIME' | tail -n 6)
@@ -1844,13 +1920,21 @@ proc_pid() { # proc_pid <comm> — 取第一个同名进程的 pid，无进程�
 # 都没有，只剩一条 SIGSEGV——没有这三份文件，根因只能靠猜。
 #
 # 每份只取末尾若干行：串口带宽有限，诊断块淹没开机日志就等于没有诊断。
-_sess_tail() { # _sess_tail <文件> — 末尾 25 行，缺文件或不可读则静默
+sess_read() {
     local out
-    [ -f "$1" ] || return 0
+
     out=$(tail -n 25 -- "$1" 2>/dev/null)
     if [ -z "${out}" ] && command -v sudo >/dev/null 2>&1; then
         out=$(sudo -n tail -n 25 -- "$1" 2>/dev/null) || return 0
     fi
+    printf '%s' "${out}"
+}
+
+_sess_tail() { # _sess_tail <文件> — 末尾 25 行，缺文件或不可读则静默
+    local out
+
+    [ -f "$1" ] || return 0
+    out=$(sess_read "$1")
     [ -z "${out}" ] && return 0
     printf '%s\n' "${out}" | sed "s|^|sess: ${1##*/}: |"
 }
@@ -1910,10 +1994,15 @@ t24_session() {
 # 主题名指向不存在的目录，都是同样的坏桌面；字体来自哪个包并不重要。
 # hicolor 必须单独断言：ukui 主题只覆盖自己命名的图标，第三方 .desktop 的
 # 图标全部落在 hicolor 上，缺它时开始菜单与任务栏照样是空白格。
+desk_tools() {
+    need fc-list || return 1
+    need gsettings || return 1
+}
+
 t25_desk_assets() {
     local fam theme file
 
-    need fc-list || return 1
+    desk_tools || return 1
     fam=$(fc-list :lang=zh-cn family 2>/dev/null | head -n 1) || {
         echo "fc-list failed"
         return 1
@@ -1922,7 +2011,6 @@ t25_desk_assets() {
         echo "no font declares lang=zh-cn"
         return 1
     }
-    need gsettings || return 1
     theme=$(gsettings get org.ukui.style icon-theme-name 2>/dev/null) || {
         echo "org.ukui.style icon-theme-name unavailable"
         return 1
@@ -1950,8 +2038,16 @@ t25_desk_assets() {
 # 日志按段追加：每轮安装先写一行 <ISO8601> fw-flat apply，其后是本轮输出。
 # 只认最后一段——旧段里记的缺项可能已被后续轮次补齐，拿它判据会让已经修好
 # 的机器永远红；反过来，最后一段缺失说明这一轮没跑完，同样不能放行。
+fw_miss_fail() {
+    local line="$1" log="$2" seg="$3" names
+
+    printf 'T26 FAIL %s log=%s\n' "${line}" "${log}"
+    names=$(printf '%s\n' "${seg}" | sed -n 's/^\(miss name=.*\)/\1/p')
+    [ -n "${names}" ] && printf '%s\n' "${names}"
+}
+
 t26_fw_miss() { # t26_fw_miss <日志> — 打 flat=/miss= 与缺项原文，缺项非零即失败
-    local log="$1" seg line miss names
+    local log="$1" seg line miss
 
     [ -r "${log}" ] || {
         printf 'firmware-flat log missing: %s\n' "${log}"
@@ -1972,9 +2068,7 @@ t26_fw_miss() { # t26_fw_miss <日志> — 打 flat=/miss= 与缺项原文，缺
     }
     miss=$(printf '%s\n' "${line}" | sed 's/^.* miss=\([0-9][0-9]*\).*/\1/')
     [ "${miss}" = 0 ] || {
-        printf 'T26 FAIL %s log=%s\n' "${line}" "${log}"
-        names=$(printf '%s\n' "${seg}" | sed -n 's/^\(miss name=.*\)/\1/p')
-        [ -n "${names}" ] && printf '%s\n' "${names}"
+        fw_miss_fail "${line}" "${log}" "${seg}"
         return 1
     }
     printf '%s\n' "${line}"
@@ -1997,6 +2091,10 @@ t26_fw_miss() { # t26_fw_miss <日志> — 打 flat=/miss= 与缺项原文，缺
 # 清单缺失说明 %posttrans 没在目标系统跑过（0.0.4 首装即此形态），失败行同时
 # 带出安装期自证日志的最后一行；清单为空说明基底本身就是扁平布局，此时是否
 # 必须在根上见到 iwlwifi-*.ucode 由该架构的硬件矩阵决定（t26_flat_root）。
+fw_tail() {
+    [ -r "$1" ] && tail -n 1 "$1"
+}
+
 t26_wifi_fw() {
     local root="${SYSROOT}/usr/lib/firmware" out
     local tool="${SYSROOT}/usr/libexec/airymaxos/fw-flat.sh"
@@ -2009,7 +2107,7 @@ t26_wifi_fw() {
     }
     if ! out=$("${tool}" check "${root}" --list "${list}" 2>&1); then
         printf '%s\n' "${out}"
-        [ -r "${fwlog}" ] && tail -n 1 "${fwlog}"
+        fw_tail "${fwlog}"
         return 1
     fi
     printf '%s\n' "${out}"
@@ -2102,6 +2200,24 @@ cnt_of() {
 # 每块触控板接走；它面对 I2C-HID 触控板拿不到压力，点击与手势全失效，
 # 而 /proc/bus/input/devices 一切正常（285H 实测）。所以有 X 日志时再按
 # 「谁在驱动这块板」判一次：synaptics 命中即失败，libinput 命中才通过。
+drv_report() {
+    local pad="$1" log="$2"
+
+    if grep -qF "Using input driver 'synaptics' for '${pad}'" "${log}"; then
+        printf 'touchpad: 内核已绑定，但 X 驱动为 synaptics（%s）\n' "${pad}"
+        printf '%s\n' '  遗留驱动不认 I2C-HID 的压力与指宽，点击与手势会整体失效'
+        printf '%s\n' '  应由 /etc/X11/xorg.conf.d/90-airymax-touchpad.conf 改派 libinput'
+        return 1
+    fi
+    if grep -qF "'libinput' for '${pad}'" "${log}"; then
+        printf 'touchpad: input device present, X 驱动 libinput\n'
+        return 0
+    fi
+    printf 'touchpad: input device present, X 日志未见触控板驱动记录（%s）\n' \
+        "${pad}"
+    return 1
+}
+
 t29_drv_owner() {
     local dev="$1" log="${SYSROOT}/var/log/Xorg.0.log" pad
 
@@ -2110,41 +2226,38 @@ t29_drv_owner() {
         printf 'touchpad: input device present (X 未启动，驱动归属未判)\n'
         return 0
     fi
-    if [ -n "${pad}" ] &&
-        grep -qF "Using input driver 'synaptics' for '${pad}'" "${log}"; then
-        printf 'touchpad: 内核已绑定，但 X 驱动为 synaptics（%s）\n' "${pad}"
-        printf '%s\n' '  遗留驱动不认 I2C-HID 的压力与指宽，点击与手势会整体失效'
-        printf '%s\n' '  应由 /etc/X11/xorg.conf.d/90-airymax-touchpad.conf 改派 libinput'
+    [ -n "${pad}" ] || {
+        printf 'touchpad: input device present, X 日志未见触控板驱动记录（%s）\n' \
+            "未解析到设备名"
         return 1
-    fi
-    if [ -n "${pad}" ] &&
-        grep -qF "'libinput' for '${pad}'" "${log}"; then
-        printf 'touchpad: input device present, X 驱动 libinput\n'
-        return 0
-    fi
-    printf 'touchpad: input device present, X 日志未见触控板驱动记录（%s）\n' \
-        "${pad:-未解析到设备名}"
-    return 1
+    }
+    drv_report "${pad}" "${log}"
 }
 
 # 触控板（0.0.4 台账 HW-02）：内建触控板挂在 ACPI 的 I2C 控制器下，由
 # intel-lpss 建总线、i2c-hid 枚举。LPSS 的 PCI ID 缺项时总线根本不存在，
 # 触控板无声消失，日志里也没有错误——只能按「ACPI 有硬件、输入子系统
 # 无设备」判定。无此硬件的机型按能力不适用通过，不记为掩盖。
-t29_touchpad() {
-    local path tpad=0 dev="${SYSROOT}/proc/bus/input/devices"
-    local i2c hid
+tpad_acpi() {
+    local path
 
     for path in "${SYSROOT}"/sys/bus/acpi/devices/*/path; do
         [ -r "${path}" ] || continue
         case "$(cat "${path}")" in
-        *.TPAD | *.TPD0 | *.TPD1) tpad=1 ;;
+        *.TPAD | *.TPD0 | *.TPD1) return 0 ;;
         esac
     done
-    if [ "${tpad}" -eq 0 ]; then
+    return 1
+}
+
+t29_touchpad() {
+    local dev="${SYSROOT}/proc/bus/input/devices"
+    local i2c hid
+
+    tpad_acpi || {
         printf 'no i2c-hid touchpad in ACPI\n'
         return 0
-    fi
+    }
     if grep -qi touchpad "${dev}" 2>/dev/null; then
         t29_drv_owner "${dev}"
         return
@@ -2223,19 +2336,24 @@ obs_field() { # obs_field <报告> <键> — airy-observe 报告里该键的取�
 # 点分十进制 IPv4：net.ipv4 的取值形如 "eth0=192.168.7.20,eth1=…"，先按
 # 逗号分项、去掉接口名，再验四段且每段不超过 255。任一段不是数字或越界
 # 即整项作废，不做「看起来像地址」的宽松匹配。
+v4_ok() {
+    local octet n=0
+
+    for octet in $(printf '%s' "$1" | tr '.' ' '); do
+        case ${octet} in
+        '' | *[!0-9]*) return 1 ;;
+        esac
+        [ "${octet}" -le 255 ] || return 1
+        n=$((n + 1))
+    done
+    [ "${n}" -eq 4 ]
+}
+
 has_v4() {
-    local cand octet n
+    local cand
 
     for cand in $(printf '%s' "$1" | tr ',' ' '); do
-        n=0
-        for octet in $(printf '%s' "${cand#*=}" | tr '.' ' '); do
-            case ${octet} in
-            '' | *[!0-9]*) n=0; break ;;
-            esac
-            [ "${octet}" -le 255 ] || { n=0; break; }
-            n=$((n + 1))
-        done
-        [ "${n}" -eq 4 ] && return 0
+        v4_ok "${cand#*=}" && return 0
     done
     return 1
 }
@@ -2276,20 +2394,24 @@ t31_net_why() {
     printf '%s\n' "${out}"
 }
 
+net_try() {
+    local out
+
+    out=$(airy-observe --section net --root "${SYSROOT:-/}" 2>/dev/null) || return 1
+    net_ready "${out}" || return 1
+    printf 'net: ipv4=%s src=%s gw=%s dns=%s\n' \
+        "$(obs_field "${out}" net.ipv4)" \
+        "$(obs_field "${out}" net.src)" \
+        "$(obs_field "${out}" net.gw)" \
+        "$(obs_field "${out}" net.dns)"
+}
+
 t31_net_live() {
-    local waited=0 out
+    local waited=0
 
     need airy-observe || return 1
     while :; do
-        if out=$(airy-observe --section net --root "${SYSROOT:-/}" 2>/dev/null) &&
-            net_ready "${out}"; then
-            printf 'net: ipv4=%s src=%s gw=%s dns=%s\n' \
-                "$(obs_field "${out}" net.ipv4)" \
-                "$(obs_field "${out}" net.src)" \
-                "$(obs_field "${out}" net.gw)" \
-                "$(obs_field "${out}" net.dns)"
-            return 0
-        fi
+        net_try && return 0
         [ "${waited}" -ge "${START_WAIT}" ] && break
         sleep 1
         waited=$((waited + 1))
