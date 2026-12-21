@@ -265,6 +265,15 @@ def _ceiling_probs(value: Mapping[str, Any]) -> list[str]:
         "runner.hosted_ceiling_minutes 必须是正整数"]
 
 
+def _labels_ok(labels: Any) -> bool:
+    return _is_str_list(labels) and bool(labels)
+
+
+def _label_missing(value: Mapping[str, Any], labels: list[str]) -> bool:
+    label = value.get("label")
+    return isinstance(label, str) and label not in labels
+
+
 def _labels_probs(value: Mapping[str, Any]) -> list[str]:
     """labels 可选；出现即须为非空字符串列表且包含 label。
 
@@ -274,11 +283,10 @@ def _labels_probs(value: Mapping[str, Any]) -> list[str]:
     if "labels" not in value:
         return []
     labels = value.get("labels")
-    if not _is_str_list(labels) or not labels:
+    if not _labels_ok(labels):
         return ["runner.labels 必须是非空字符串列表"]
-    label = value.get("label")
-    if isinstance(label, str) and label not in labels:
-        return [f"runner.labels 必须包含 runner.label={label}"]
+    if _label_missing(value, labels):
+        return [f"runner.labels 必须包含 runner.label={value.get('label')}"]
     return []
 
 

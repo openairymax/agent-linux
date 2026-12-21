@@ -614,10 +614,7 @@ def _diag_probs(diags: Any) -> list[str]:
     return problems
 
 
-def _diag_one(where: str, entry: Any) -> list[str]:
-    """单条诊断件记录：键集、glob 形态与 reason 非空。"""
-    if not isinstance(entry, dict):
-        return [f"{where} 必须是映射"]
+def _diag_keys(where: str, entry: dict) -> list[str]:
     problems = []
     unknown = set(entry) - DIAG_KEYS
     missing = DIAG_KEYS - set(entry)
@@ -625,10 +622,23 @@ def _diag_one(where: str, entry: Any) -> list[str]:
         problems.append(f"{where} 未知字段: {', '.join(sorted(unknown))}")
     if missing:
         problems.append(f"{where} 缺少必填字段: {', '.join(sorted(missing))}")
-    problems.extend(_diag_glob(where, entry.get("glob")))
+    return problems
+
+
+def _diag_reason(where: str, entry: dict) -> list[str]:
     reason = entry.get("reason")
     if not isinstance(reason, str) or not reason.strip():
-        problems.append(f"{where}.reason 必须是非空字符串（登记排障用途）")
+        return [f"{where}.reason 必须是非空字符串（登记排障用途）"]
+    return []
+
+
+def _diag_one(where: str, entry: Any) -> list[str]:
+    """单条诊断件记录：键集、glob 形态与 reason 非空。"""
+    if not isinstance(entry, dict):
+        return [f"{where} 必须是映射"]
+    problems = _diag_keys(where, entry)
+    problems.extend(_diag_glob(where, entry.get("glob")))
+    problems.extend(_diag_reason(where, entry))
     return problems
 
 
@@ -788,12 +798,23 @@ def check_pipeline(manifest: Manifest, repo_root: Path) -> CheckResult:
     return CheckResult(name, not problems, "\n".join(problems))
 
 
+def _diag_glob_of(entry: Any) -> str | None:
+    if not isinstance(entry, dict):
+        return None
+    glob = entry.get("glob")
+    if not isinstance(glob, str):
+        return None
+    return glob if glob.strip() else None
+
+
 def _diag_globs(manifest: Manifest) -> Globs:
     """清单登记的诊断件 glob 集合（形态由 schema 校验）。"""
-    entries = manifest.get("diagnostics") or []
-    return {entry["glob"] for entry in entries
-            if isinstance(entry, dict) and isinstance(entry.get("glob"), str)
-            and entry["glob"].strip()}
+    gls: Globs = set()
+    for entry in manifest.get("diagnostics") or []:
+        glob = _diag_glob_of(entry)
+        if glob is not None:
+            gls.add(glob)
+    return gls
 
 
 def _diag_conflicts(diags: Globs, uploaded: Globs, released: Globs,
