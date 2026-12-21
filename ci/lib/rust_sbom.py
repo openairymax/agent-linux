@@ -211,22 +211,20 @@ def _atoms(word):
     SPDX 2.x 起用 OR 取代「A/B」，但早期 crate 的 license 字段仍留着斜杠；
     不认它就会把 MIT/Apache-2.0 的依赖判成越界。语义与 OR 相同，按 OR 展开。
     """
-    parts = [part for part in word.split("/") if part]
+    parts = list(filter(None, word.split("/")))
     if not parts:
         return [word]
-    out = []
-    for part in parts:
-        if out:
-            out.append("OR")
-        out.append(part)
+    out = [parts[0]]
+    for part in parts[1:]:
+        out.extend(("OR", part))
     return out
 
 
 def _atom(toks, pos, allow):
     """括号组或单个标识符；返回 (是否允许, 下一个位置)。"""
-    if pos < len(toks) and toks[pos] == "(":
+    if toks[pos:pos + 1] == ["("]:
         ok, pos = _lic_or(toks, pos + 1, allow)
-        if pos >= len(toks) or toks[pos] != ")":
+        if toks[pos:pos + 1] != [")"]:
             return False, len(toks)
         return ok, pos + 1
     return pos < len(toks) and toks[pos] in allow, pos + 1
@@ -319,20 +317,24 @@ def verify(tui):
     print("components=%d bytes=%d" % (n, len(raw)))
 
 
+def _gen(argv):
+    Path(argv[3]).write_bytes(render(build(Path(argv[2]))[0]))
+
+
 def main(argv):
     """三个动作：生成、判定、准入声明自检。"""
-    if len(argv) < 3:
+    acts = {
+        ("gen", 4): _gen,
+        ("verify", 3): lambda argv: verify(Path(argv[2])),
+        ("policy", 3): lambda argv: policy(Path(argv[2])),
+    }
+    act = next(iter(argv[1:2]), "")
+    handler = acts.get((act, len(argv)))
+    if handler is None:
         print(USAGE, file=sys.stderr)
         return 2
-    if argv[1] == "gen" and len(argv) == 4:
-        Path(argv[3]).write_bytes(render(build(Path(argv[2]))[0]))
-        return 0
-    acts = {"verify": verify, "policy": policy}
-    if argv[1] in acts and len(argv) == 3:
-        acts[argv[1]](Path(argv[2]))
-        return 0
-    print(USAGE, file=sys.stderr)
-    return 2
+    handler(argv)
+    return 0
 
 
 if __name__ == "__main__":

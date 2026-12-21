@@ -56,9 +56,10 @@ def _shape(obj, names):
 
 def _state(obj, state, reason, digest):
     """state/reason 是运维唯一会照着做的字段；摘要只在期望值非空时比。"""
-    if (obj["state"], obj["reason"]) != (state, reason or None):
+    want = reason or None
+    if (obj["state"], obj["reason"]) != (state, want):
         sys.exit("state/reason %r，应为 %r"
-                 % ((obj["state"], obj["reason"]), (state, reason or None)))
+                 % ((obj["state"], obj["reason"]), (state, want)))
     if digest and obj["digest"] != digest:
         sys.exit("清单摘要 %r，应为 %r" % (obj["digest"], digest))
 
@@ -81,8 +82,9 @@ def _guard_block(row, cause):
 def _blocked(rows, names, want):
     """首个失败项必须是归因项，其后各项记被它阻塞并沿用同一归因。"""
     bad = [row["name"] for row in rows if not row["ok"]]
-    if not bad or bad[0] != want:
-        sys.exit("首个失败项 %r，应为 %r" % (bad[:1], want))
+    head = bad[:1]
+    if head != [want]:
+        sys.exit("首个失败项 %r，应为 %r" % (head, want))
     at = names.index(want)
     cause = rows[at]
     for row in rows[at + 1:-1]:

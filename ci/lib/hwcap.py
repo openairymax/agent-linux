@@ -142,12 +142,16 @@ def class_display(root):
     return screen_state(conns, kms[0])
 
 
+def _has_phy(node):
+    return (node / "phy80211").exists() or (node / "wireless").exists()
+
+
 def class_wireless(root):
     phys = nodes(root / "sys/class/ieee80211", "phy*")
     if not phys:
         return ("n/a", "no-ieee80211", "本机无无线硬件")
-    nets = [p.name for p in nodes(root / "sys/class/net", "*")
-            if (p / "phy80211").exists() or (p / "wireless").exists()]
+    nets = list(map(lambda p: p.name, filter(
+        _has_phy, nodes(root / "sys/class/net", "*"))))
     if nets:
         return ("pass", "phy=%d,net=%s" % (len(phys), nets[0]), "")
     return ("fail", "phy-without-netdev", "无线 PHY 已注册但无网络接口")
@@ -207,7 +211,7 @@ def class_backlight(root):
             return ("n/a", "no-screen-backlight",
                     "无屏幕背光节点（显示驱动未绑定 KMS），仅键盘背光可用")
         return ("n/a", "no-backlight", "本机无背光设备")
-    good = [n.name for n in scr if usable(n)]
+    good = list(map(lambda p: p.name, filter(usable, scr)))
     if good:
         return ("pass", "node=%s,kbd=%d" % (good[0], len(kbd)), "")
     return ("fail", "backlight-unusable", "屏幕背光节点不可读写")

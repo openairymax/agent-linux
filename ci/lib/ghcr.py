@@ -69,11 +69,15 @@ def page(curl, api, base, no):
     return items
 
 
+def _field(obj, key, empty):
+    return obj.get(key) or empty
+
+
 def _index(items, by_tag):
     """把一页版本按各自挂的 tag 收入索引，同版本下的 tag 共用一份列表。"""
     for item in items:
-        meta = item.get("metadata") or {}
-        tags = (meta.get("container") or {}).get("tags") or []
+        meta = _field(item, "metadata", {})
+        tags = _field(_field(meta, "container", {}), "tags", [])
         for tag in tags:
             by_tag[tag] = (item.get("id"), tags)
 

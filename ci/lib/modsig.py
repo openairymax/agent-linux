@@ -123,10 +123,10 @@ def modules(root, kernel):
     dirs = rel_dirs(root, kernel)
     if dirs is None:
         return None
-    found = []
-    for top in dirs:
-        for cur, _sub, files in os.walk(top):
-            found += [Path(cur) / n for n in files if n.endswith(SUFFIX)]
+    found = [Path(cur) / n
+             for top in dirs
+             for cur, _sub, files in os.walk(top)
+             for n in filter(lambda name: name.endswith(SUFFIX), files)]
     return sorted(found)
 
 
@@ -138,9 +138,9 @@ def _precheck_mods(root, mods):
     if not mods:
         unavail("%s 下没有模块" % (root / "usr/lib/modules"))
         return EINVAL
-    packed = [p for p in mods if p.name.endswith(PACKED)]
+    packed = next(filter(lambda p: p.name.endswith(PACKED), mods), None)
     if packed:
-        unavail("%s 为压缩模块，须解压后判定" % packed[0])
+        unavail("%s 为压缩模块，须解压后判定" % packed)
         return EINVAL
     return 0
 
