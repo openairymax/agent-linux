@@ -262,8 +262,6 @@ fp_list_one()
 
 fp_fw_list()
 {
-    local ffl_rpm
-
     command -v "${FP_RPM}" >/dev/null 2>&1 || return 3
     : >"$2"
     while IFS= read -r ffl_rpm; do
