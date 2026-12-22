@@ -398,6 +398,22 @@ sed -i 's/^Name:.*/Name:           ukui-nowhere/' \
 out="$(run --source "${FX}")"
 check "重建配方不在台账判拒绝" 1 "$?" "${out}" "ukui/phantom"
 
+mkfix
+mkdir -p "${FX}/ci/container"
+printf 'qt5-qtbase-devel\n' >"${FX}/ci/container/build-packages.txt"
+printf 'BuildRequires: qt5-qtbase-devel\n' \
+    >>"${FX}/distro/ukui-patches/ukui-control-center/ukui-control-center.spec"
+out="$(run --source "${FX}")"
+check "重建配方 BR 已列入清单判定通过" 0 "$?" "${out}" "UKUI 台账同源通过"
+
+mkfix
+mkdir -p "${FX}/ci/container"
+printf 'qt5-qtbase-devel\n' >"${FX}/ci/container/build-packages.txt"
+printf 'BuildRequires: qt5-missing-devel\n' \
+    >>"${FX}/distro/ukui-patches/ukui-control-center/ukui-control-center.spec"
+out="$(run --source "${FX}")"
+check "重建配方 BR 漏列清单判拒绝" 1 "$?" "${out}" "ukui/br"
+
 if [ "${fails}" -ne 0 ]; then
     printf 'test_ukui_lock: %d 项失败\n' "${fails}"
     exit 1

@@ -18,11 +18,11 @@
 #          util-linux findutils ca-certificates —— run-image-ci.sh 的运行时依赖
 #   取源侧  curl —— 配方以 `# spec-lint: source-url` 声明上游 tarball 时，
 #          build-rpms.sh 用它下载并校验摘要
-#   重建侧  ukui-control-center 与 ukui-settings-daemon 的 BuildRequires
-#          （qt5/kf5/mate 一组）——两个包按 EPOL 源码重建，rpmbuild 在容器内
+#   重建侧  ukui-control-center / ukui-settings-daemon / ukui-sidebar 的
+#          BuildRequires（qt5/kf5/mate 一组）——三个包按 EPOL 源码重建，rpmbuild 在容器内
 #          按 rpmdb 解析 BR，缺一条就只会报「Failed build dependencies」，
 #          因此逐条列在这里，让工具链缓存一次预热、装配段严格离线。
-#          两项的 BR 取值口径不同：
+#          三项的 BR 取值口径不同：
 #            · ukui-control-center 的 BR 全在 EPOL；容器镜像自带的 repo 文件
 #              不含 EPOL，由 ci/gates 挂 distro/repo/airymax-os.repo 补齐。
 #            · ukui-settings-daemon 有 13 条 BR 只在 everything 仓（上游 OBS
@@ -31,8 +31,9 @@
 #              ci/gates 的两条安装路径因此显式 --enablerepo=airymaxos-everything，
 #              装机侧的仓库表保持默认关闭，ISO 闭包求解另用 recipes 里的
 #              仓库声明（distro/scripts/lib/closure.sh），不受此影响。
-#          改动重建配方的 BR 必须同步本清单：两份不同步的唯一后果是装配段
-#          构建失败，而失败信息指向配方，不指向这份清单。
+#          改动重建配方的 BR 必须同步本清单：两份不同步会在装配段以
+#          「Failed build dependencies」失败，而失败信息指向配方，不指向
+#          这份清单。ukui-lock 逐条对账，漏列在提交侧即判红。
 #   TUI 侧  rust cargo clippy rustfmt —— system/tui 工作区的编译器与门禁工具。
 #          openEuler 24.03 LTS SP3 在 update 仓提供 1.90.0，与
 #          distro/lockfile/lang-policy.yaml 的 toolchain 同版本；rustfmt 与
@@ -108,6 +109,10 @@ cups-devel
 ukui-interface
 libddcutil-devel
 libkylin-chkname-devel
+# ukui-sidebar 独有的 BR：官方 EPOL 配方构建根本就带这两项，容器基线不带，
+# 缺任一条 rpmbuild 在依赖检查处即中止。
+qt5-qtmultimedia-devel
+libqtxdg-devel
 # ukui-settings-daemon 独有的 BR：只在 everything/EPOL/OS 的并集里齐全，
 # 缺一条 rpmbuild 就停在「Failed build dependencies」（见文件头重建侧说明）。
 colord-devel
@@ -123,6 +128,13 @@ libwnck3-devel
 qt5-qtsensors-devel
 qtchooser
 xcb-util-devel
+# ukui-settings-daemon 的其余直接 BR，构建根沿用基底常备包；显式登记后
+# 本清单即为重建配方 BR 的完整上界，ukui-lock 可逐条对账。
+pkgconf-pkg-config
+kf5-kconfig-devel
+libXtst-devel
+libwayland-client
+libxkbcommon-devel
 rust
 cargo
 clippy
