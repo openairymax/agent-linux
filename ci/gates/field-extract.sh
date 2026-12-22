@@ -78,15 +78,6 @@ usage()
 EOF
 }
 
-# has_word WORD LIST —— 词表成员判定；LIST 以空格分隔。
-has_word()
-{
-    case " $2 " in
-        *" $1 "*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
 # judge MSG... —— 按当前行的来源决定判负还是注记。
 #
 # 行首即令牌的是直写副本，损坏即判负；带 journal 前缀的是转发副本，

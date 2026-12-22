@@ -48,8 +48,6 @@ done
 [ -n "${SOURCE}" ] || { err "--source 必填"; usage >&2; exit "${EINVAL}"; }
 [ -d "${SOURCE}" ] || { err "源目录不存在: ${SOURCE}"; exit "${EINVAL}"; }
 
-bad() { err "$*"; FAILS=$((FAILS + 1)); }
-
 # need_file FILE —— 缺文件只报一次，后续判据跳过，避免同一缺失刷屏。
 need_file()
 {

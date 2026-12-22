@@ -63,15 +63,6 @@ usage()
 EOF
 }
 
-# has_word WORD LIST —— 词表成员判定；LIST 以空格分隔。
-has_word()
-{
-    case " $2 " in
-        *" $1 "*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
 # word_of KEY FILE —— 取 KEY=VALUE 形式的第一个值。
 word_of()
 {
@@ -87,22 +78,17 @@ clean()
     esac
 }
 
-take()
-{
-    [ -n "$2" ] || { err "$1 需要取值"; exit "${TOOL_EINVAL}"; }
-}
-
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --out) take "$1" "${2:-}"; OUT="$2"; shift 2 ;;
-        --case) take "$1" "${2:-}"; CASE="$2"; shift 2 ;;
-        --observed) take "$1" "${2:-}"; OBS="$2"; shift 2 ;;
-        --result) take "$1" "${2:-}"; RESULT="$2"; shift 2 ;;
-        --note) take "$1" "${2:-}"; NOTE="$2"; shift 2 ;;
-        --screenshot) take "$1" "${2:-}"; SHOT="$2"; shift 2 ;;
-        --arch) take "$1" "${2:-}"; ARCH="$2"; shift 2 ;;
-        --cols) take "$1" "${2:-}"; COLS="$2"; shift 2 ;;
-        --rows) take "$1" "${2:-}"; ROWS="$2"; shift 2 ;;
+        --out) need_arg "$1" "${2:-}"; OUT="$2"; shift 2 ;;
+        --case) need_arg "$1" "${2:-}"; CASE="$2"; shift 2 ;;
+        --observed) need_arg "$1" "${2:-}"; OBS="$2"; shift 2 ;;
+        --result) need_arg "$1" "${2:-}"; RESULT="$2"; shift 2 ;;
+        --note) need_arg "$1" "${2:-}"; NOTE="$2"; shift 2 ;;
+        --screenshot) need_arg "$1" "${2:-}"; SHOT="$2"; shift 2 ;;
+        --arch) need_arg "$1" "${2:-}"; ARCH="$2"; shift 2 ;;
+        --cols) need_arg "$1" "${2:-}"; COLS="$2"; shift 2 ;;
+        --rows) need_arg "$1" "${2:-}"; ROWS="$2"; shift 2 ;;
         --fixture) FIXTURE=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) err "未知参数: $1"; exit "${TOOL_EINVAL}" ;;

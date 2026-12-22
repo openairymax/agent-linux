@@ -49,8 +49,6 @@ EOF
 
 opts_tree "$@"
 
-bad() { err "$*"; FAILS=$((FAILS + 1)); }
-
 want_line() { # want_line <文件> <逐字行> <判据名>
     [ -f "$1" ] || { bad "$3: 缺少 $1"; return 0; }
     grep -qxF -- "$2" "$1" && return 0

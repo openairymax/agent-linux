@@ -47,17 +47,12 @@ usage()
 EOF
 }
 
-take()
-{
-    [ -n "$2" ] || { err "$1 需要取值"; exit "${TOOL_EINVAL}"; }
-}
-
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --pid) take "$1" "${2:-}"; PID="$2"; shift 2 ;;
-        --seconds) take "$1" "${2:-}"; SECONDS_WIN="$2"; shift 2 ;;
-        --out) take "$1" "${2:-}"; OUT="$2"; shift 2 ;;
-        --from) take "$1" "${2:-}"; FROM="$2"; shift 2 ;;
+        --pid) need_arg "$1" "${2:-}"; PID="$2"; shift 2 ;;
+        --seconds) need_arg "$1" "${2:-}"; SECONDS_WIN="$2"; shift 2 ;;
+        --out) need_arg "$1" "${2:-}"; OUT="$2"; shift 2 ;;
+        --from) need_arg "$1" "${2:-}"; FROM="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) err "未知参数: $1"; exit "${TOOL_EINVAL}" ;;
     esac

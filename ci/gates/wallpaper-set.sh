@@ -49,8 +49,6 @@ EOF
 
 opts_tree "$@"
 
-bad() { err "$*"; FAILS=$((FAILS + 1)); }
-
 # lock_init —— 每次解析前清空三段集合与当前段标记。
 lock_init()
 {

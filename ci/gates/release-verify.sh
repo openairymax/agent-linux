@@ -83,11 +83,6 @@ usage()
 EOF
 }
 
-need_arg()
-{
-    [ -n "${2:-}" ] || { err "$1 需要参数值"; exit "${EINVAL}"; }
-}
-
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --dir)         need_arg "$1" "${2:-}"; DIR="$2"; DIR_SET=1; shift 2 ;;

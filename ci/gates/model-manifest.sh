@@ -153,14 +153,6 @@ no_weights()
 . "${ROOT}/ci/lib/model_assets.sh"
 
 # 期望的退出码与原因；rc 0 表示就绪，10 表示降级，1 表示失败。
-expect()
-{
-    local got="$1" want="$2" what="$3"
-
-    [ "${got}" -eq "${want}" ] ||
-        die "${what}: 退出码 ${got}，应为 ${want}"
-}
-
 fields()
 {
     python3 - "$@" <<'PY'

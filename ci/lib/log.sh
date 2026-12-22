@@ -12,6 +12,9 @@
 # 写一行逐字相同的 bad()，而每个内容断言又各写一遍 `grep ... || bad`。断言
 # 只有一种语义，落点也就只能有一处。
 #
+# 参数取值、退出码断言、词表成员判定与临时目录清理同属各门禁都会用到的
+# 原语，一并收在这里，避免各脚本复制后各自演化。
+#
 # 调用方：ci/ci.sh 与 ci/gates/*.sh。
 # ===========================================================================
 
@@ -82,6 +85,13 @@ bad()
     FAILS=$((FAILS + 1))
 }
 
+# cleanup —— trap EXIT 用；临时目录没建或已清时静默返回。
+cleanup()
+{
+    [ -n "${TMP:-}" ] && rm -rf "${TMP}"
+    return 0
+}
+
 # have PATTERN FILE MSG —— 文件内容必须命中断言；未命中记一次失败。
 # 模式按 ERE 解释，调用方对 `$`、`(` 等元字符自行转义。
 have()
@@ -95,6 +105,24 @@ deny()
 {
     grep -qE "$1" "$2" && bad "$3"
     return 0
+}
+
+# has_word WORD LIST —— 判定 WORD 是否在空格分隔的 LIST 中。
+has_word()
+{
+    case " $2 " in
+        *" $1 "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# expect GOT WANT WHAT —— 断言退出码等于期望值，否则立即报告并退出。
+expect()
+{
+    local got="$1" want="$2" what="$3"
+
+    [ "${got}" -eq "${want}" ] ||
+        die "${what}: 退出码 ${got}，应为 ${want}"
 }
 
 # need_cmd CMD... —— 前置工具校验，缺一个就立即失败。
@@ -138,6 +166,12 @@ need_dir()
 need_file()
 {
     [ -f "$1" ] || { err "缺少${2}: $1"; exit "${CI_EINVAL}"; }
+}
+
+# need_arg OPT VALUE —— 选项缺值时立即退 5，与判定失败（退 1）区分。
+need_arg()
+{
+    [ -n "${2:-}" ] || { err "$1 需要参数值"; exit "${CI_EINVAL}"; }
 }
 
 # need_spdx FILE... —— 新源文件首行须带 SPDX 标识、前五行须带版权行。

@@ -83,8 +83,6 @@ done
 [ -n "${TREE}" ] || TREE="${ROOT}"
 TOOL="${AIRY_WX_TOOL:-${TREE}/ci/tools/execstack_regress.py}"
 
-bad() { err "$*"; FAILS=$((FAILS + 1)); }
-
 # 声明面 -------------------------------------------------------------------
 
 chk_tool_stub()

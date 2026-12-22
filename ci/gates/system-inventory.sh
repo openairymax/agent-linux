@@ -47,12 +47,6 @@ usage()
 EOF
 }
 
-cleanup()
-{
-    [ -n "${TMP}" ] && rm -rf "${TMP}"
-    return 0
-}
-
 trap cleanup EXIT
 
 # 声明面 -------------------------------------------------------------------
@@ -106,14 +100,6 @@ inventory() # inventory <units> <journal> <rpm> <manifest>
 {
     PYTHONPATH="${OBS}" python3 -B -m airymax_observe system \
         --units "$1" --journal "$2" --rpm "$3" --manifest "$4"
-}
-
-expect()
-{
-    local got="$1" want="$2" what="$3"
-
-    [ "${got}" -eq "${want}" ] ||
-        die "${what}: 退出码 ${got}，应为 ${want}"
 }
 
 expect_state()

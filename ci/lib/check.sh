@@ -4,37 +4,22 @@
 # ===========================================================================
 # ci/lib/check.sh — 「造实物 + 正负例」门禁的通用骨架
 #
-# 目的：骨架里有四段此前逐字抄了多份——EXIT 时清临时目录、按项累计失败、
-# 入口可执行与 python3 shebang 自检、单目录选项 --tree 的解析与兜底。
-# llm-offline 与 model-manifest 的 check_entry 前两行、backlight 与
-# desktop-capability 的 bad() / cleanup() / while-case 各有一份；一份改了
-# 另一份不会知道，同一条判据于是分叉。
+# 目的：骨架里有此前逐字抄了多份的段落——入口可执行与 python3 shebang
+# 自检、单目录选项 --tree 的解析与兜底，以及门禁统一起步。按项累计失败
+# （bad）与 EXIT 时清临时目录（cleanup）由 ci/lib/log.sh 提供，本文件不再
+# 重复一份，避免两份定义各自演化。
 #
 # 调用方：ci/gates/{llm-offline,model-manifest,backlight,desktop-capability,
 # charset,locale-matrix}.sh。
-# 约定：先 source ci/lib/log.sh（依赖 err / die / need_dir / CI_EINVAL），并
-# 在 source 本文件之前声明 ROOT 与要用的状态变量（TMP / FAILS / TREE）；
-# 本文件只提供函数，不建临时目录、不清理自己、不打印用法。
+# 约定：先 source ci/lib/log.sh（依赖 err / die / bad / cleanup / need_dir /
+# CI_EINVAL），并在 source 本文件之前声明 ROOT 与要用的状态变量（TMP /
+# FAILS / TREE）；本文件只提供函数，不建临时目录、不清理自己、不打印用法。
 #
 # 断言原语（need_file / need_exe / grep_in / grep_re / code_is / out_has）是
 # 「一个判据一行」的写法：`[ -f x ] || bad y` 与 `grep -q p f || bad y` 在
 # 每个门禁里重复几十次，判定点也就跟着重复累计；收在这里后，新增判据只加
 # 数据不加分支，圈复杂度不再随检查项线性上涨。
 # ===========================================================================
-
-# cleanup —— trap EXIT 用；临时目录没建或已清时静默返回。
-cleanup()
-{
-    [ -n "${TMP}" ] && rm -rf "${TMP}"
-    return 0
-}
-
-# bad MSG... —— 记一条失败并累计，不中断判定，便于一次报全。
-bad()
-{
-    err "$*"
-    FAILS=$((FAILS + 1))
-}
 
 # gate_boot —— 门禁统一起步：状态清零并挂退出清理。
 #
@@ -44,7 +29,9 @@ bad()
 gate_boot()
 {
     TREE=""
+    # shellcheck disable=SC2034  # 由 log.sh 的 cleanup 在 EXIT 时读取
     TMP=""
+    # shellcheck disable=SC2034  # 由 log.sh 的 bad 累加、调用方汇总
     FAILS=0
     CODE=0
     OUT=""
