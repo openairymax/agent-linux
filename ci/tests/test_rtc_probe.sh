@@ -109,14 +109,16 @@ out="$(run)"
 check "剖面未调用限时器判拒绝" 1 "$?" "${out}" "未调用 airy_rtc_sync"
 
 tree
-sed -i 's/^airy_step 8 8 rtc$/airy_step 8 9 rtc/' \
-    "${FX}/distro/kickstart/airymaxos-minimal.ks"
+awk '$1 == "airy_step" && $4 == "rtc" { $0 = "airy_step " $2 " " ($2 + 1) " rtc" }
+     { print }' "${FX}/distro/kickstart/airymaxos-minimal.ks" >"${tmp}/ks" &&
+    mv "${tmp}/ks" "${FX}/distro/kickstart/airymaxos-minimal.ks"
 out="$(run)"
 check "步号与总数不一致判拒绝" 1 "$?" "${out}" "总数不唯一"
 
 tree
-sed -i 's/^airy_step 10 10 rtc$/airy_step 9 10 rtc/' \
-    "${FX}/distro/kickstart/airymaxos-workstation.ks"
+awk '$1 == "airy_step" && $4 == "rtc" { $0 = "airy_step " ($3 + 1) " " $3 " rtc" }
+     { print }' "${FX}/distro/kickstart/airymaxos-workstation.ks" >"${tmp}/ks" &&
+    mv "${tmp}/ks" "${FX}/distro/kickstart/airymaxos-workstation.ks"
 out="$(run)"
 check "rtc 阶段号错位判拒绝" 1 "$?" "${out}" "阶段号与总数不一致"
 
