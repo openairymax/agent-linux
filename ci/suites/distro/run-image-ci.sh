@@ -337,7 +337,8 @@ default_specs()
     for dir in "${DISTRO_ROOT}/specs" \
         "${DISTRO_ROOT}/ukui-patches/ukui-control-center" \
         "${DISTRO_ROOT}/ukui-patches/ukui-settings-daemon" \
-        "${DISTRO_ROOT}/ukui-patches/ukui-sidebar"; do
+        "${DISTRO_ROOT}/ukui-patches/ukui-sidebar" \
+        "${DISTRO_ROOT}/system-patches/gtk3"; do
         if [ -d "${dir}" ]; then
             SPEC_DIRS+=("${dir}")
         fi
