@@ -103,7 +103,7 @@ fi
 [ -d "${DNF_CACHE}" ] || die "工具链缓存不存在，先跑 ci/ci.sh toolchain: ${DNF_CACHE}"
 need_cmd docker
 
-pkgs="$(grep -vE '^[[:space:]]*(#|$)' "${PKGS}" | tr '\n' ' ')"
+pkgs="$(grep -vE '^[[:space:]]*(#|$)' "${PKGS}" | paste -sd ' ' -)"
 [ -n "${pkgs}" ] || die "工具链清单为空: ${PKGS}"
 
 mkdir -p "${OUT}"
@@ -132,6 +132,10 @@ envs=(-e ACCEPTANCE="$(airy_profile)" -e ISO_BASE="${ISO_BASE}")
 for v in AIRYMAX_BUILD_ID AIRYMAX_RUN_ID AIRYMAX_COMMIT; do
     [ -n "${!v:-}" ] && envs+=(-e "${v}=${!v}")
 done
+# 能力名 BuildRequires 形如 pkgconfig(atk)，内联进 bash -c 会被 Shell 当成
+# 函数定义语法解析（run 51222961353）。走环境变量由容器内按空白切词，
+# 与 toolchain.sh 的传参方式保持一致。
+envs+=(-e "AIRYMAX_PKGS=${pkgs}")
 # 闭包缓存池是可选的：没有它照样能组装，只是每一轮都要把 2.5 GB 闭包
 # 从公网重取一遍（run 41023530128 因此撞上 step 时限）。有它就把池挂进
 # 容器，closure.sh 以 cost=1 的本地仓库参与求解，远端只补差异。
@@ -194,9 +198,10 @@ docker run --rm --privileged \
         # 只影响构建容器，装机仓库表保持 enabled=0。
         t_tc="$(date +%s)"
         stamp "工具链: 离线重放"
+        read -r -a pkgs <<<"${AIRYMAX_PKGS}"
         dnf -y install --cacheonly --setopt=keepcache=1 \
             --setopt=timeout=60 --enablerepo=airymaxos-everything \
-            '"${pkgs}"' || {
+            "${pkgs[@]}" || {
             echo "工具链未预热：先运行 ci/ci.sh toolchain --cache <DIR>" >&2
             exit 1
         }

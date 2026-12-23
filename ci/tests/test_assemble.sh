@@ -8,7 +8,8 @@
 #   负向：必填缺失、完整组装缺 --media/--iso-base、--rpms-only 与
 #         --acceptance 互斥均退 5；基础 ISO 缺失、容器内组装失败退 1。
 #   正向：隔离 FX 树内用假 docker 捕获实参，完整组装传递 /src、/out、
-#         /media 与工具链包清单；--rpms-only 不挂 /media，追加 --skip-iso
+#         /media 与工具链包清单（经环境变量传入，含括号的能力名不进入
+#         bash -c 脚本文本）；--rpms-only 不挂 /media，追加 --skip-iso
 #         与 --spec-dir，且无 --iso-base。
 #
 # 用法: bash ci/tests/test_assemble.sh
@@ -31,7 +32,7 @@ cp "${ROOT}/ci/gates/assemble.sh" "${FX}/ci/gates/"
 for f in log.sh profile.sh progress.sh; do
     cp "${ROOT}/ci/lib/${f}" "${FX}/ci/lib/"
 done
-printf '# 工具链包清单\nfake-pkg-a\nfake-pkg-b\n' \
+printf '# 工具链包清单\nfake-pkg-a\nfake-pkg-b\npkgconfig(demo)\n' \
     >"${FX}/ci/container/build-packages.txt"
 printf 'iso' >"${tmp}/media/base.iso"
 
@@ -90,7 +91,9 @@ check "完整组装退 0" 0 "${rc}" "${out}" "组装完成"
 grep -qx -- "${tmp}/src:/src:ro" "${tmp}/docker.log" &&
     grep -qx -- "${tmp}/out:/out" "${tmp}/docker.log" &&
     grep -qx -- "${tmp}/media:/media:ro" "${tmp}/docker.log" &&
-    grep -q -- 'fake-pkg-a' "${tmp}/docker.log" &&
+    grep -qx -- 'AIRYMAX_PKGS=fake-pkg-a fake-pkg-b pkgconfig(demo)' \
+        "${tmp}/docker.log" &&
+    [ "$(grep -c -- 'pkgconfig(demo)' "${tmp}/docker.log")" -eq 1 ] &&
     grep -qx -- '--iso-base' "${tmp}/docker.log" &&
     grep -qx -- "/media/base.iso" "${tmp}/docker.log" &&
     ok "完整组装挂载与环境已透传" || bad "完整组装参数不完整"
