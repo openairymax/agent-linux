@@ -138,6 +138,16 @@ libkylin-chkname-devel
 # 缺任一条 rpmbuild 在依赖检查处即中止。
 qt5-qtmultimedia-devel
 libqtxdg-devel
+# peony 独有的 BR：官方 EPOL 配方构建根自带，容器基线不含，分属 OS、
+# update 与 EPOL/main，缺一条 rpmbuild 在依赖检查处即中止。
+bamf-devel
+gtk2-devel
+kf5-kwayland
+kf5-kwayland-devel
+libudisks2-devel
+poppler-devel
+poppler-qt5-devel
+qt5-qtbase-private-devel
 # ukui-settings-daemon 独有的 BR：只在 everything/EPOL/OS 的并集里齐全，
 # 缺一条 rpmbuild 就停在「Failed build dependencies」（见文件头重建侧说明）。
 colord-devel
