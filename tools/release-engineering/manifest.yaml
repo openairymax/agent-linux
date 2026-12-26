@@ -79,7 +79,7 @@ notes:
   remarks:
     - 已知降级与裁撤：riscv64 无用户态与 TUI 镜像（上游 SP errata 缺失）；aarch64 仅 QEMU 验收不承诺实机装机；未装 airy-asr-model 时语音通道显示 unavailable；GUI dock 属 0.0.6；cognition 不提供内核态循环，三相循环由用户态 airy-cogflow 承担；memory/memoryrovol 与 security/airy_lsm 为不入镜像的实验单元，airy_lsm 直接覆写 task->security 未经审计通道；airy-adapters 10 条入口为 deferred；只有 6.6 内建内核与 RPM/ISO，无 DKMS/DEB；零桩判定面覆盖 Rust/Go/Python/TS，C 侧由 KUnit/kselftest 承担；nightly 六 helper 未实现，六步以 SKIP 退出，夜间绿点不代表形式化验证、长稳、故障注入或预算核算
     - 本版不含：ostree 与分层 rootfs（随 0.1.x）、MemoryRovol CSI（依赖 CA-008）、12 条需内核能力项（0.0.24–0.0.26）；19 个功能模块中 9 个达成，内存管理、双层 Supervisor、驱动框架、云原生控制面、兼容性层、UKUI 适配与开发等 10 项按设计不做，承接后续版本
-    - 安装镜像按架构发布：x86_64 为 airymaxos-0.0.5-x86_64.iso（BIOS 与 UEFI 双固件）、aarch64 为 airymaxos-0.0.5-aarch64.iso（UEFI），体积超出 Release 单资产与 AtomGit 网关上限，经 OCI 通道发布于 ghcr.io/openairymax/airymaxos-iso 与 airymaxos-iso-aarch64，oras pull 取件后校验 .sha256；内核 RPM、SBOM 与 SDK 经 GPG 签名，基础镜像 ghcr.io/openairymax/airymaxos 经 cosign 签名
+    - 安装镜像按架构发布：x86_64 为 airymaxos-0.0.5-x86_64.iso（BIOS 与 UEFI 双固件）、aarch64 为 airymaxos-0.0.5-aarch64.iso（UEFI），体积超出 Release 单资产与 AtomGit 网关上限，经 OCI 通道发布于 ghcr.io/openairymax/airymaxos-iso 与 airymaxos-iso-aarch64，用 airy-flash fetch --ref 按 tag 分块取回并逐块校验 sha256，结束时落 .sha256 侧车；内核 RPM、SBOM 与 SDK 经 GPG 签名，基础镜像 ghcr.io/openairymax/airymaxos 经 cosign 签名
 
 materials:
   # ── §3.1 物料 1：源码 tarball ──────────────────────────────────────────

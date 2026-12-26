@@ -56,7 +56,7 @@ larger than the release asset size limit, so it is published as an OCI artifact 
 `airy-flash` pulls it by tag with digest verification:
 
 ```bash
-# 1. Download airy-flash-0.0.5.pyz from the Releases page (single file, no dependencies)
+# 1. Download airy-flash-0.0.5.pyz from the Releases page (single file, Python standard library only; fetch also needs oras in PATH)
 
 # 2. Pull the ISO by tag (chunked, resumable, digest-verified)
 python3 airy-flash-0.0.5.pyz fetch \

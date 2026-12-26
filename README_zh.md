@@ -45,7 +45,7 @@ git submodule update --init --recursive
 `airy-flash` 按 tag 拉取并校验摘要：
 
 ```bash
-# 1. 从 Releases 页面下载 airy-flash-0.0.5.pyz（单文件，无依赖）
+# 1. 从 Releases 页面下载 airy-flash-0.0.5.pyz（单文件，仅依赖 Python 标准库；fetch 取件还需 PATH 中有 oras）
 
 # 2. 按 tag 拉取 ISO（分块、可续传、摘要校验）
 python3 airy-flash-0.0.5.pyz fetch \

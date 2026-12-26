@@ -163,12 +163,14 @@ WSL2 的 `/dev/sd*` 只有 WSL 自己的虚拟磁盘，插在主机上的 U 盘�
 | `plan` | 预检 + 校验镜像摘要（默认子命令） | 否 |
 | `write` | 预检 → 校验 → 写入 → 刷盘 → 回读 | 是 |
 | `verify` | 只回读已写入的设备并与镜像比对 | 否 |
-| `check` | 环境自检（python、`/proc/mounts`、sysfs、root 权限） | 否 |
+| `check` | 环境自检（python、`/proc/mounts`、sysfs、root 权限、oras 可取件性） | 否 |
 
 ## 使用方法
 
-发行页交付单文件 `airy-flash-<ver>.pyz`（Python 标准库自足，无解压、无依赖），
-示例统一用它；仓库内调试可等价改用 `python3 tools/flash/airy_flash.py`。
+发行页交付单文件 `airy-flash-<ver>.pyz`（Python 标准库自足，无解压、无第三方
+Python 依赖）；`fetch` 取件调用 `oras`，其余子命令不依赖外部程序，`check` 会
+标出 `oras` 是否在位。示例统一用它；仓库内调试可等价改用
+`python3 tools/flash/airy_flash.py`。
 
 ```bash
 # 环境自检
