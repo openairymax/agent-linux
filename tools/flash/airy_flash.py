@@ -778,8 +778,14 @@ def _stat_target(target: Path) -> os.stat_result:
 
 def _mount_points(table: Sequence[Mount], prefix: str) -> tuple[str, ...]:
     """目标自身及其分区的挂载点，去重后按字典序。"""
-    # 分区名以目标名为前缀，startswith 已覆盖目标自身。
-    hits = {m.point for m in table if m.source.startswith(prefix)}
+    hits: set[str] = set()
+    for mount in table:
+        source = mount.source
+        if source.startswith(prefix) or (
+            source.startswith("/dev/")
+            and os.path.realpath(source).startswith(prefix)
+        ):
+            hits.add(mount.point)
     return tuple(sorted(hits))
 
 

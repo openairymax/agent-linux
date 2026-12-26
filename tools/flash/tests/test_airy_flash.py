@@ -411,6 +411,20 @@ def test_probe_device_block_collects_mountpoints(
     assert facts.mountpoints == ("/media/usb",)
 
 
+def test_mount_points_resolves_device_mapper_symlink(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = [Mount("/dev/mapper/vg-data", "/data")]
+    real = {"/dev/mapper/vg-data": "/dev/dm-0"}
+    realpath = af.os.path.realpath
+    monkeypatch.setattr(
+        af.os.path,
+        "realpath",
+        lambda path: real.get(str(path), realpath(path)),
+    )
+    assert af._mount_points(table, "/dev/dm-0") == ("/data",)
+
+
 def test_probe_device_rejects_partition_node(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
