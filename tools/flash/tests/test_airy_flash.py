@@ -866,6 +866,34 @@ def test_cli_check_human_and_json(
     assert payload["command"] == "check"
     assert {c["name"] for c in payload["checks"]} >= {"python", "/proc/mounts"}
 
+    absent = tmp_path / "absent-oras"
+    assert af.main(["check", "--oras", str(absent), "--json"]) == EXIT_OK
+    payload = json.loads(capsys.readouterr().out)
+    item = next(c for c in payload["checks"] if c["name"] == "oras")
+    assert item["ok"] is False and item["skipped"] is True
+    assert str(absent) in item["detail"]
+
+
+def test_cli_fetch_reports_oras_prerequisite(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    oci = write_oci(tmp_path, payload=b"R" * 200, chunk=200)
+    code = af.main(
+        [
+            "fetch",
+            "--oci",
+            str(oci),
+            "--out",
+            str(tmp_path / "iso"),
+            "--oras",
+            str(tmp_path / "absent-oras"),
+            "--no-progress",
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == EXIT_CHECK
+    assert "安装 oras" in out
+
 
 def test_cli_failure_lands_in_report(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]

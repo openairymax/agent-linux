@@ -2046,7 +2046,12 @@ def _oras_check(oras: str, fetched: bool) -> Check:
     if fetched:
         return Check("oras", True, "已取回，本次不需要", skipped=True)
     located = shutil.which(oras)
-    return Check("oras", bool(located), located or f"{oras} 不在 PATH 中")
+    return Check(
+        "oras",
+        bool(located),
+        located or f"{oras} 不在 PATH 中",
+        fix="安装 oras 单二进制并确保在 PATH，或用 --oci 离线账本",
+    )
 
 
 def _room_check(ledger: OciLedger, out: Path, fetched: bool) -> Check:
@@ -2419,10 +2424,11 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _env_checks() -> list[Check]:
-    """环境自检四项：解释器、两个内核接口、root 权限。"""
+def _env_checks(oras: str) -> list[Check]:
+    """环境自检五项：解释器、两个内核接口、root 权限与 oras 取件依赖。"""
     mounts, sysfs = Path("/proc/mounts"), Path("/sys/class/block")
     root = os.geteuid() == 0
+    located = shutil.which(oras)
     return [
         Check("python", True, sys.version.split()[0]),
         Check("/proc/mounts", mounts.exists(), "可读" if mounts.exists() else "缺失"),
@@ -2432,6 +2438,12 @@ def _env_checks() -> list[Check]:
             root,
             "是" if root else "否（写块设备时需 sudo）",
             skipped=not root,
+        ),
+        Check(
+            "oras",
+            bool(located),
+            located or f"{oras} 不在 PATH 中（仅 fetch 取件需要）",
+            skipped=not located,
         ),
     ]
 
@@ -2445,7 +2457,7 @@ def _check(args: argparse.Namespace) -> tuple[Report, int]:
         argv=list(sys.argv) if args.argv is None else list(args.argv),
         host=socket.gethostname(),
     )
-    report.checks = _env_checks()
+    report.checks = _env_checks(args.oras)
     renderer = _renderer_of(args)
     clock = time.monotonic()
     renderer.title(f"AirymaxOS 烧录工具 {TOOL_VERSION}  (check)")
