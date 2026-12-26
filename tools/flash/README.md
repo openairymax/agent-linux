@@ -221,6 +221,10 @@ sudo python3 airy-flash-0.0.5.pyz write ... --json
 届时 `plan`/`write`/`verify` 可省略 `--sha256`；v0.0.5 发行页附件的 pyz
 不写侧车，须按上面示例显式传入。
 
+v0.0.5 发行页附件的 pyz 也早于分区节点拒绝逻辑，写前须自行确认目标是整盘
+（`/dev/sdb`、`/dev/nvme0n1`，不是 `/dev/sdb1`、`/dev/nvme0n1p1`）；当前
+`main` 构建的版本会在预检阶段判负并提示改用整盘节点。
+
 ### 预检项
 
 | 检查项 | 判定 |

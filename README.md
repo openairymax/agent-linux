@@ -87,6 +87,11 @@ an `.iso.sha256` sidecar, so `--sha256` is required there. Builds from current
 `main` write the sidecar at the end of `fetch`, and then `--sha256` may be
 omitted.
 
+The same release-page tool also predates the partition-node rejection: make
+sure the target is the whole disk (`/dev/sdb`, `/dev/nvme0n1`, not `/dev/sdb1`
+or `/dev/nvme0n1p1`). Builds from current `main` refuse partition nodes during
+preflight.
+
 `dd` or Rufus in DD mode also works, but `write` reads the image back and
 verifies it after writing. Then:
 
