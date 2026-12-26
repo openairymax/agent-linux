@@ -53,10 +53,12 @@ The desktop ISO is ≈3.4 GiB (BIOS + UEFI bootable on x86_64, UEFI on aarch64),
 larger than the release asset size limit, so it is published as an OCI artifact on
 [GHCR x86_64](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso) and
 [GHCR aarch64](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso-aarch64);
-`airy-flash` pulls it by tag with digest verification:
+`airy-flash` pulls it by tag with digest verification. Download
+`airy-flash-0.0.5.pyz` and the channel manifests from the GitHub Releases
+page; the AtomGit and Gitee release pages carry only the source archives.
 
 ```bash
-# 1. Download airy-flash-0.0.5.pyz from the Releases page (single file, Python standard library only; fetch also needs oras in PATH)
+# 1. Download airy-flash-0.0.5.pyz from the GitHub Releases page (single file, Python standard library only; fetch also needs oras in PATH)
 
 # 2. Pull the ISO by tag (chunked, resumable, digest-verified)
 python3 airy-flash-0.0.5.pyz fetch \

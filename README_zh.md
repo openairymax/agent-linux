@@ -42,10 +42,11 @@ git submodule update --init --recursive
 桌面 ISO 约 3.4 GB（x86_64 支持 BIOS / UEFI，aarch64 为 UEFI）以 OCI 制品发布在
 [GHCR x86_64](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso) 与
 [GHCR aarch64](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso-aarch64)；
-`airy-flash` 按 tag 拉取并校验摘要：
+`airy-flash` 按 tag 拉取并校验摘要。`airy-flash-0.0.5.pyz` 与通道清单请从
+GitHub 发行页下载；AtomGit 与 Gitee 发行页只挂源码归档。
 
 ```bash
-# 1. 从 Releases 页面下载 airy-flash-0.0.5.pyz（单文件，仅依赖 Python 标准库；fetch 取件还需 PATH 中有 oras）
+# 1. 从 GitHub 发行页下载 airy-flash-0.0.5.pyz（单文件，仅依赖 Python 标准库；fetch 取件还需 PATH 中有 oras）
 
 # 2. 按 tag 拉取 ISO（分块、可续传、摘要校验）
 python3 airy-flash-0.0.5.pyz fetch \
