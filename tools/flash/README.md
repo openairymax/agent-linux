@@ -225,6 +225,10 @@ v0.0.5 发行页附件的 pyz 也早于分区节点拒绝逻辑，写前须自�
 （`/dev/sdb`、`/dev/nvme0n1`，不是 `/dev/sdb1`、`/dev/nvme0n1p1`）；当前
 `main` 构建的版本会在预检阶段判负并提示改用整盘节点。
 
+同一附件的 `check` 只列 python、`/proc/mounts`、sysfs 与 root 四项，不含
+`oras` 诊断（实测 2026-12-26）；取件前用 `command -v oras` 自检，当前 `main`
+构建的 `check` 才会标出该项。
+
 ### 预检项
 
 | 检查项 | 判定 |
