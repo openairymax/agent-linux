@@ -75,9 +75,14 @@ aarch64 将仓库、镜像名与清单换成
 
 v0.0.5 发行页附件中的 `airy-flash-0.0.5.pyz` 不写 `.iso.sha256` 侧车，
 因此必须像上面这样显式传 `--sha256`；当前 `main` 构建的版本会在
-`fetch` 结束时自动写入侧车，届时可省略 `--sha256`。若 GitHub 不可达，
-直接从你所用镜像站的发行页下载 `channel.json`（或 `channel-aarch64.json`）
-并对本地文件运行同一段 `python3 -c` 即可读出摘要。
+`fetch` 结束时自动写入侧车，届时可省略 `--sha256`。AtomGit 与 Gitee 发行页
+不附 `channel.json`；若 GitHub 发行页的下载不可达，可从所取 tag 的 OCI 清单
+注解读出同一摘要：
+
+```bash
+SHA=$(oras manifest fetch ghcr.io/openairymax/airymaxos-iso:v0.0.5 \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["annotations"]["org.openairymax.iso.sha256"])')
+```
 
 同一附件也早于分区节点拒绝逻辑：请自行确认目标是整盘（`/dev/sdb`、
 `/dev/nvme0n1`，而不是 `/dev/sdb1` 或 `/dev/nvme0n1p1`）；当前 `main`
