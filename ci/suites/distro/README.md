@@ -119,7 +119,10 @@ ci/suites/distro/run-image-ci.sh --out /out --iso-base /path/netinst.iso \
 
 1. `distro/tools/gen_accept_ks.py` 把 `ci/suites/distro/kickstart/acceptance.part` 插入产品配方最后
    一个顶层 stop 命令之前，结果写 `OUT/acceptance/airymaxos-acceptance.ks`；
-   源码区配方不被修改，重复叠加会被拒绝；
+   源码区配方不被修改，重复叠加会被拒绝；overlay 写入的
+   `/etc/sysctl.d/60-acceptance-stall.conf` 只放验收独占的观测键，产品
+   `distro/sysctl/*.conf` 已声明的键不得重复（OS-OPS-125），由
+   `distro/tests/tools/test_gen_accept_ks.py` 守卫；
 2. `--add` 注入 `run-smoke.sh`、`baseline/` 两份基线数据与 `fixtures/`，
    `%post --nochroot` 从安装介质复制到 `/usr/lib/airymaxos/ci/` 下对应位置；
    安装后 `err-budget` 与 `session-baseline.txt` 落在 `ci/baseline/`，与本套件
