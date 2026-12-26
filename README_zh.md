@@ -64,6 +64,11 @@ sudo python3 airy-flash-0.0.5.pyz write \
 aarch64 将仓库与镜像名换成 `ghcr.io/openairymax/airymaxos-iso-aarch64:v0.0.5`
 与 `airymaxos-0.0.5-aarch64.iso`。
 
+如果 `fetch` 结束后目录里没有 `.iso.sha256` 侧车（旧版工具尚未写侧车），
+从同 tag 的 `channel.json` / `channel-aarch64.json` 取 `iso.sha256`，
+在 `plan` 与 `write` 上加 `--sha256 <该值>`；新版工具会在 `fetch`
+结束时自动写入侧车。
+
 也可以直接用 `dd` 或 Rufus 的 DD 模式写入，但 `write` 会在写入后回读校验整段 ISO。
 之后：
 

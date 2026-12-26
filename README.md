@@ -75,6 +75,11 @@ sudo python3 airy-flash-0.0.5.pyz write \
 For aarch64, use `ghcr.io/openairymax/airymaxos-iso-aarch64:v0.0.5` and
 `airymaxos-0.0.5-aarch64.iso`.
 
+If `fetch` finishes without an `.iso.sha256` sidecar (older tools do not
+write one), read `iso.sha256` from `channel.json` / `channel-aarch64.json`
+of the same tag and pass `--sha256 <value>` to `plan` and `write`; current
+tools write the sidecar automatically at the end of `fetch`.
+
 `dd` or Rufus in DD mode also works, but `write` reads the image back and
 verifies it after writing. Then:
 
