@@ -743,7 +743,7 @@ def probe_image(path: Path) -> ImageFacts:
         raise FlashError(
             EXIT_USAGE,
             f"镜像不可读: {path} ({exc.strerror})",
-            hint="核对 --image 路径；发布物请先用 oras pull 取回",
+            hint="核对 --image 路径；发布物用 airy-flash fetch --ref 取回",
         ) from exc
     if not stat.S_ISREG(info.st_mode):
         raise FlashError(
