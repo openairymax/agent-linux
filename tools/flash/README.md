@@ -348,7 +348,7 @@ AIRY-FLASH-PASS command=write host=airymax-build image=/path/airymaxos-0.0.5-x86
 | `目标既不是块设备也不是普通文件` | 路径指向目录或其它非块设备节点 | 用 `lsblk` 取整盘节点 |
 | `非系统盘 [FAIL]` | 目标是当前系统所在盘 | 立即停止，换盘 |
 | `未挂载 [FAIL]` | 桌面自动挂载了 U 盘 | `umount /dev/sdb*` 后重跑 |
-| `校验和来源 [FAIL]` | 取件目录里缺 `.iso.sha256`（旧版 fetch 未生成侧车，或手工拼接后缺失） | 重跑 `fetch` 复核并补写侧车，或传 `--sha256`；勿用 `--allow-unverified` |
+| `校验和来源 [FAIL]` | 取件目录里缺 `.iso.sha256`（旧版 fetch 未生成侧车，或手工拼接后缺失） | 重跑 `fetch` 复核并补写侧车，或传 `--sha256`（摘要取同 tag `channel.json` 的 `iso.sha256`）；勿用 `--allow-unverified` |
 | `摘要不符` | 下载不完整或镜像被替换 | 若同名 ISO 是损坏的残留文件，加 `--force` 重取；否则重新下载并核对发布摘要 |
 | `写入失败于偏移 ...` | 介质掉线或坏块 | 换口/换线；仍失败则换盘 |
 | `回读校验 [FAIL] 偏移 N` | 介质写入不可靠 | `--verify full` 复现；确认为坏盘 |
