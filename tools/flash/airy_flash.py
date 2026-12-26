@@ -1827,7 +1827,11 @@ def _verdict(
 
 
 def _hash(
-    image: ImageFacts, report: Report, expected: str, task: Progress
+    image: ImageFacts,
+    report: Report,
+    expected: str,
+    task: Progress,
+    hint: str = "",
 ) -> tuple[str, str]:
     """校验镜像摘要；不符即抛错，实际摘要无论如何都写进报告。"""
     if not expected:
@@ -1845,7 +1849,7 @@ def _hash(
     raise FlashError(
         EXIT_CHECK,
         f"摘要不符：实际 {short_digest(digest)} ≠ 期望 {short_digest(expected)}",
-        hint="重新下载镜像；或核对发布 SHA256SUMS 与本地文件是否同一份",
+        hint=hint or "重新下载镜像；或核对发布 SHA256SUMS 与本地文件是否同一份",
     )
 
 
@@ -2136,7 +2140,15 @@ def _fetch_steps(
     oras: str,
 ) -> list[tuple[str, Task]]:
     """取回、逐块核对、拼接、整体核对与摘要侧车；已取回时只复核并补写。"""
-    verify = ("校验镜像", lambda task: _hash(image, report, ledger.sha256, task))
+    hint = (
+        "已存在的同名镜像与账本摘要不符；加 --force 重新取回，或删除该文件后重跑"
+        if fetched
+        else "重新运行 fetch；若磁盘曾报错先检查介质"
+    )
+    verify = (
+        "校验镜像",
+        lambda task: _hash(image, report, ledger.sha256, task, hint),
+    )
     sidecar = ("写入摘要", lambda task: _write_sidecar(ledger, dest, task))
     if fetched:
         return [verify, sidecar]

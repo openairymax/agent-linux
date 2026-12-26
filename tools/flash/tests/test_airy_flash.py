@@ -1306,6 +1306,32 @@ def test_cli_fetch_skips_pull_when_image_is_complete(
     assert "拉取分块" not in text
 
 
+def test_cli_fetch_corrupt_existing_hints_force(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    oci = write_oci(tmp_path, payload=b"Z" * 400, chunk=200)
+    out = tmp_path / "iso"
+    out.mkdir()
+    (out / "airymaxos.iso").write_bytes(b"X" * 400)
+
+    code = af.main(
+        [
+            "fetch",
+            "--oci",
+            str(oci),
+            "--out",
+            str(out),
+            "--oras",
+            str(tmp_path / "absent-oras"),
+            "--no-progress",
+        ]
+    )
+    text = capsys.readouterr().out
+    assert code == EXIT_CHECK
+    assert "摘要不符" in text
+    assert "--force" in text
+
+
 def test_cli_fetch_force_repulls(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     payload = b"Y" * 400
     oci = write_oci(tmp_path, payload=payload, chunk=200)
