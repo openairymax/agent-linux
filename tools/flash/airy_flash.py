@@ -2103,7 +2103,7 @@ def _write_sidecar(ledger: OciLedger, dest: Path, task: Progress) -> tuple[str, 
     """落 <iso>.sha256，供后续 plan/write 省略 --sha256 直接取权威摘要。"""
     side = dest.with_suffix(dest.suffix + ".sha256")
     tmp = side.with_name(side.name + ".tmp")
-    tmp.write_text(f"{ledger.sha256}  {ledger.name}\n", encoding="ascii")
+    tmp.write_text(f"{ledger.sha256}  {dest.name}\n", encoding="ascii")
     os.replace(tmp, side)
     task(ledger.size, ledger.size)
     return OK, f"已写 {side.name}"

@@ -15,6 +15,7 @@ import json
 import re
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -270,6 +271,16 @@ def test_resolve_expected_without_any_source_returns_empty(tmp_path: Path) -> No
     image = tmp_path / "plain.iso"
     image.write_bytes(b"x")
     assert af.resolve_exp(image) == ("", "")
+
+
+def test_write_sidecar_uses_local_filename(tmp_path: Path) -> None:
+    image = tmp_path / "local.iso"
+    image.write_bytes(b"x")
+    digest = "a" * 64
+    ledger = SimpleNamespace(sha256=digest, name="remote.iso", size=1)
+    status, _ = af._write_sidecar(ledger, image, lambda done, total: None)
+    assert status is af.OK
+    assert af.resolve_exp(image) == (digest, str(image) + ".sha256")
 
 
 def test_sha256_file_reports_full_progress(tmp_path: Path) -> None:
