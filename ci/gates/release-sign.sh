@@ -103,9 +103,12 @@ key()
 
 manifest()
 {
-    local ver="$1" tag="$2" assets=()
+    local ver="$1" assets=()
 
     need_cmd gpg python3
+    # 摘要清单只登记 Release 页面可下载的物料；oci-image-<tag>.tar 只走
+    # Actions 制品与 ghcr，不挂发布页，列进来会让用户执行 sha256sum -c
+    # 时因文件不存在而得出一串 FAILED，误判整份发布物损坏。
     mapfile -t assets < <(
         find dist/rpm -type f \( -name '*.rpm' -o -name '*.rpm.asc' \) | sort
         printf '%s\n' \
@@ -121,8 +124,7 @@ manifest()
             "agent-linux-${ver}-airy-defconfig.tar.xz.asc" \
             "agent-linux-${ver}-abi-report.md" \
             "agent-linux-${ver}-abi-report.md.asc" \
-            "agent-linux-${ver}-gpg-key.asc" \
-            "oci-image-${tag}.tar"
+            "agent-linux-${ver}-gpg-key.asc"
     )
     python3 tools/release-engineering/release_manifest.py --checksums \
         --output "agent-linux-${ver}.sha256sum" "${assets[@]}" ||
@@ -168,7 +170,7 @@ case "${cmd}" in
     manifest)
         [ -n "${VER}" ] || { err "缺少 --ver"; exit "${EINVAL}"; }
         [ -n "${TAG}" ] || { err "缺少 --tag"; exit "${EINVAL}"; }
-        manifest "${VER}" "${TAG}"
+        manifest "${VER}"
         ;;
     -h|--help)
         usage

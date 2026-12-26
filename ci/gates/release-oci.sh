@@ -8,8 +8,9 @@
 #       ci/ci.sh release-oci publish --tag TAG
 #
 # build 在发布 job 内完成镜像组装并落成 tar，publish 在第二台 runner 上
-# 重新载入并推送：两段的中间产物就是发布页挂出的 oci-image-*.tar，摘要
-# 可被取件方独立复核。
+# 重新载入并推送：build 与 publish 之间只经 Actions 制品传递 oci-image-*.tar，
+# 不挂 Release 页面也不进公开摘要清单；取件方以 ghcr manifest digest 与
+# cosign 签名复核，避免把未上页的载荷列成用户必须下载的文件。
 #
 # SOURCE_DATE_EPOCH 缺省取末次提交时间（§3.7），保证同一 tag 重跑得到同一
 # 层摘要；未显式设置时由本 gate 补齐，避免调用方漏传后悄悄产出不可复现镜像。

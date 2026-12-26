@@ -167,8 +167,11 @@ else
 fi
 grep -qF 'agent-linux-sdk-1.0.0.tar.gz' "${SUM}" &&
     ok "摘要覆盖 SDK" || bad "摘要缺 SDK"
-grep -qF 'oci-image-v1.0.0.tar' "${SUM}" &&
-    ok "摘要覆盖 OCI tar" || bad "摘要缺 OCI tar"
+if grep -qF 'oci-image-' "${SUM}"; then
+    bad "摘要混入未挂发布页的 OCI tar，sha256sum -c 会误报缺件"
+else
+    ok "摘要不纳入未发布的 OCI tar"
+fi
 grep -qxF 'version=1.0.0' "${NOTES}" &&
     ok "notes 版本正确" || bad "notes 版本不符"
 
