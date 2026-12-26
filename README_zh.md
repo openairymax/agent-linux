@@ -92,7 +92,8 @@ SHA=$(oras manifest fetch ghcr.io/openairymax/airymaxos-iso:v0.0.5 \
 也可以直接用 `dd` 或 Rufus 的 DD 模式写入，但 `write` 会在写入后回读校验整段 ISO。
 之后：
 
-1. 关机，开机从 U 盘启动（`F12` / `F11` / `Esc`），按安装向导完成安装。
+1. 关机，开机从 U 盘启动（`F12` / `F11` / `Esc`）；安装器按 kickstart
+   无人值守执行，会清空所选内置盘，完成后自动重启。
 2. 安装后检查：`uname -r` 以 `-alk` 结尾；
    `journalctl -b | grep AIRYMAX-DESKTOP-READY` 能看到桌面就绪。
 

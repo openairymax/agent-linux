@@ -105,8 +105,9 @@ preflight.
 `dd` or Rufus in DD mode also works, but `write` reads the image back and
 verifies it after writing. Then:
 
-1. Power off, boot from the USB stick (`F12` / `F11` / `Esc`), and finish
-   the install wizard.
+1. Power off, boot from the USB stick (`F12` / `F11` / `Esc`); the kickstart
+   installer runs unattended, wipes the internal disk it selects, and reboots
+   when done.
 2. After install, check that `uname -r` ends with `-alk` and that
    `journalctl -b | grep AIRYMAX-DESKTOP-READY` reports the desktop is ready.
 
