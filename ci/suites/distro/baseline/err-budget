@@ -101,5 +101,16 @@ base 2026-11-10 kernel iwlwifi 0000:01:00.0: Not associated and the session prot
 # 验收机的 QEMU 腿（安装 ISO 与冷启动）。虚拟机的 DSDT 由 QEMU 生成，没有
 # 真机的 ACPI 自述矛盾，故本组只有基底条目。
 class=qemu
-# 单元名归一化（session-N.scope → user-session）后由 2 条收紧到 1 条。
-base 2026-11-06 user-session [pulseaudio] pid.c: Daemon already running.
+# 旧条目「pulseaudio pid.c: Daemon already running」（2026-11-06）在
+# autospawn 收紧后未再复现；按规则 5、6 以实测条目替换：
+# 1) aarch64 TCG 两 vCPU 上首启重建 kdump 映像（kdumpctl 调 dracut）叠加
+#    负载，pulseaudio 对 org.bluez 的 D-Bus 激活 25 s 超时。usb 腿记
+#    NoReply、cdrom 腿记 TimedOut，两轮（51909286082、51935996033）
+#    四腿各一次，稳定复现。属基底 pulseaudio 与 TCG 速度的组合，不是
+#    产品单元。
+# 2) cppc_cpufreq 是内核内建模块，没有 /sys/module/<m>/initstate 属性；
+#    systemd-udev 处理其模块事件时读该属性得到 ENODEV，属上游 udev 与
+#    内核模块接口的固有噪声。轮 51935996033 的 cdrom 腿出现一次，同一
+#    轮 usb 腿未出现（时序相关）。
+base 2026-12-26 user-session [pulseaudio] bluez5-util.c: GetManagedObjects() failed
+base 2026-12-26 systemd-udev could not read from '/sys/module/cppc_cpufreq/initstate': No such device
