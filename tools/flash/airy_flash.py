@@ -478,7 +478,7 @@ def _digest(value: str, ref: str) -> str:
 
 
 def _split_ref(ref: str) -> tuple[str, str]:
-    """ghcr.io/o/i:v0.0.3 → (ghcr.io/o/i, v0.0.3)；tag 缺省时为空串。"""
+    """ghcr.io/o/i:v0.0.5 → (ghcr.io/o/i, v0.0.5)；tag 缺省时为空串。"""
     head, sep, tail = ref.rpartition(":")
     if not sep or "/" in tail:
         return ref, ""
@@ -2181,7 +2181,7 @@ def _ledger_arg(args: argparse.Namespace) -> tuple[OciLedger, str]:
             EXIT_USAGE,
             "--oci 与 --ref 必须且只能给一个",
             hint="有账本用 --oci FILE；只知 tag 用 "
-            "--ref ghcr.io/openairymax/airymaxos-iso:v0.0.3",
+            f"--ref ghcr.io/openairymax/airymaxos-iso:v{TOOL_VERSION}",
         )
     if args.oci:
         return parse_oci(Path(args.oci)), str(Path(args.oci))
@@ -2382,7 +2382,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--oci", help="fetch：发布清单 iso-oci.txt 路径")
     parser.add_argument(
         "--ref",
-        help="fetch：OCI 引用（如 ghcr.io/openairymax/airymaxos-iso:v0.0.3），"
+        help="fetch：OCI 引用（如 "
+        f"ghcr.io/openairymax/airymaxos-iso:v{TOOL_VERSION}），"
         "清单本身即账本，无需外部文件",
     )
     parser.add_argument("--out", default=".", help="fetch：输出目录（默认当前目录）")
