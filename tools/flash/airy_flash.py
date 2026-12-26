@@ -613,6 +613,12 @@ def ledger_from_ref(ref: str, oras: str) -> OciLedger:
             text=True,
             timeout=LEDGER_SECS,
         )
+    except OSError as exc:
+        raise FlashError(
+            EXIT_USAGE,
+            f"无法执行取件程序 {oras}: {exc.strerror or exc}",
+            hint="安装 oras 单二进制并确保在 PATH，或用 --oci 传本地 iso-oci.txt",
+        ) from exc
     except subprocess.TimeoutExpired as exc:
         raise FlashError(
             EXIT_IO,

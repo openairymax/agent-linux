@@ -895,6 +895,28 @@ def test_cli_fetch_reports_oras_prerequisite(
     assert "安装 oras" in out
 
 
+def test_cli_fetch_ref_without_oras_is_structured(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = af.main(
+        [
+            "fetch",
+            "--ref",
+            "ghcr.io/openairymax/airymaxos-iso:v0.0.5",
+            "--out",
+            str(tmp_path / "iso"),
+            "--oras",
+            str(tmp_path / "absent-oras"),
+            "--no-progress",
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == EXIT_USAGE
+    assert "无法执行取件程序" in out
+    assert "安装 oras" in out
+    assert out.strip().splitlines()[-1].startswith("AIRY-FLASH-FAIL command=fetch ")
+
+
 def test_cli_failure_lands_in_report(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
