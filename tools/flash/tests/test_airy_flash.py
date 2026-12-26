@@ -485,6 +485,8 @@ def test_failed_checks_carry_a_remedy() -> None:
     failed = [c for c in checks if not c.ok]
     assert [c.name for c in failed] == ["非系统盘", "未挂载", "非只读", "容量充足", "校验和来源"]
     assert all(c.fix for c in failed)
+    sum_check = next(c for c in failed if c.name == "校验和来源")
+    assert "channel.json" in sum_check.fix and "--sha256" in sum_check.fix
     advice = af._advice(failed)
     assert advice.startswith("非系统盘：")
     assert all(f"{c.name}：" in advice for c in failed)

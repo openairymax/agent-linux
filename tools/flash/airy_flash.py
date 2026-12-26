@@ -965,7 +965,7 @@ def _digest_check(expected: str, source: str, allow_unverified: bool) -> Check:
         "校验和来源",
         False,
         "缺少发布 .sha256；用 --sha256/--sums 指定，或显式 --allow-unverified",
-        fix="从发布页取回同名 .sha256，或用 --sha256 直接给出摘要",
+        fix="从发布 channel.json 取 iso.sha256 并用 --sha256 传入，或取回同名 .sha256",
     )
 
 
