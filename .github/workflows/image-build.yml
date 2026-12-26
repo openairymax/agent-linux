@@ -89,7 +89,7 @@ on:
         type: boolean
         default: false
       release_tag:
-        description: '复用该 Release 的内核包（如 v0.0.3；留空则就地构建）'
+        description: '复用该 Release 的内核包（如 v0.0.5；留空则就地构建）'
         type: string
         default: ''
       rpms_run:

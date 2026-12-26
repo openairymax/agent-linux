@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (如 v0.0.3)'
+        description: 'Release tag (如 v0.0.5)'
         required: true
       publish_run:
         description: '发布轮必填：只重放该 run 的 build-and-sign 制品'
