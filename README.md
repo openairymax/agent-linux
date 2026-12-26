@@ -44,8 +44,8 @@ cd agent-linux
 git submodule update --init --recursive
 ```
 
-Branches: `main` here; `ALK-6.6-dev` for the kernel submodule; `main` for the
-`system` and `distro` submodules; `dev/hubs-01` for the remaining six.
+Branches: `main` here and in every submodule except `kernel`, which develops
+on `ALK-6.6-dev`.
 
 ## Install AirymaxOS (ISO)
 

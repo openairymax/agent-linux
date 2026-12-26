@@ -7,19 +7,19 @@
 [submodule "memory"]
 	path = memory
 	url = ../memory.git
-	branch = dev/hubs-01
+	branch = main
 [submodule "security"]
 	path = security
 	url = ../security.git
-	branch = dev/hubs-01
+	branch = main
 [submodule "cognition"]
 	path = cognition
 	url = ../cognition.git
-	branch = dev/hubs-01
+	branch = main
 [submodule "services"]
 	path = services
 	url = ../services.git
-	branch = dev/hubs-01
+	branch = main
 [submodule "system"]
 	path = system
 	url = ../system.git
@@ -27,11 +27,11 @@
 [submodule "cloudnative"]
 	path = cloudnative
 	url = ../cloudnative.git
-	branch = dev/hubs-01
+	branch = main
 [submodule "tests-linux"]
 	path = tests-linux
 	url = ../tests-linux.git
-	branch = dev/hubs-01
+	branch = main
 [submodule "distro"]
 	path = distro
 	url = ../distro.git
