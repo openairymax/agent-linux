@@ -190,11 +190,11 @@ MaxLevelConsole=info
 RateLimitIntervalSec=0
 EOF
 
+# kernel.sysrq 与 kernel.nmi_watchdog 已由 50-kernel-tuning.conf 声明，
+# 此处重复写会触发 OS-OPS-125，验收层只补自己独有的停滞观测键。
 cat > /etc/sysctl.d/60-acceptance-stall.conf <<'EOF'
-kernel.sysrq = 1
 kernel.hung_task_timeout_secs = 20
 kernel.hung_task_warnings = 10
-kernel.nmi_watchdog = 1
 kernel.watchdog_thresh = 10
 kernel.print-fatal-signals = 1
 EOF
