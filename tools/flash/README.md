@@ -51,7 +51,7 @@ CI——这是 dd 与图形烧录器都无法给出的东西。
 
 | 内容 | 出处 |
 |------|------|
-| 发布物组成（ISO + `.sha256` + `iso-manifest.txt`） | `.github/workflows/image-build.yml` |
+| 镜像构建产物（ISO + `.sha256` + `iso-manifest.txt`；ISO 本体经 GHCR 交付，不挂 Release 页） | `.github/workflows/image-build.yml` |
 | 发行 ISO 的取件通道与摘要 | `ghcr.io/openairymax/airymaxos-iso:<tag>-ledger`（单层 `iso-oci.txt`：整体 sha256、块大小、块数与逐块 digest，匿名可拉）。清单注解与逐层 digest 含同样内容，`fetch --ref` 只凭 tag 即可取件，作为账本制品不可达时的降级路径 |
 | 取件通道的不可变性断言 | `ci/gates/iso-publish.sh`（每块 layer digest 必须等于该块 sha256，拼接后必须等于整体 sha256） |
 | BIOS + UEFI 双固件冷启动验收 | `ci/ci.sh accept --firmware both` |
