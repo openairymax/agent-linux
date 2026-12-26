@@ -39,25 +39,30 @@ git submodule update --init --recursive
 
 ## 安装 AirymaxOS（ISO）
 
-桌面 ISO 约 3.4 GB（BIOS / UEFI 均可引导）以 OCI 制品发布在 [GHCR](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso)；
+桌面 ISO 约 3.4 GB（x86_64 支持 BIOS / UEFI，aarch64 为 UEFI）以 OCI 制品发布在
+[GHCR x86_64](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso) 与
+[GHCR aarch64](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso-aarch64)；
 `airy-flash` 按 tag 拉取并校验摘要：
 
 ```bash
-# 1. 从 Releases 页面下载 airy-flash-<ver>.pyz（单文件，无依赖）
+# 1. 从 Releases 页面下载 airy-flash-0.0.5.pyz（单文件，无依赖）
 
 # 2. 按 tag 拉取 ISO（分块、可续传、摘要校验）
-python3 airy-flash-<ver>.pyz fetch \
-  --ref ghcr.io/openairymax/airymaxos-iso:v0.0.3 \
-  --out releases/v0.0.3
+python3 airy-flash-0.0.5.pyz fetch \
+  --ref ghcr.io/openairymax/airymaxos-iso:v0.0.5 \
+  --out releases/v0.0.5
 
 # 3. 预检：显示目标设备，拒绝只读/已挂载/系统盘整盘等危险情况
-sudo python3 airy-flash-<ver>.pyz plan \
-  --image releases/v0.0.3/airymaxos-<ver>-x86_64.iso --device /dev/sdb
+sudo python3 airy-flash-0.0.5.pyz plan \
+  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb
 
 # 4. 烧录 + 回读校验（需 root；只接受整盘节点，不接受分区）
-sudo python3 airy-flash-<ver>.pyz write \
-  --image releases/v0.0.3/airymaxos-<ver>-x86_64.iso --device /dev/sdb --yes
+sudo python3 airy-flash-0.0.5.pyz write \
+  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb --yes
 ```
+
+aarch64 将仓库与镜像名换成 `ghcr.io/openairymax/airymaxos-iso-aarch64:v0.0.5`
+与 `airymaxos-0.0.5-aarch64.iso`。
 
 也可以直接用 `dd` 或 Rufus 的 DD 模式写入，但 `write` 会在写入后回读校验整段 ISO。
 之后：

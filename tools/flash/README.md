@@ -65,7 +65,9 @@ CI——这是 dd 与图形烧录器都无法给出的东西。
 不是同一个文件，混用会让「可复现」失效。
 
 发行 ISO 约 3.4 GiB，超过 GitHub Release 单资产 2 GiB 与 AtomGit 网关 3 GiB
-上限，因此经 OCI 制品通道交付到独立包 `ghcr.io/openairymax/airymaxos-iso`。
+上限，因此经 OCI 制品通道交付到独立包 `ghcr.io/openairymax/airymaxos-iso`
+（x86_64）与 `ghcr.io/openairymax/airymaxos-iso-aarch64`（aarch64），账本
+制品分别取对应仓库的 `<tag>-ledger`。
 它与 `release.yml` 的基础镜像分属两个包、互不覆盖 tag。
 
 ISO 按 192 MiB 切成定长 layer 推送：镜像站对 registry blob 的 Range 支持不

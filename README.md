@@ -49,27 +49,31 @@ Branches: `main` here; `ALK-6.6-dev` for the kernel submodule; `main` for the
 
 ## Install AirymaxOS (ISO)
 
-The desktop ISO is ≈3.4 GiB (BIOS + UEFI bootable), larger than the release
-asset size limit, so it is published as an OCI artifact on
-[GHCR](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso);
+The desktop ISO is ≈3.4 GiB (BIOS + UEFI bootable on x86_64, UEFI on aarch64),
+larger than the release asset size limit, so it is published as an OCI artifact on
+[GHCR x86_64](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso) and
+[GHCR aarch64](https://github.com/openairymax/agent-linux/pkgs/container/airymaxos-iso-aarch64);
 `airy-flash` pulls it by tag with digest verification:
 
 ```bash
-# 1. Download airy-flash-<ver>.pyz from the Releases page (single file, no dependencies)
+# 1. Download airy-flash-0.0.5.pyz from the Releases page (single file, no dependencies)
 
 # 2. Pull the ISO by tag (chunked, resumable, digest-verified)
-python3 airy-flash-<ver>.pyz fetch \
-  --ref ghcr.io/openairymax/airymaxos-iso:v0.0.3 \
-  --out releases/v0.0.3
+python3 airy-flash-0.0.5.pyz fetch \
+  --ref ghcr.io/openairymax/airymaxos-iso:v0.0.5 \
+  --out releases/v0.0.5
 
 # 3. Preflight: show the target device, reject read-only/mounted/whole-disk-of-system
-sudo python3 airy-flash-<ver>.pyz plan \
-  --image releases/v0.0.3/airymaxos-<ver>-x86_64.iso --device /dev/sdb
+sudo python3 airy-flash-0.0.5.pyz plan \
+  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb
 
 # 4. Write + read-back verify (requires root; whole-disk nodes only, no partitions)
-sudo python3 airy-flash-<ver>.pyz write \
-  --image releases/v0.0.3/airymaxos-<ver>-x86_64.iso --device /dev/sdb --yes
+sudo python3 airy-flash-0.0.5.pyz write \
+  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb --yes
 ```
+
+For aarch64, use `ghcr.io/openairymax/airymaxos-iso-aarch64:v0.0.5` and
+`airymaxos-0.0.5-aarch64.iso`.
 
 `dd` or Rufus in DD mode also works, but `write` reads the image back and
 verifies it after writing. Then:
