@@ -887,6 +887,7 @@ def test_cli_check_human_and_json(
     item = next(c for c in payload["checks"] if c["name"] == "oras")
     assert item["ok"] is False and item["skipped"] is True
     assert str(absent) in item["detail"]
+    assert "安装 oras" in item["detail"]
 
 
 def test_cli_fetch_reports_oras_prerequisite(

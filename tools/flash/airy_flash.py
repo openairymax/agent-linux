@@ -2467,7 +2467,9 @@ def _env_checks(oras: str) -> list[Check]:
         Check(
             "oras",
             bool(located),
-            located or f"{oras} 不在 PATH 中（仅 fetch 取件需要）",
+            located
+            or f"{oras} 不在 PATH 中（仅 fetch 取件需要；"
+            "安装 oras 并加入 PATH，或用 --oci 离线账本）",
             skipped=not located,
         ),
     ]
