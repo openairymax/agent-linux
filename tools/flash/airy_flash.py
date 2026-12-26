@@ -787,6 +787,13 @@ def _block_facts(target: Path, table: Sequence[Mount],
                  sys_block: Path) -> DeviceFacts:
     """块设备：容量、型号、序列号、总线与只读位全部取自 sysfs。"""
     entry = Path(sys_block) / target.name
+    if (entry / "partition").exists():
+        parent = target.with_name(_parent_disk(target.name, sys_block))
+        raise FlashError(
+            EXIT_CHECK,
+            f"{target} 是分区节点，不能作为整盘目标",
+            hint=f"改用整盘节点 {parent}；写入会连同分区表一起覆盖",
+        )
     dev = entry / "device"
     sectors = _read_attr(entry / "size")
     size = int(sectors) * BLOCK_SECTOR if sectors.isdigit() else 0

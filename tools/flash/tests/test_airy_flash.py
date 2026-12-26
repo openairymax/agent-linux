@@ -411,6 +411,21 @@ def test_probe_device_block_collects_mountpoints(
     assert facts.mountpoints == ("/media/usb",)
 
 
+def test_probe_device_rejects_partition_node(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sys_block = make_sysfs(tmp_path)
+    node = tmp_path / "sdb1"
+    node.write_bytes(b"")
+    monkeypatch.setattr(af, "stat", FakeMode(block=True))
+
+    with pytest.raises(FlashError) as excinfo:
+        af.probe_device(node, mounts=[], sys_block=sys_block)
+    assert excinfo.value.code == EXIT_CHECK
+    assert "分区节点" in excinfo.value.message
+    assert str(tmp_path / "sdb") in excinfo.value.hint
+
+
 # ─── 预检 ───────────────────────────────────────────────────────────────────
 
 
