@@ -46,7 +46,8 @@ git submodule update --init --recursive
 GitHub 发行页下载；AtomGit 与 Gitee 发行页只挂源码归档。
 
 ```bash
-# 1. 从 GitHub 发行页下载 airy-flash-0.0.5.pyz（单文件，仅依赖 Python 标准库；fetch 取件还需 PATH 中有 oras）
+# 1. 下载发行页工具（单文件，仅依赖 Python 标准库；fetch 取件还需 PATH 中有 oras）
+curl -fsSLO https://github.com/openairymax/agent-linux/releases/download/v0.0.5/airy-flash-0.0.5.pyz
 
 # 2. 按 tag 拉取 ISO（分块、可续传、摘要校验）
 python3 airy-flash-0.0.5.pyz fetch \

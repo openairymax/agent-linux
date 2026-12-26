@@ -58,7 +58,8 @@ larger than the release asset size limit, so it is published as an OCI artifact 
 page; the AtomGit and Gitee release pages carry only the source archives.
 
 ```bash
-# 1. Download airy-flash-0.0.5.pyz from the GitHub Releases page (single file, Python standard library only; fetch also needs oras in PATH)
+# 1. Download the release tool (single file, Python standard library only; fetch also needs oras in PATH)
+curl -fsSLO https://github.com/openairymax/agent-linux/releases/download/v0.0.5/airy-flash-0.0.5.pyz
 
 # 2. Pull the ISO by tag (chunked, resumable, digest-verified)
 python3 airy-flash-0.0.5.pyz fetch \
