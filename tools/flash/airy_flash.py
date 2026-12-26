@@ -2099,6 +2099,16 @@ def _banner_fetch(
     )
 
 
+def _write_sidecar(ledger: OciLedger, dest: Path, task: Progress) -> tuple[str, str]:
+    """落 <iso>.sha256，供后续 plan/write 省略 --sha256 直接取权威摘要。"""
+    side = dest.with_suffix(dest.suffix + ".sha256")
+    tmp = side.with_name(side.name + ".tmp")
+    tmp.write_text(f"{ledger.sha256}  {ledger.name}\n", encoding="ascii")
+    os.replace(tmp, side)
+    task(ledger.size, ledger.size)
+    return OK, f"已写 {side.name}"
+
+
 def _fetch_steps(
     report: Report,
     image: ImageFacts,
@@ -2107,16 +2117,17 @@ def _fetch_steps(
     fetched: bool,
     oras: str,
 ) -> list[tuple[str, Task]]:
-    """已取回只走校验；否则拉取、逐块核对、拼接、整体核对四段。"""
+    """取回、逐块核对、拼接、整体核对与摘要侧车；已取回时只复核并补写。"""
+    verify = ("校验镜像", lambda task: _hash(image, report, ledger.sha256, task))
+    sidecar = ("写入摘要", lambda task: _write_sidecar(ledger, dest, task))
     if fetched:
-        return [
-            ("校验镜像", lambda task: _hash(image, report, ledger.sha256, task)),
-        ]
+        return [verify, sidecar]
     return [
         ("拉取分块", lambda task: _pull_parts(ledger, dest.parent, oras, task)),
         ("校验分块", lambda task: _check_parts(ledger, dest.parent, task)),
         ("拼接镜像", lambda task: _join_parts(ledger, dest, task)),
-        ("校验镜像", lambda task: _hash(image, report, ledger.sha256, task)),
+        verify,
+        sidecar,
     ]
 
 

@@ -56,7 +56,7 @@ CI——这是 dd 与图形烧录器都无法给出的东西。
 | 取件通道的不可变性断言 | `ci/gates/iso-publish.sh`（每块 layer digest 必须等于该块 sha256，拼接后必须等于整体 sha256） |
 | BIOS + UEFI 双固件冷启动验收 | `ci/ci.sh accept --firmware both` |
 | 装机后桌面就绪标记 `AIRYMAX-DESKTOP-READY` | 同上，产品 ISO 断言 |
-| 主机名 `airymaxos`、内核 `-alk` 后缀 | `docs/docs-linux/` 品牌与内核归属规范 |
+| 主机名 `airymax-pc`、内核 `-alk` 后缀 | `docs/docs-linux/` 品牌与内核归属规范 |
 | Python 类型注解、数据类、错误码 | `docs/docs-linux/50-engineering-standards/10-coding-style/scripting_coding_style.md` |
 
 ## 烧录方案
@@ -76,7 +76,7 @@ Actions 的 `airymaxos-image` artifact 只保留 7 天，仅用于调试，不�
 
 | 步骤 | 动作 | 失败即停 |
 |------|------|----------|
-| 1 | `oras pull ghcr.io/openairymax/airymaxos-iso:v0.0.5-ledger -o .` 先取账本（单层 `iso-oci.txt`，公开可匿名拉取），再 `airy-flash fetch --oci iso-oci.txt --out releases/v0.0.5`：拉取分块 → 逐块核对 → 拼接 → 整体核对；账本制品不可达时改传 `--ref <tag>`，由 `oras manifest fetch` 按注解重建账本，报告里会打印「账本命中 / 未命中」 | 是 |
+| 1 | `oras pull ghcr.io/openairymax/airymaxos-iso:v0.0.5-ledger -o .` 先取账本（单层 `iso-oci.txt`，公开可匿名拉取），再 `airy-flash fetch --oci iso-oci.txt --out releases/v0.0.5`：拉取分块 → 逐块核对 → 拼接 → 整体核对 → 写入 `<iso>.sha256` 侧车（后续 plan/write 免传 `--sha256`）；账本制品不可达时改传 `--ref <tag>`，由 `oras manifest fetch` 按注解重建账本，报告里会打印「账本命中 / 未命中」 | 是 |
 | 2 | 插入 U 盘，用 `lsblk` 找到**整盘**节点（如 `/dev/sdb`，不是 `/dev/sdb1`） | 是 |
 | 3 | `plan` 只预检：核对系统盘、挂载、只读、容量、摘要来源 | 是 |
 | 4 | `write --yes`：校验镜像 → 写入 → `fsync` → 回读比对 | 是 |
@@ -204,9 +204,11 @@ sudo python3 airy-flash-0.0.5.pyz verify \
 sudo python3 airy-flash-0.0.5.pyz write ... --json
 ```
 
-摘要来源按 `--sha256` → 镜像同目录 `<iso>.sha256` → 同目录 `SHA256SUMS` →
-`--sums` 指定文件的顺序解析；同一 `SHA256SUMS` 里出现多条同镜像记录时报
-`EXIT_CHECK`，不做任意择一的猜测。
+摘要来源按 `--sha256` → `--sums` 指定文件 → 镜像同目录 `<iso>.sha256` →
+同目录 `SHA256SUMS` 的顺序解析；同一 `SHA256SUMS` 里出现多条同镜像记录时报
+`EXIT_CHECK`，不做任意择一的猜测。`fetch` 在整体摘要核对通过后会把同一摘要
+写入镜像旁的 `<iso>.sha256`，因此取回后的 `plan`/`write`/`verify` 无需手抄
+摘要；目录里已有完整镜像时 `fetch` 只复核并补写该侧车。
 
 ### 预检项
 
@@ -302,8 +304,9 @@ AIRY-FLASH-PASS command=write host=airymax-build image=/path/airymaxos-0.0.5-x86
 - `plan` 成功也会给出下一步（加 `--yes` 执行写入），避免把预检通过误当成已写入。
 - `fetch` 沿用同一套版式：身份段换成 清单 / 来源 / 目标，预检为三条
   （`oras` 在位、磁盘余量、分块尺寸），阶段为 拉取分块 / 校验分块 /
-  拼接镜像 / 校验镜像。目录里已有字节数一致的镜像时只跑「校验镜像」一段，
-  `--force` 才重取；拼接边拼边删块，峰值占用是镜像 + 一个块，不是两份镜像。
+  拼接镜像 / 校验镜像 / 写入摘要。目录里已有字节数一致的镜像时只跑
+  「校验镜像」与「写入摘要」两段，`--force` 才重取；拼接边拼边删块，峰值
+  占用是镜像 + 一个块，不是两份镜像。
 - 拉取分块按 layer digest 逐块取（`oras blob fetch`），因此三件事成立：
   已完整的块不再重取，只有缺块与残块走网络；进度条按落盘的块内字节推进，
   速率与 ETA 是实测值而不是估算；单块 60 s 无字节增长即判停滞，杀进程、
@@ -338,7 +341,7 @@ AIRY-FLASH-PASS command=write host=airymax-build image=/path/airymaxos-0.0.5-x86
 | `目标既不是块设备也不是普通文件` | 传了分区或不存在路径 | `lsblk` 取整盘节点 |
 | `非系统盘 [FAIL]` | 目标是当前系统所在盘 | 立即停止，换盘 |
 | `未挂载 [FAIL]` | 桌面自动挂载了 U 盘 | `umount /dev/sdb*` 后重跑 |
-| `校验和来源 [FAIL]` | 取件目录里缺 `.iso.sha256` | 重跑 `oras pull` 取全；勿用 `--allow-unverified` |
+| `校验和来源 [FAIL]` | 取件目录里缺 `.iso.sha256`（旧版 fetch 未生成侧车，或手工拼接后缺失） | 重跑 `fetch` 复核并补写侧车，或传 `--sha256`；勿用 `--allow-unverified` |
 | `摘要不符` | 下载不完整或镜像被替换 | 重新下载；两份摘要不同说明不是同一发布物 |
 | `写入失败于偏移 ...` | 介质掉线或坏块 | 换口/换线；仍失败则换盘 |
 | `回读校验 [FAIL] 偏移 N` | 介质写入不可靠 | `--verify full` 复现；确认为坏盘 |
@@ -370,7 +373,7 @@ python3 -m pytest tools/flash/tests/ -q
 
 - **新增预检项**：同时更新 `preflight`、README 预检表与测试，保持
   「预检通过即可写」这一不变式。
-- **新增摘要来源**：只改 `resolve_expected` 的解析顺序，并在测试里补齐
+- **新增摘要来源**：只改 `resolve_exp` 的解析顺序，并在测试里补齐
   优先级用例，避免多来源时静默取错。
 - **修改输出结构**：七段顺序与 `AIRY-FLASH-*` 标记是外部契约（CI 解析），
   变更需同步更新 README 与 `--json` 字段。

@@ -1182,6 +1182,11 @@ def test_cli_fetch_assembles_and_cleans_parts(
     assert code == EXIT_OK
     assert (out / "airymaxos.iso").read_bytes() == payload
     assert not list(out.glob("*.part*"))
+    sidecar = out / "airymaxos.iso.sha256"
+    assert af.resolve_exp(out / "airymaxos.iso") == (
+        hashlib.sha256(payload).hexdigest(),
+        str(sidecar),
+    )
     assert text.splitlines()[-1].startswith("AIRY-FLASH-PASS command=fetch ")
 
     payload_json = json.loads(report.read_text(encoding="utf-8"))
@@ -1190,6 +1195,7 @@ def test_cli_fetch_assembles_and_cleans_parts(
         "校验分块",
         "拼接镜像",
         "校验镜像",
+        "写入摘要",
     ]
     assert payload_json["oci"]["chunks"] == 3
     assert payload_json["oci"]["parts"][2]["bytes"] == 50
