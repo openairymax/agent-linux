@@ -85,7 +85,9 @@ For aarch64, use `ghcr.io/openairymax/airymaxos-iso-aarch64:v0.0.5`,
 The `airy-flash-0.0.5.pyz` attached to the v0.0.5 release page does not write
 an `.iso.sha256` sidecar, so `--sha256` is required there. Builds from current
 `main` write the sidecar at the end of `fetch`, and then `--sha256` may be
-omitted.
+omitted. If GitHub is unreachable, download `channel.json` (or
+`channel-aarch64.json`) from the releases page of the mirror you use and run
+the same `python3 -c` snippet on the local file.
 
 The same release-page tool also predates the partition-node rejection: make
 sure the target is the whole disk (`/dev/sdb`, `/dev/nvme0n1`, not `/dev/sdb1`
