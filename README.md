@@ -63,22 +63,29 @@ python3 airy-flash-0.0.5.pyz fetch \
   --ref ghcr.io/openairymax/airymaxos-iso:v0.0.5 \
   --out releases/v0.0.5
 
-# 3. Preflight: show the target device, reject read-only/mounted/whole-disk-of-system
-sudo python3 airy-flash-0.0.5.pyz plan \
-  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb
+# 3. Read the published image digest for your architecture
+SHA=$(curl -fsSL \
+  https://github.com/openairymax/agent-linux/releases/download/v0.0.5/channel.json \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["iso"]["sha256"])')
 
-# 4. Write + read-back verify (requires root; whole-disk nodes only, no partitions)
+# 4. Preflight: show the target device, reject read-only/mounted/whole-disk-of-system
+sudo python3 airy-flash-0.0.5.pyz plan \
+  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso \
+  --device /dev/sdb --sha256 "$SHA"
+
+# 5. Write + read-back verify (requires root; whole-disk nodes only, no partitions)
 sudo python3 airy-flash-0.0.5.pyz write \
-  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb --yes
+  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso \
+  --device /dev/sdb --sha256 "$SHA" --yes
 ```
 
-For aarch64, use `ghcr.io/openairymax/airymaxos-iso-aarch64:v0.0.5` and
-`airymaxos-0.0.5-aarch64.iso`.
+For aarch64, use `ghcr.io/openairymax/airymaxos-iso-aarch64:v0.0.5`,
+`airymaxos-0.0.5-aarch64.iso` and `channel-aarch64.json`.
 
-If `fetch` finishes without an `.iso.sha256` sidecar (older tools do not
-write one), read `iso.sha256` from `channel.json` / `channel-aarch64.json`
-of the same tag and pass `--sha256 <value>` to `plan` and `write`; current
-tools write the sidecar automatically at the end of `fetch`.
+The `airy-flash-0.0.5.pyz` attached to the v0.0.5 release page does not write
+an `.iso.sha256` sidecar, so `--sha256` is required there. Builds from current
+`main` write the sidecar at the end of `fetch`, and then `--sha256` may be
+omitted.
 
 `dd` or Rufus in DD mode also works, but `write` reads the image back and
 verifies it after writing. Then:

@@ -78,7 +78,7 @@ Actions 的 `airymaxos-image` artifact 只保留 7 天，仅用于调试，不�
 
 | 步骤 | 动作 | 失败即停 |
 |------|------|----------|
-| 1 | `oras pull ghcr.io/openairymax/airymaxos-iso:v0.0.5-ledger -o .` 先取账本（单层 `iso-oci.txt`，公开可匿名拉取），再 `airy-flash fetch --oci iso-oci.txt --out releases/v0.0.5`：拉取分块 → 逐块核对 → 拼接 → 整体核对 → 写入 `<iso>.sha256` 侧车（后续 plan/write 免传 `--sha256`）；账本制品不可达时改传 `--ref <tag>`，由 `oras manifest fetch` 按注解重建账本，报告里会打印「账本命中 / 未命中」 | 是 |
+| 1 | `oras pull ghcr.io/openairymax/airymaxos-iso:v0.0.5-ledger -o .` 先取账本（单层 `iso-oci.txt`，公开可匿名拉取），再 `airy-flash fetch --oci iso-oci.txt --out releases/v0.0.5`：拉取分块 → 逐块核对 → 拼接 → 整体核对 → 写入 `<iso>.sha256` 侧车（当前 `main` 构建；v0.0.5 发行页附件不写侧车，须显式传 `--sha256`，见下节示例）；账本制品不可达时改传 `--ref <tag>`，由 `oras manifest fetch` 按注解重建账本，报告里会打印「账本命中 / 未命中」 | 是 |
 | 2 | 插入 U 盘，用 `lsblk` 找到**整盘**节点（如 `/dev/sdb`，不是 `/dev/sdb1`） | 是 |
 | 3 | `plan` 只预检：核对系统盘、挂载、只读、容量、摘要来源 | 是 |
 | 4 | `write --yes`：校验镜像 → 写入 → `fsync` → 回读比对 | 是 |
@@ -176,6 +176,10 @@ Python 依赖）；`fetch` 取件调用 `oras`，其余子命令不依赖外部�
 # 环境自检
 python3 airy-flash-0.0.5.pyz check
 
+# 发行页 v0.0.5 附件中的 pyz 不写侧车：先取本架构通道清单里的 iso.sha256
+curl -fsSLO https://github.com/openairymax/agent-linux/releases/download/v0.0.5/channel.json
+SHA=$(python3 -c 'import json; print(json.load(open("channel.json"))["iso"]["sha256"])')
+
 # 取回发行 ISO：先取账本，再按账本取块；块错位或字节不符即行中止。
 # 账本是发布侧推的同 tag <tag>-ledger 制品（单层 iso-oci.txt，匿名可拉）。
 oras pull ghcr.io/openairymax/airymaxos-iso:v0.0.5-ledger -o .
@@ -189,20 +193,22 @@ python3 airy-flash-0.0.5.pyz fetch \
 
 # 只预检（不碰目标设备）
 sudo python3 airy-flash-0.0.5.pyz plan \
-    --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb
+    --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso \
+    --device /dev/sdb --sha256 "$SHA"
 
 # 正式烧录（块设备必须 --yes）
 sudo python3 airy-flash-0.0.5.pyz write \
-    --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb --yes
+    --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso \
+    --device /dev/sdb --sha256 "$SHA" --yes
 
 # 首次使用新介质，全量回读并留证
 sudo python3 airy-flash-0.0.5.pyz write \
     --image airymaxos-0.0.5-x86_64.iso --device /dev/sdb \
-    --verify full --report flash-report.json --yes
+    --sha256 "$SHA" --verify full --report flash-report.json --yes
 
 # 事后复核一块已经写好的盘
 sudo python3 airy-flash-0.0.5.pyz verify \
-    --image airymaxos-0.0.5-x86_64.iso --device /dev/sdb
+    --image airymaxos-0.0.5-x86_64.iso --device /dev/sdb --sha256 "$SHA"
 
 # CI / 脚本取机器可读结果
 sudo python3 airy-flash-0.0.5.pyz write ... --json
@@ -210,9 +216,10 @@ sudo python3 airy-flash-0.0.5.pyz write ... --json
 
 摘要来源按 `--sha256` → `--sums` 指定文件 → 镜像同目录 `<iso>.sha256` →
 同目录 `SHA256SUMS` 的顺序解析；同一 `SHA256SUMS` 里出现多条同镜像记录时报
-`EXIT_CHECK`，不做任意择一的猜测。`fetch` 在整体摘要核对通过后会把同一摘要
-写入镜像旁的 `<iso>.sha256`，因此取回后的 `plan`/`write`/`verify` 无需手抄
-摘要；目录里已有完整镜像时 `fetch` 只复核并补写该侧车。
+`EXIT_CHECK`，不做任意择一的猜测。当前 `main` 构建的版本（下一次构建起）
+`fetch` 在整体摘要核对通过后会把同一摘要写入镜像旁的 `<iso>.sha256`，
+届时 `plan`/`write`/`verify` 可省略 `--sha256`；v0.0.5 发行页附件的 pyz
+不写侧车，须按上面示例显式传入。
 
 ### 预检项
 
@@ -348,7 +355,7 @@ AIRY-FLASH-PASS command=write host=airymax-build image=/path/airymaxos-0.0.5-x86
 | `目标既不是块设备也不是普通文件` | 路径指向目录或其它非块设备节点 | 用 `lsblk` 取整盘节点 |
 | `非系统盘 [FAIL]` | 目标是当前系统所在盘 | 立即停止，换盘 |
 | `未挂载 [FAIL]` | 桌面自动挂载了 U 盘 | `umount /dev/sdb*` 后重跑 |
-| `校验和来源 [FAIL]` | 取件目录里缺 `.iso.sha256`（旧版 fetch 未生成侧车，或手工拼接后缺失） | 重跑 `fetch` 复核并补写侧车，或传 `--sha256`（摘要取同 tag `channel.json` 的 `iso.sha256`）；勿用 `--allow-unverified` |
+| `校验和来源 [FAIL]` | 取件目录里缺 `.iso.sha256`（v0.0.5 发行页附件的 fetch 不写侧车，或手工拼接后缺失） | 传 `--sha256`（摘要取同 tag `channel.json` 的 `iso.sha256`）；当前 `main` 构建的 `fetch` 重跑时会补写侧车；勿用 `--allow-unverified` |
 | `摘要不符` | 下载不完整或镜像被替换 | 若同名 ISO 是损坏的残留文件，加 `--force` 重取；否则重新下载并核对发布摘要 |
 | `写入失败于偏移 ...` | 介质掉线或坏块 | 换口/换线；仍失败则换盘 |
 | `回读校验 [FAIL] 偏移 N` | 介质写入不可靠 | `--verify full` 复现；确认为坏盘 |

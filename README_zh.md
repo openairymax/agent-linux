@@ -52,22 +52,29 @@ python3 airy-flash-0.0.5.pyz fetch \
   --ref ghcr.io/openairymax/airymaxos-iso:v0.0.5 \
   --out releases/v0.0.5
 
-# 3. 预检：显示目标设备，拒绝只读/已挂载/系统盘整盘等危险情况
-sudo python3 airy-flash-0.0.5.pyz plan \
-  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb
+# 3. 读取本架构的发行镜像摘要
+SHA=$(curl -fsSL \
+  https://github.com/openairymax/agent-linux/releases/download/v0.0.5/channel.json \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["iso"]["sha256"])')
 
-# 4. 烧录 + 回读校验（需 root；只接受整盘节点，不接受分区）
+# 4. 预检：显示目标设备，拒绝只读/已挂载/系统盘整盘等危险情况
+sudo python3 airy-flash-0.0.5.pyz plan \
+  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso \
+  --device /dev/sdb --sha256 "$SHA"
+
+# 5. 烧录 + 回读校验（需 root；只接受整盘节点，不接受分区）
 sudo python3 airy-flash-0.0.5.pyz write \
-  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso --device /dev/sdb --yes
+  --image releases/v0.0.5/airymaxos-0.0.5-x86_64.iso \
+  --device /dev/sdb --sha256 "$SHA" --yes
 ```
 
-aarch64 将仓库与镜像名换成 `ghcr.io/openairymax/airymaxos-iso-aarch64:v0.0.5`
-与 `airymaxos-0.0.5-aarch64.iso`。
+aarch64 将仓库、镜像名与清单换成
+`ghcr.io/openairymax/airymaxos-iso-aarch64:v0.0.5`、
+`airymaxos-0.0.5-aarch64.iso` 与 `channel-aarch64.json`。
 
-如果 `fetch` 结束后目录里没有 `.iso.sha256` 侧车（旧版工具尚未写侧车），
-从同 tag 的 `channel.json` / `channel-aarch64.json` 取 `iso.sha256`，
-在 `plan` 与 `write` 上加 `--sha256 <该值>`；新版工具会在 `fetch`
-结束时自动写入侧车。
+v0.0.5 发行页附件中的 `airy-flash-0.0.5.pyz` 不写 `.iso.sha256` 侧车，
+因此必须像上面这样显式传 `--sha256`；当前 `main` 构建的版本会在
+`fetch` 结束时自动写入侧车，届时可省略 `--sha256`。
 
 也可以直接用 `dd` 或 Rufus 的 DD 模式写入，但 `write` 会在写入后回读校验整段 ISO。
 之后：
