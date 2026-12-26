@@ -75,17 +75,19 @@ fi
 
 # 同一行在串口上出现两次：验收镜像为取证打开 journald 的 ForwardToConsole，
 # 单元 stdout 被转发到同一台 ttyS0，而 reporter 又按原文写了一次串口（con_serial
-# 是产品镜像上唯一可靠的通道，两条都不能删）。还原时按「与上一行相同即丢弃」
-# 折叠，只去重不去内容：重复的计划行会让严格解析器把证据判成非法 TAP。
+# 是产品镜像上唯一可靠的通道，两条都不能删）。两条通道的到达时序不同，同一行
+# 的两份会被别的行走插成不相邻（run 51935996033 uefi 腿的 call_entries 与
+# call_ipc 交错后各出现两次），相邻折叠挡不住。还原时按「该行已见即丢弃」
+# 全局去重，保留首见一份：重复的计划行或测试行会让严格解析器把证据判成非法
+# TAP，重复行本身不是新内容。
 for log in "${logs[@]}"; do
     dir="$(basename "$(dirname "${log}")")"
     out="${DIR}/smoke-${dir#run-}.tap"
     awk -v t="${TOKEN}" '
         i = index($0, t) {
             line = substr($0, i + length(t))
-            if (line == prev) next
+            if (seen[line]++) next
             print line
-            prev = line
         }' "${log}" >"${out}"
     lines="$(wc -l <"${out}")"
     say "${log} → ${out} (${lines} 行)"

@@ -113,6 +113,23 @@ check "转发回显只留一份" 0 "smoke-uefi-1.tap (3 行)" --dir "${tmp}/out/
 [ "$(grep -c '^1\.\.31$' "${tmp}/out/leg5/smoke-uefi-1.tap")" -eq 1 ] || \
     fail "计划行重复" "$(cat "${tmp}/out/leg5/smoke-uefi-1.tap")"
 
+# 两条通道的到达时序会把同一行的两份隔开：run 51935996033 uefi 腿实测
+# call_entries 与 call_ipc 交错。相邻折叠挡不住，必须全局保留首见一份。
+mkdir -p "${tmp}/out/leg6/run-uefi-1"
+{
+    printf 'AIRYMAX-TAP|TAP version 14\n'
+    printf 'AIRYMAX-TAP|ok 1 - T1\n'
+    printf 'AIRYMAX-TAP|ok 2 - T2\n'
+    printf '[  12.3] airymax-smoke-report.sh[1842]: AIRYMAX-TAP|ok 1 - T1\n'
+    printf 'AIRYMAX-TAP|# same comment\n'
+    printf 'AIRYMAX-TAP|ok 2 - T2\n'
+} >"${tmp}/out/leg6/run-uefi-1/boot.log"
+check "交叉回显只留首见一份" 0 "smoke-uefi-1.tap (4 行)" --dir "${tmp}/out/leg6"
+[ "$(grep -c '^ok 1 - T1$' "${tmp}/out/leg6/smoke-uefi-1.tap")" -eq 1 ] || \
+    fail "交叉回显测试行重复" "$(cat "${tmp}/out/leg6/smoke-uefi-1.tap")"
+[ "$(grep -c '^ok 2 - T2$' "${tmp}/out/leg6/smoke-uefi-1.tap")" -eq 1 ] || \
+    fail "交叉回显测试行重复" "$(cat "${tmp}/out/leg6/smoke-uefi-1.tap")"
+
 if [ "${fails}" -ne 0 ]; then
     printf '%d 条断言失败\n' "${fails}"
     exit 1
