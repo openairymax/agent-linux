@@ -32,12 +32,16 @@
 #                       组件同由 XDG autostart 拉起，组件出现时刻彼此相差
 #                       数秒；窗口只给时间，不放宽判据，窗口内仍未出现即
 #                       判负。
-#   AIRYMAX_SMOKE_IME_WAIT  T2 的输入法就绪窗口秒数（默认 120）。ibus 与本
-#                       脚本同阶段由 autostart 拉起，引擎注册与面板握手都在
-#                       会话建立的尾巴上；首启实测出现过 84s 仍未就绪的轮次
-#                       （同一镜像其余五条腿 4s 即就绪）。窗口只放宽等待，
-#                       不放宽判据：超时仍未就绪即负，并连同守护进程实例、
-#                       会话总线地址与引擎清单三条事实落 TAP。
+#   AIRYMAX_SMOKE_IME_WAIT  T2 的输入法就绪窗口秒数（默认 240，按秒计时）。
+#                       窗口覆盖守护进程与全局引擎两段，超时不再随单次
+#                       命令耗时漂移（此前按睡眠次数计数，TCG 下 120 秒
+#                       窗口实际拖到 243 秒仍未收口）。aarch64 TCG 实测
+#                       userspace 启动 11 分 11 秒、ibus 守护进程已运行
+#                       数分钟后全局引擎仍为空（验收轮 52044159474 USB 腿），
+#                       即使窗口更长也修不了根因，产品侧的全局引擎兜底在
+#                       im_start.sh；这里只放宽等待，不放宽判据：超时仍未
+#                       就绪即负，并连同守护进程实例、会话总线地址、引擎
+#                       报错、引擎清单与 preload 配置落 TAP。
 #
 # 覆盖:
 #   T1  UKUI X11 会话：loginctl 会话属性、ukui-session 进程、X server 可达、
@@ -117,7 +121,7 @@ BID_MAX=64
 T23_SHOWN=8
 START_WAIT="${AIRYMAX_SMOKE_WAIT:-30}"
 BASE_WAIT="${AIRYMAX_SMOKE_BASE_WAIT:-45}"
-IME_WAIT="${AIRYMAX_SMOKE_IME_WAIT:-120}"
+IME_WAIT="${AIRYMAX_SMOKE_IME_WAIT:-240}"
 HOSTNAME_WANT="${AIRYMAX_SMOKE_HOST:-airymax-pc}"
 SYSROOT="${AIRYMAX_SMOKE_ROOT:-}"
 
@@ -244,12 +248,11 @@ want_ok() { # want_ok <命令...> — 自检入口以 status=ok 落户
 }
 
 retry() { # retry <秒> <命令...> — 等待并发启动的守护进程，超时即失败
-    local limit="$1" waited=0
+    local limit="$1" start="${SECONDS}"
     shift
     until "$@" >/dev/null 2>&1; do
-        [ "${waited}" -ge "${limit}" ] && return 1
+        [ $((SECONDS - start)) -ge "${limit}" ] && return 1
         sleep 1
-        waited=$((waited + 1))
     done
 }
 
@@ -556,31 +559,47 @@ t1_x11() {
 }
 
 ime_engine() { # ime_engine — 打印 ibus 全局引擎名，总线不可达时返回非零
-    ibus engine 2>/dev/null
+    timeout 8 ibus engine 2>/dev/null
 }
 
-# ime_diag — 失败现场的三条事实：守护进程实例（含 cmdline）、本会话拿到的
-# 总线地址、引擎清单。三者分开取证，才能区分「没起」「起在别的总线上」与
-# 「起了但引擎没注册」——只看 ibus engine 的退出码无法分辨这三种。
+# ime_diag — 失败现场：守护进程实例（含 cmdline）、本会话拿到的总线地址、
+# 引擎报错、引擎清单与 preload 配置。五项分开取证，才能区分「没起」「起在
+# 别的总线上」「起了但引擎没注册」与「引擎已注册但全局为空」。
 ime_diag() {
-    local procs addr engines
+    local procs addr err engines pinyin
 
     procs="$(pgrep -a -x ibus-daemon 2>/dev/null | tr '\n' ';')"
     printf 'ibus-daemon: %s\n' "${procs:-none}"
     addr="${DBUS_SESSION_BUS_ADDRESS:-}"
     printf 'dbus-addr: %s\n' "${addr:-unset}"
-    engines="$(ibus list-engine 2>&1 | head -n 3 | tr '\n' ';')"
+    err="$(timeout 5 ibus engine 2>&1 | tr '\n' ';')"
+    printf 'engine-err: %s\n' "${err:-none}"
+    engines="$(timeout 5 ibus list-engine 2>&1 | head -n 3 | tr '\n' ';')"
     printf 'engine-list: %s\n' "${engines:-none}"
+    pinyin="$(timeout 5 ibus list-engine 2>&1 | grep -i libpinyin |
+        head -n 2 | tr '\n' ';')"
+    printf 'engine-pinyin: %s\n' "${pinyin:-none}"
+    printf 'preload: %s\n' "$(timeout 5 gsettings get \
+        org.freedesktop.ibus.general preload-engines 2>&1 | head -n 1)"
 }
 
-# ime_ready — 守护进程在跑、引擎可达且非空；任一不成立打现场并判负
+# ime_ready — 守护进程在跑、引擎可达且非空；任一不成立打现场并判负。
+# 两段共用一个按秒计的窗口：守护进程晚到时，引擎段只用剩余预算。
 ime_ready() {
-    retry "${IME_WAIT}" pgrep -x ibus-daemon || {
+    local start="${SECONDS}" left
+
+    until pgrep -x ibus-daemon >/dev/null 2>&1; do
+        [ $((SECONDS - start)) -ge "${IME_WAIT}" ] && break
+        sleep 1
+    done
+    pgrep -x ibus-daemon >/dev/null 2>&1 || {
         echo "ibus-daemon not running"
         ime_diag
         return 1
     }
-    retry "${IME_WAIT}" ime_engine || {
+    left=$((IME_WAIT - (SECONDS - start)))
+    [ "${left}" -lt 0 ] && left=0
+    retry "${left}" ime_engine || {
         echo "ibus engine unavailable"
         ime_diag
         return 1
