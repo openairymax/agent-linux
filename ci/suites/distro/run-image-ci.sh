@@ -339,6 +339,7 @@ default_specs()
         "${DISTRO_ROOT}/ukui-patches/ukui-settings-daemon" \
         "${DISTRO_ROOT}/ukui-patches/ukui-sidebar" \
         "${DISTRO_ROOT}/ukui-patches/peony" \
+        "${DISTRO_ROOT}/ukui-patches/ukui-media" \
         "${DISTRO_ROOT}/system-patches/gtk3"; do
         if [ -d "${dir}" ]; then
             SPEC_DIRS+=("${dir}")

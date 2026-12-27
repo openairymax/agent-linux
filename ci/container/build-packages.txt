@@ -138,6 +138,12 @@ libkylin-chkname-devel
 # 缺任一条 rpmbuild 在依赖检查处即中止。
 qt5-qtmultimedia-devel
 libqtxdg-devel
+# ukui-media 独有的 BR：官方 EPOL 配方直接声明的运行时/开发包，容器基线
+# 缺少 libukcc-devel、alsa-lib-devel 与 qt5-qtmultimedia 本包；ukui-lock
+# 按配方逐条对账，缺任一条即在提交侧判红。
+qt5-qtmultimedia
+alsa-lib-devel
+libukcc-devel
 # peony 独有的 BR：官方 EPOL 配方构建根自带，容器基线不含，分属 OS、
 # update 与 EPOL/main，缺一条 rpmbuild 在依赖检查处即中止。
 bamf-devel
