@@ -1929,7 +1929,11 @@ core_trace() {
 # dmesg 不可读时安静跳过：诊断能力不足不能反过来改变判定。
 kern_trace() {
     local log
-    log=$(dmesg 2>/dev/null) || return 0
+    log=$(dmesg 2>/dev/null)
+    if [ -z "${log}" ] && command -v sudo >/dev/null 2>&1; then
+        log=$(sudo -n dmesg 2>/dev/null) || return 0
+    fi
+    [ -z "${log}" ] && return 0
     printf '%s\n' "${log}" \
         | grep -Ei 'segfault at|traps:|unhandled .*fault|fatal signal|CPU: [0-9]+ PID: [0-9]+ Comm: ' \
         | sed -E -e 's/^\[[^]]*\] //' -e 's/\[[0-9]+\]:/:/' \
