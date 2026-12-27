@@ -1992,11 +1992,120 @@ t24_session() {
 #
 # 判据取「解析到了什么」而不是「装了哪些包」：包在而没有字体声明 lang、
 # 主题名指向不存在的目录，都是同样的坏桌面；字体来自哪个包并不重要。
+# 字体判断也不能只看 fc-list 的首行——gnome/ukui 用的是显式族名与字号，
+# 族名缺失时 fontconfig 静默回退，桌面照样能显示汉字但西文汉字分属两套
+# 度量。这里直查 GSettings 的四个字体键：正文/文档/等宽族必须解析到自身
+# 且覆盖 zh-cn，正文与 UKUI 的族名与字号必须一致，sans-serif 落到正文族。
 # hicolor 必须单独断言：ukui 主题只覆盖自己命名的图标，第三方 .desktop 的
 # 图标全部落在 hicolor 上，缺它时开始菜单与任务栏照样是空白格。
 desk_tools() {
     need fc-list || return 1
+    need fc-match || return 1
     need gsettings || return 1
+}
+
+t25_fam_ok() {
+    local label="$1" fam="$2" got
+
+    got=$(fc-match -f '%{family[0]}\n' "${fam}" 2>/dev/null)
+    [ "${got}" = "${fam}" ] || {
+        echo "${label}: '${fam}' resolves to '${got:-nothing}'"
+        return 1
+    }
+    fc-match -f '%{lang}\n' "${fam}" 2>/dev/null |
+        tr '|' '\n' | grep -qx 'zh-cn' || {
+        echo "${label}: '${fam}' lacks zh-cn coverage"
+        return 1
+    }
+}
+
+t25_set_font() {
+    local label="$1" schema="$2" key="$3" out
+
+    out=$(gsettings get "${schema}" "${key}" 2>/dev/null) || {
+        echo "${label}: gsettings ${schema} ${key} unavailable"
+        return 1
+    }
+    out=${out//\'/}
+    T25_FAM=${out% *}
+    T25_SZ=${out##* }
+    case "${T25_SZ}" in
+        ''|*[!0-9]*)
+            echo "${label}: '${out}' has no point size"
+            return 1
+            ;;
+    esac
+    t25_fam_ok "${label}" "${T25_FAM}"
+}
+
+t25_set_fam() {
+    local label="$1" schema="$2" key="$3" out
+
+    out=$(gsettings get "${schema}" "${key}" 2>/dev/null) || {
+        echo "${label}: gsettings ${schema} ${key} unavailable"
+        return 1
+    }
+    T25_FAM=${out//\'/}
+    t25_fam_ok "${label}" "${T25_FAM}"
+}
+
+t25_fam_ukui() {
+    local ui uisz
+
+    t25_set_fam 'ukui font' org.ukui.style system-font || return 1
+    ui=${T25_FAM}
+    [ "${ui}" = "$1" ] || {
+        echo "ukui font '${ui}' != gtk '$1'"
+        return 1
+    }
+    uisz=$(gsettings get org.ukui.style system-font-size 2>/dev/null) || {
+        echo "org.ukui.style system-font-size unavailable"
+        return 1
+    }
+    uisz=${uisz//\'/}
+    [ "${uisz}" = "$2" ] || {
+        echo "ukui size ${uisz} != gtk $2"
+        return 1
+    }
+}
+
+t25_sans_ok() {
+    local got
+
+    got=$(fc-match -f '%{family[0]}\n' 'sans-serif:lang=zh-cn' 2>/dev/null)
+    [ "${got}" = "$1" ] || {
+        echo "sans-serif resolves to '${got:-nothing}', want '$1'"
+        return 1
+    }
+}
+
+t25_body_font() {
+    local gtkfam gtksz docfam docsz
+
+    t25_set_font 'gtk font' org.mate.interface font-name || return 1
+    gtkfam=${T25_FAM}
+    gtksz=${T25_SZ}
+    t25_set_font 'document font' org.mate.interface \
+        document-font-name || return 1
+    docfam=${T25_FAM}
+    docsz=${T25_SZ}
+    [ "${docfam}" = "${gtkfam}" ] || {
+        echo "document font '${docfam}' != gtk '${gtkfam}'"
+        return 1
+    }
+    [ "${docsz}" = "${gtksz}" ] || {
+        echo "document size ${docsz} != gtk ${gtksz}"
+        return 1
+    }
+    t25_fam_ukui "${gtkfam}" "${gtksz}" || return 1
+    t25_sans_ok "${gtkfam}" || return 1
+    printf 'body font: %s %s\n' "${gtkfam}" "${gtksz}"
+}
+
+t25_mono_font() {
+    t25_set_font 'monospace font' org.mate.interface \
+        monospace-font-name || return 1
+    printf 'mono font: %s %s\n' "${T25_FAM}" "${T25_SZ}"
 }
 
 t25_desk_assets() {
@@ -2027,6 +2136,8 @@ t25_desk_assets() {
         return 1
     }
     printf 'zh font: %s\nicon theme: %s\n' "${fam}" "${theme}"
+    t25_body_font || return 1
+    t25_mono_font || return 1
 }
 
 # T26 的第二半：安装期补齐的缺项必须为 0。fw-flat.sh 只把「驱动请求了、
