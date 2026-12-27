@@ -1855,6 +1855,13 @@ t23_inventory() {
     *" state=ok "*) ;;
     *)
         printf '%s\n' "${out}"
+        case "${out}" in
+        *"dumped core"*)
+            core_trace
+            kern_trace
+            sess_trace
+            ;;
+        esac
         return 1
         ;;
     esac
@@ -1917,13 +1924,14 @@ core_trace() {
 #
 # ASLR 每次开机更换基址，同一处崩溃的 ip/sp/库基址每次不同；去重前先抹掉这三
 # 个易变字段，只留进程名、出错地址、错误码与「库内偏移」，否则二十余条同一现场
-# 的记录会把诊断块占满。arm64 的措辞与 x86 不同（unhandled ... fault），一并收。
+# 的记录会把诊断块占满。arm64 的措辞与 x86 不同（unhandled ... fault 或
+# CPU: N PID: N Comm: 开头的寄存器转储），一并收。
 # dmesg 不可读时安静跳过：诊断能力不足不能反过来改变判定。
 kern_trace() {
     local log
     log=$(dmesg 2>/dev/null) || return 0
     printf '%s\n' "${log}" \
-        | grep -Ei 'segfault at|traps:|unhandled .*fault|fatal signal' \
+        | grep -Ei 'segfault at|traps:|unhandled .*fault|fatal signal|CPU: [0-9]+ PID: [0-9]+ Comm: ' \
         | sed -E -e 's/^\[[^]]*\] //' -e 's/\[[0-9]+\]:/:/' \
                  -e 's/ (ip|sp) [0-9a-f]+//g' -e 's/\[[0-9a-f]+\+/[+/' \
         | awk '!seen[$0]++' | tail -n 6 | sed 's/^/kern: /'
