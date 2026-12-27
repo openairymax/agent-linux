@@ -36,6 +36,16 @@
 schema = 1
 base = "548b8a75c6593d57ab2e5c58e851f5633fec0aa9"
 
+# 上游稳定基线：上一轮 Linux 6.6.161（`b5a1dc3a`）与本轮 Linux 6.6.166
+# （`92d8838b`）。窗口内抬基线时，上游两版之间的 delta 会带来数千个改动
+# 文件；检查器对「上游 delta 动过、且 HEAD 的 blob 与上游新基线逐字相同」
+# 的路径判为「上游同步」豁免（含上游删除且 HEAD 也删的），不必逐条授
+# 权。文件被 Airymax 另作定制的、或窗口内由 Airymax 删除而 HEAD 与上游
+# 不一致的，仍须 allow／grant 逐文件裁定。每次抬基线时把这两个字段一起
+# 往前挪，并在 grant 里记下规则绕不过去的既有定制文件。
+upstream_prev = "b5a1dc3ad4822c6edfb53429e9a3759c9b0ac2be"
+upstream = "92d8838b168bf8ed26c1ac4cc2704287f121cb75"
+
 # K-01-01..K-01-09（任务方案 §6，K-01 卡片）：控制面事件发射点与既有通道写
 # fops。九张卡声明的产出物相同。
 allow = [
@@ -257,3 +267,21 @@ source = "§17.24.115（KD-08／KRN-01：KUnit 改从 SQE cmd 区构造徽章）
 [[grant]]
 path = "kernel/include/airymax/airy_contract.h"
 source = "§17.24.115（KD-08／KRN-01：订正命令区来源的契约注释）"
+
+# 上游基线抬升（§17.24.369）：下面三个文件在抬基线之前就带 Airymax 本地
+# 定制（Makefile 的 Makefile.airymaxos 接入、MAINTAINERS 的 AIRYMAX 段、
+# .gitignore 的 build-*.log 段），因此 blob 不会与上游基线逐字相同，享受
+# 不到「上游同步」自动豁免。窗口内的实际改动已逐文件核对，均为上游
+# 6.6.161→6.6.166 的内容本身：Makefile 只抬 SUBLEVEL，MAINTAINERS 更新
+# 维护者条目，.gitignore 删掉上游已不再生成的 /Module.markers。
+[[grant]]
+path = "kernel/Makefile"
+source = "§17.24.369（上游 6.6.166 抬 SUBLEVEL；既有 Airymax 接入未动）"
+
+[[grant]]
+path = "kernel/MAINTAINERS"
+source = "§17.24.369（上游 6.6.166 维护者条目；既有 AIRYMAX 段未动）"
+
+[[grant]]
+path = "kernel/.gitignore"
+source = "§17.24.369（上游删 /Module.markers；既有 build-*.log 段未动）"
