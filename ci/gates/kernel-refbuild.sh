@@ -35,6 +35,18 @@ LOG="build.log"
 
 readonly AIRY_RE='security/airy/|kernel/(superv|syscalls|corekern|log|ipc)/|/airymax/'
 
+# Surface Laptop 4 内置键盘/触摸板依赖 SSAM 到 HID 的完整链路；缺
+# SERIAL_DEV_BUS 时后续符号连 Kconfig 都不可见，配置会被静默丢弃。这里锁住
+# x86_64 参考构建的输出，避免基线 defconfig 漂移后只剩外接键盘可用。
+readonly SURFACE_CONF=(
+    'CONFIG_SERIAL_DEV_BUS=y'
+    'CONFIG_SURFACE_AGGREGATOR=y'
+    'CONFIG_SURFACE_AGGREGATOR_BUS=y'
+    'CONFIG_SURFACE_AGGREGATOR_REGISTRY=y'
+    'CONFIG_SURFACE_HID=y'
+    'CONFIG_HID_MULTITOUCH=y'
+)
+
 # shellcheck source=../lib/kernel.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd -P)/kernel.sh"
 
@@ -80,6 +92,9 @@ endgroup
 group "断言关键 CONFIG"
 for want in "${REQUIRED_CONF[@]}"; do
     grep -qx "${want}" .config || die "airy_defconfig 输出缺少 ${want}"
+done
+for want in "${SURFACE_CONF[@]}"; do
+    grep -qx "${want}" .config || die "x86_64 airy_defconfig 输出缺少 ${want}"
 done
 lsm="$(sed -n 's/^CONFIG_LSM="\(.*\)"$/\1/p' .config)"
 case ",${lsm}," in

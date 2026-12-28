@@ -82,10 +82,19 @@ CONFIG_AIRY_CAP_TABLE_SIZE=1024
 CONFIG_IO_URING=y
 CONFIG_USER_NS=y
 CONFIG_BPF_UNPRIV_DEFAULT_OFF=y
+CONFIG_SERIAL_DEV_BUS=y
+CONFIG_SURFACE_AGGREGATOR=y
+CONFIG_SURFACE_AGGREGATOR_BUS=y
+CONFIG_SURFACE_AGGREGATOR_REGISTRY=y
+CONFIG_SURFACE_HID=y
+CONFIG_HID_MULTITOUCH=y
 CONFIG_LSM="landlock,lockdown,yama,integrity,airy"
 CFG
     if [ "${mode}" = missing-conf ]; then
         sed -i '/^CONFIG_AIRY_IPC=/d' .config
+    fi
+    if [ "${mode}" = missing-surface ]; then
+        sed -i '/^CONFIG_SURFACE_HID=/d' .config
     fi
     if [ "${mode}" = no-lsm ]; then
         sed -i 's/,airy//' .config
@@ -161,6 +170,10 @@ check "merge_config 失败判负" 1 "${rc}" "${out}" "merge_config 阶段失败"
 out="$(REF_MAKE_MODE=missing-conf run)"; rc=$?
 check "必备 CONFIG 缺失判负" 1 "${rc}" "${out}" \
     "airy_defconfig 输出缺少 CONFIG_AIRY_IPC"
+
+out="$(REF_MAKE_MODE=missing-surface run)"; rc=$?
+check "Surface HID 链路缺失判负" 1 "${rc}" "${out}" \
+    "x86_64 airy_defconfig 输出缺少 CONFIG_SURFACE_HID"
 
 out="$(REF_MAKE_MODE=no-lsm run)"; rc=$?
 check "CONFIG_LSM 缺 airy 判负" 1 "${rc}" "${out}" \
